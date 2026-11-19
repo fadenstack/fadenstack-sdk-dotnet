@@ -990,11 +990,15 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
         // AllApps every other file in the user's log folder too. Never throws: a file that stays is counted and logged.
         var logs = scope == DataScope.AllApps ? Logging.FadenstackFileLoggerProvider.RemoveEveryLogFile() : Logging.FadenstackFileLoggerProvider.RemoveFilesOfRegisteredProviders();
         deletion = deletion with { LogFilesRemoved = logs.Removed, LogFilesLeft = logs.Left };
-        Log.LogFilesRemoved(Logger, logs.Removed);
-        if (logs.Left > 0)
+        // The report goes to the app's other loggers, not into the files just removed: there it would start one again at once.
+        Logging.FadenstackFileLoggerProvider.NotIntoFiles(() =>
         {
-            Log.LogFilesLeft(Logger, logs.Left);
-        }
+            Log.LogFilesRemoved(Logger, logs.Removed);
+            if (logs.Left > 0)
+            {
+                Log.LogFilesLeft(Logger, logs.Left);
+            }
+        });
         // The host's own data (AgentBuilder.UseHostData) goes after the SDK's, whichever the scope, so a host's removal that fails
         // never keeps the SDK's data; it is counted with the SDK's own.
         if (_settings.HostData is { } host)

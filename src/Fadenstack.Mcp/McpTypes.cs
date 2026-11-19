@@ -15,7 +15,11 @@ public enum McpServerState
     /// <summary>Could not start, or stopped for good; <see cref="McpServerStatus.Detail"/> is the last error.</summary>
     Failed,
 
-    /// <summary>The agent's policy does not allow it; <see cref="McpServerStatus.Detail"/> is the policy's reason. Never started.</summary>
+    /// <summary>
+    /// Not allowed here; never started. The agent's policy, with <see cref="McpServerStatus.Detail"/> its reason -- unless
+    /// <see cref="McpServerStatus.PlainHttp"/> or <see cref="McpServerStatus.StartRefusal"/> is set: then that rule refused it, not
+    /// the policy, and an app's own Tools page names the rule instead of the organisation.
+    /// </summary>
     NotAllowed,
 
     /// <summary>
@@ -38,7 +42,10 @@ public sealed record McpToolInfo(string Name, string Description, McpToolHints H
 /// <summary>A local server as a host shows it.</summary>
 public sealed record McpServerStatus(string Label, McpServerState State)
 {
-    /// <summary>The last error (<see cref="McpServerState.Failed"/>) or the policy's reason (<see cref="McpServerState.NotAllowed"/>).</summary>
+    /// <summary>
+    /// The last error (<see cref="McpServerState.Failed"/>), or with <see cref="McpServerState.NotAllowed"/> the policy's reason --
+    /// or the refusal's message when <see cref="PlainHttp"/> or <see cref="StartRefusal"/> is set.
+    /// </summary>
     public string? Detail { get; init; }
 
     /// <summary>The first line of the server's instructions: at most 80 characters, hidden characters removed. Null when it has none.</summary>

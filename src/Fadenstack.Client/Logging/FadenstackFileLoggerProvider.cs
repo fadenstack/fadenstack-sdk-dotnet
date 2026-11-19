@@ -74,6 +74,10 @@ public sealed class FadenstackFileLoggerProvider : ILoggerProvider
     private static readonly object RegistryGate = new();
     private static readonly List<FadenstackFileLoggerProvider> Registry = new();
 
+    // Set on a thread while it logs the report of a removal (NotIntoFiles): these loggers skip it there.
+    [ThreadStatic]
+    private static bool _skipFiles;
+
     // Held by the writer for one entry at a time and by a removal of the app's files, so the two never overlap.
     private readonly object _fileGate = new();
     private long _generation;
@@ -474,6 +478,24 @@ public sealed class FadenstackFileLoggerProvider : ILoggerProvider
     }
 
     /// <summary>
+    /// Runs <paramref name="report"/>, whose entries reach the app's other loggers but not these files: the report of a removal
+    /// would otherwise start the file it just removed again at once. What is logged afterwards starts a new file, as before.
+    /// </summary>
+    internal static void NotIntoFiles(Action report)
+    {
+        var before = _skipFiles;
+        _skipFiles = true;
+        try
+        {
+            report();
+        }
+        finally
+        {
+            _skipFiles = before;
+        }
+    }
+
+    /// <summary>
     /// The longest <see cref="FadenstackFileLoggerOptions.MaxAge"/> among the providers alive in this process, in whole days
     /// (at least 1); null when there is none: then nothing here says how long the logs stay.
     /// </summary>
@@ -506,7 +528,7 @@ public sealed class FadenstackFileLoggerProvider : ILoggerProvider
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
             Func<TState, Exception?, string> formatter)
         {
-            if (!IsEnabled(logLevel))
+            if (!IsEnabled(logLevel) || _skipFiles)
             {
                 return;
             }

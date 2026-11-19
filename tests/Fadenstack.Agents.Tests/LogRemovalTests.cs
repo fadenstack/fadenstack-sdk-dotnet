@@ -90,6 +90,62 @@ public sealed class LogRemovalTests : IDisposable
     }
 
     [Fact]
+    public async Task The_report_of_the_removal_reaches_the_apps_other_loggers_but_starts_no_new_file()
+    {
+        // The desktop logs through a factory that holds the file provider too (rc.1): the report must not write the file again.
+        using var provider = Provider("desktop");
+        var other = new CapturingLoggerFactory();
+        using var agent = FadenstackAgent.CreateBuilder()
+            .UseServer(new Uri("https://faden.test"), new StaticTokenProvider("agent-token"),
+                o => o.HttpClient = new HttpClient(new Gateway { Principal = Principal }.Server))
+            .UseAgent(Gateway.Slug)
+            .UseLogging(new BothLoggers(provider, other))
+            .Build();
+        Write(provider, "before");
+        WaitFor(() => Names(Logs).Contains("desktop-20261028.log"));
+
+        var deletion = await agent.DeleteMyDataAsync(DataScope.ThisApp);
+        provider.Dispose(); // writes what is queued
+
+        Assert.Equal(1, deletion.LogFilesRemoved);
+        Assert.Contains(other.Entries, e => e.EventId == 2092);
+        Assert.Empty(Names(Logs));
+        // Only that report skips the files: what is logged afterwards starts a new file, as before.
+        using var next = Provider("desktop");
+        var logger = new BothLoggers(next, other).CreateLogger("c");
+        logger.LogInformation("after");
+        next.Dispose();
+        Assert.Contains("after", File.ReadAllText(Path.Combine(Logs, "desktop-20261028.log")));
+    }
+
+    /// <summary>A factory with the file provider and another one, as an app's factory with several providers.</summary>
+    private sealed class BothLoggers(ILoggerProvider files, ILoggerFactory other) : ILoggerFactory
+    {
+        public ILogger CreateLogger(string categoryName) => new Both(files.CreateLogger(categoryName), other.CreateLogger(categoryName));
+
+        public void AddProvider(ILoggerProvider provider)
+        {
+        }
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class Both(ILogger first, ILogger second) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => first.IsEnabled(logLevel) || second.IsEnabled(logLevel);
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            {
+                first.Log(logLevel, eventId, state, exception, formatter);
+                second.Log(logLevel, eventId, state, exception, formatter);
+            }
+        }
+    }
+
+    [Fact]
     public async Task AllApps_removes_every_other_file_in_the_log_folder_and_the_folders_below_it()
     {
         using var provider = Provider("word");

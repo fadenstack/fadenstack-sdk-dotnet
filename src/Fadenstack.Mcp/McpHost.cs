@@ -14,7 +14,10 @@ public sealed record McpServerRow(McpServerEntry Entry, McpServerStatus? Status)
     public McpServerState State => Status?.State ?? (Entry.Enabled ? McpServerState.Starting : McpServerState.Off);
 }
 
-/// <summary>How a test of a server went; <see cref="Error"/> is a short cleaned line, never a secret.</summary>
+/// <summary>
+/// How a test of a server went; <see cref="Error"/> is a short cleaned line, never a secret. <see cref="NotAllowed"/> is the policy's
+/// refusal unless <see cref="StartRefusal"/> is set: then the start rule refused the program (sdk 0.3.1), not the policy.
+/// </summary>
 public sealed record McpTestResult(bool Started, IReadOnlyList<string> Tools, string? Error = null, bool NotAllowed = false)
 {
     /// <summary>Why plain http to it was refused (sdk/51 F05), when it was: nothing was sent.</summary>
