@@ -36,7 +36,7 @@ public class ChatViewModelTests
         {
             try
             {
-                if (turn.Parts.ToArray().OfType<T>().FirstOrDefault() is { } part)
+                if (turn.Parts.ToSnapshot().OfType<T>().FirstOrDefault() is { } part)
                 {
                     return part;
                 }

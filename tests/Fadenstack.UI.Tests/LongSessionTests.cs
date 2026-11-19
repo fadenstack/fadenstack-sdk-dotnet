@@ -116,7 +116,7 @@ public class LongSessionTests : IDisposable
             await Task.Delay(10);
             try
             {
-                card = chat.Turns.Count > 2 ? chat.Turns[2].Parts.ToArray().OfType<ApprovalPart>().FirstOrDefault() : null;
+                card = chat.Turns.Count > 2 ? chat.Turns[2].Parts.ToSnapshot().OfType<ApprovalPart>().FirstOrDefault() : null;
             }
             catch (InvalidOperationException)
             {

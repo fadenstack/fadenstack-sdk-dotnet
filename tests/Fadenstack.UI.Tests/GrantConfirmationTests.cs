@@ -74,7 +74,7 @@ public class GrantConfirmationTests
         await chat.InitializeAsync();
 
         var sending = chat.SendAsync("Comment.");
-        var card = await Until(() => chat.Turns.LastOrDefault()?.Parts.ToArray().OfType<ApprovalPart>().FirstOrDefault());
+        var card = await Until(() => chat.Turns.LastOrDefault()?.Parts.ToSnapshot().OfType<ApprovalPart>().FirstOrDefault());
         card.AllowForTimeCommand.Execute(card.Durations[1]);
         Assert.True(await Until(() => grants.Server.Requests.Any(r => r.Method == "POST" && r.Path.EndsWith("/grants"))));
 
@@ -102,7 +102,7 @@ public class GrantConfirmationTests
         var (chat, agent) = Chat(gateway);
         await chat.InitializeAsync();
         var sending = chat.SendAsync("Comment.");
-        var card = await Until(() => chat.Turns.LastOrDefault()?.Parts.ToArray().OfType<ApprovalPart>().FirstOrDefault());
+        var card = await Until(() => chat.Turns.LastOrDefault()?.Parts.ToSnapshot().OfType<ApprovalPart>().FirstOrDefault());
         card.AllowForTimeCommand.Execute(card.Durations[1]);
         Assert.True(await Until(() => grants.Server.Requests.Any(r => r.Method == "POST" && r.Path.EndsWith("/grants"))));
 
@@ -121,7 +121,7 @@ public class GrantConfirmationTests
         var (chat, agent) = Chat(gateway);
         await chat.InitializeAsync();
         var sending = chat.SendAsync("Comment.");
-        var card = await Until(() => chat.Turns.LastOrDefault()?.Parts.ToArray().OfType<ApprovalPart>().FirstOrDefault());
+        var card = await Until(() => chat.Turns.LastOrDefault()?.Parts.ToSnapshot().OfType<ApprovalPart>().FirstOrDefault());
 
         chat.StopCommand.Execute(null);
         await sending;
@@ -137,7 +137,7 @@ public class GrantConfirmationTests
         var (chat, agent) = Chat(gateway);
         await chat.InitializeAsync();
         var sending = chat.SendAsync("Comment.");
-        var card = await Until(() => chat.Turns.LastOrDefault()?.Parts.ToArray().OfType<ApprovalPart>().FirstOrDefault());
+        var card = await Until(() => chat.Turns.LastOrDefault()?.Parts.ToSnapshot().OfType<ApprovalPart>().FirstOrDefault());
 
         Assert.StartsWith("For a time allows this tool in your chats on this device", card.TimeGrantHint);
         var german = new UiStrings(CultureInfo.GetCultureInfo("de"));

@@ -346,7 +346,7 @@ public class ReportProblemSheetTests
     {
         for (var i = 0; i < 500; i++)
         {
-            var card = chat.Turns.ToArray().SelectMany(t => t.Parts.ToArray()).OfType<ApprovalPart>().FirstOrDefault(p => p.AllowCommand.CanExecute(null));
+            var card = chat.Turns.ToSnapshot().SelectMany(t => t.Parts.ToSnapshot()).OfType<ApprovalPart>().FirstOrDefault(p => p.AllowCommand.CanExecute(null));
             if (card is not null)
             {
                 return card;

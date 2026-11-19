@@ -28,7 +28,7 @@ public class McpApprovalTests
         for (var i = 0; i < 500 && card is null; i++)
         {
             await Task.Delay(10);
-            card = chat.Turns.LastOrDefault()?.Parts.ToArray().OfType<ApprovalPart>().FirstOrDefault();
+            card = chat.Turns.LastOrDefault()?.Parts.ToSnapshot().OfType<ApprovalPart>().FirstOrDefault();
         }
         Assert.NotNull(card);
         card!.AllowCommand.Execute(null);

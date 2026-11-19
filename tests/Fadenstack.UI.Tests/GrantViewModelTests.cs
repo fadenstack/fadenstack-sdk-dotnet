@@ -54,7 +54,7 @@ public class GrantViewModelTests
         await chat.InitializeAsync();
 
         var sending = chat.SendAsync("Comment.");
-        var card = await Until(() => chat.Turns.LastOrDefault()?.Parts.ToArray().OfType<ApprovalPart>().FirstOrDefault());
+        var card = await Until(() => chat.Turns.LastOrDefault()?.Parts.ToSnapshot().OfType<ApprovalPart>().FirstOrDefault());
         Assert.True(card.CanAllowForTime);
         Assert.Equal(new[] { "15 min", "30 min", "1 h" }, card.Durations.Select(d => d.Label));
         card.AllowForTimeCommand.Execute(card.Durations[1]);
