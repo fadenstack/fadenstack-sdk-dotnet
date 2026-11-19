@@ -250,6 +250,135 @@
   <data name="PiiMessage_Other" xml:space="preserve">
     <value>已对模型隐藏 {0} 个值：{1}</value>
   </data>
+  <data name="PiiItem" xml:space="preserve">
+    <value>{0}（{1}）</value>
+  </data>
+  <data name="PiiListSeparator" xml:space="preserve">
+    <value>、</value>
+  </data>
+  <data name="PiiType_PERSON" xml:space="preserve">
+    <value>人名</value>
+  </data>
+  <data name="PiiType_LOCATION" xml:space="preserve">
+    <value>地点</value>
+  </data>
+  <data name="PiiType_EMAIL_ADDRESS" xml:space="preserve">
+    <value>电子邮件地址</value>
+  </data>
+  <data name="PiiType_PHONE_NUMBER" xml:space="preserve">
+    <value>电话号码</value>
+  </data>
+  <data name="PiiType_IP_ADDRESS" xml:space="preserve">
+    <value>IP 地址</value>
+  </data>
+  <data name="PiiType_URL" xml:space="preserve">
+    <value>网址</value>
+  </data>
+  <data name="PiiType_DATE_TIME" xml:space="preserve">
+    <value>日期或时间</value>
+  </data>
+  <data name="PiiType_CREDIT_CARD" xml:space="preserve">
+    <value>信用卡号</value>
+  </data>
+  <data name="PiiType_IBAN_CODE" xml:space="preserve">
+    <value>IBAN</value>
+  </data>
+  <data name="PiiType_CRYPTO" xml:space="preserve">
+    <value>加密货币钱包地址</value>
+  </data>
+  <data name="PiiType_NRP" xml:space="preserve">
+    <value>国籍或所属群体</value>
+  </data>
+  <data name="PiiType_MEDICAL_LICENSE" xml:space="preserve">
+    <value>医师执照号码</value>
+  </data>
+  <data name="PiiType_US_SSN" xml:space="preserve">
+    <value>美国社会安全号码</value>
+  </data>
+  <data name="PiiType_US_DRIVER_LICENSE" xml:space="preserve">
+    <value>美国驾照号码</value>
+  </data>
+  <data name="PiiType_US_PASSPORT" xml:space="preserve">
+    <value>美国护照号码</value>
+  </data>
+  <data name="PiiType_US_BANK_NUMBER" xml:space="preserve">
+    <value>美国银行账号</value>
+  </data>
+  <data name="PiiType_UK_NHS" xml:space="preserve">
+    <value>NHS 号码</value>
+  </data>
+  <data name="PiiType_AU_ABN" xml:space="preserve">
+    <value>澳大利亚企业编号</value>
+  </data>
+  <data name="PiiType_AU_ACN" xml:space="preserve">
+    <value>澳大利亚公司编号</value>
+  </data>
+  <data name="PiiType_AU_TFN" xml:space="preserve">
+    <value>澳大利亚税号</value>
+  </data>
+  <data name="PiiType_AU_MEDICARE" xml:space="preserve">
+    <value>澳大利亚 Medicare 号码</value>
+  </data>
+  <data name="PiiType_POSTAL_CODE" xml:space="preserve">
+    <value>邮政编码</value>
+  </data>
+  <data name="PiiType_NATIONAL_ID" xml:space="preserve">
+    <value>身份证件号码</value>
+  </data>
+  <data name="PiiType_PASSPORT" xml:space="preserve">
+    <value>护照号码</value>
+  </data>
+  <data name="PiiType_DRIVER_LICENSE" xml:space="preserve">
+    <value>驾照号码</value>
+  </data>
+  <data name="PiiType_TAX_ID" xml:space="preserve">
+    <value>税号</value>
+  </data>
+  <data name="PiiType_SOCIAL_SECURITY_NUMBER" xml:space="preserve">
+    <value>社会保障号码</value>
+  </data>
+  <data name="PiiType_AGE" xml:space="preserve">
+    <value>年龄</value>
+  </data>
+  <data name="PiiType_GENDER" xml:space="preserve">
+    <value>性别</value>
+  </data>
+  <data name="PiiType_TITLE" xml:space="preserve">
+    <value>称谓</value>
+  </data>
+  <data name="PiiType_HEALTH_DATA" xml:space="preserve">
+    <value>健康数据</value>
+  </data>
+  <data name="PiiType_ETHNICITY" xml:space="preserve">
+    <value>种族或民族出身</value>
+  </data>
+  <data name="PiiType_POLITICAL_OPINION" xml:space="preserve">
+    <value>政治观点</value>
+  </data>
+  <data name="PiiType_RELIGION" xml:space="preserve">
+    <value>宗教或信仰</value>
+  </data>
+  <data name="PiiType_TRADE_UNION" xml:space="preserve">
+    <value>工会会员身份</value>
+  </data>
+  <data name="PiiType_GENETIC_DATA" xml:space="preserve">
+    <value>基因数据</value>
+  </data>
+  <data name="PiiType_BIOMETRIC_DATA" xml:space="preserve">
+    <value>生物识别数据</value>
+  </data>
+  <data name="PiiType_SEXUAL_ORIENTATION" xml:space="preserve">
+    <value>性取向</value>
+  </data>
+  <data name="PiiType_SEX_LIFE" xml:space="preserve">
+    <value>性生活</value>
+  </data>
+  <data name="PiiType_CRIMINAL_RECORD" xml:space="preserve">
+    <value>犯罪记录</value>
+  </data>
+  <data name="PiiType_ONLINE_IDENTIFIER" xml:space="preserve">
+    <value>在线标识符</value>
+  </data>
   <data name="EmptyAnswer" xml:space="preserve">
     <value>模型结束时没有写出回答。您可以重试。</value>
   </data>

@@ -425,7 +425,7 @@ public class ChatViewModelTests
         var parts = chat.Turns.Single().Parts;
         Assert.Equal(new[] { typeof(NoticePart), typeof(ToolCallPart), typeof(CitationsPart), typeof(NoticePart), typeof(MarkdownPart) },
             parts.Select(p => p.GetType()));
-        Assert.Equal("3 values kept from the model: 2 person, 1 email address", ((NoticePart)parts[0]).Message);
+        Assert.Equal("3 values kept from the model: person (2), email address (1)", ((NoticePart)parts[0]).Message);
         Assert.Equal(("Ran knowledge_search", "gateway"), (((ToolCallPart)parts[1]).Title, ((ToolCallPart)parts[1]).Source));
         var citations = (CitationsPart)parts[2];
         Assert.Equal(("Used 2 references", "manual.pdf", "Part 3"), (citations.Title, citations.Citations[0].Title, citations.Citations[0].Detail));

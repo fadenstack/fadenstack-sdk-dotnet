@@ -67,14 +67,13 @@ internal sealed class PiiRenderer : IAgentEventRenderer
             if (found.Count > 0)
             {
                 var total = found.Sum(f => f.Count);
-                var list = string.Join(", ", found.Select(f => $"{f.Count} {Pretty(f.Type)}"));
-                turn.AddPart(NoticePart.Localized(turn.Strings, NoticeSeverity.Info, s => (s.PiiTitle, s.PiiMessage(total, list), null)));
+                // Built per language, so the kinds follow the panel's language too.
+                string List(UiStrings s) => string.Join(s.PiiListSeparator, found.Select(f => s.PiiItem(s.PiiType(f.Type), f.Count)));
+                turn.AddPart(NoticePart.Localized(turn.Strings, NoticeSeverity.Info, s => (s.PiiTitle, s.PiiMessage(total, List(s)), null)));
             }
         }
         return true;
     }
-
-    private static string Pretty(string type) => type.Replace('_', ' ').ToLowerInvariant();
 }
 
 /// <summary>

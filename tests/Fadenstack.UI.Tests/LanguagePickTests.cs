@@ -58,6 +58,7 @@ public class LanguagePickTests
         var notice = turn.Parts.OfType<NoticePart>().Single();
         Assert.Equal(("read_page ausgeführt", "Personenbezogene Daten geschützt", "Nachfragen", "Was möchten Sie Docs fragen?"),
             (tool.Title, notice.Title, chat.ToolModes[2].Label, chat.Greeting));
+        Assert.Equal("2 Werte vom Modell ferngehalten: Person (2)", notice.Message);
 
         var changed = new List<string?>();
         PropertyChangedEventHandler record = (_, e) => changed.Add(e.PropertyName);
@@ -71,6 +72,7 @@ public class LanguagePickTests
         Assert.False(chat.IsSettingsOpen);
         Assert.Equal(("fr", "fr", "read_page exécuté", "Données personnelles protégées", "Demander", "Posez votre question à Docs."),
             (chat.Language, chat.Strings.Language, tool.Title, notice.Title, chat.ToolModes[2].Label, chat.Greeting));
+        Assert.EndsWith(": personne (2)", notice.Message); // the kinds follow the language too
         Assert.Equal("Automatique (Deutsch)", chat.LanguageOptions[0].Label);
         Assert.True(chat.LanguageOptions.Single(o => o.Id == "fr").IsSelected);
         Assert.Contains(nameof(AgentChatViewModel.Strings), changed);

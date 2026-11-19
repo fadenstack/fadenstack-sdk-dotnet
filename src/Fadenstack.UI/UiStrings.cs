@@ -492,8 +492,21 @@ public sealed class UiStrings
 
     public string PiiTitle => Text();
 
-    /// <summary>"3 values kept from the model: 2 person, 1 email".</summary>
+    /// <summary>"85 values kept from the model: location (38), person (21)": <paramref name="list"/> is the <see cref="PiiItem"/>s joined by <see cref="PiiListSeparator"/>.</summary>
     public string PiiMessage(int total, string list) => Fill2(total, list, total == 1 ? "PiiMessage_One" : "PiiMessage_Other");
+
+    /// <summary>
+    /// A PII entity type in words ("IP_ADDRESS": "IP address"): the text <c>PiiType_&lt;TYPE&gt;</c>, for the types the server's PII check
+    /// knows; a host adds its own the same way. A type without one shows as its key in lower case with spaces ("employee id").
+    /// </summary>
+    public string PiiType(string type) =>
+        Find("PiiType_" + type.ToUpperInvariant()) is { Length: > 0 } words ? words : type.Replace('_', ' ').ToLowerInvariant();
+
+    /// <summary>One kind in that list, with no plural to get wrong: "location (38)".</summary>
+    public string PiiItem(string label, int count) => Fill2(label, count);
+
+    /// <summary>", " between the kinds.</summary>
+    public string PiiListSeparator => Text();
 
     /// <summary>A model call ended with no text and no tool call (<c>empty_answer</c>): what the notice says, and that Try again may help.</summary>
     public string EmptyAnswer => Text();

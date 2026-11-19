@@ -41,6 +41,8 @@ public class UiStringsTests
         // "Report a problem": the mail's labels that are the same word in a language (SDK, Mode, Agent, App, System, Server, Error) and "Organisation".
         "ReportLabelSdk", "ReportLabelMode", "ReportLabelAgent", "ReportLabelApp", "ReportLabelSystem", "ReportLabelServer", "ReportLabelError",
         "ReportModeGoverned",
+        // The PII notice: "URL" and "IBAN" are the same word, and so are a kind's "{0} ({1})" and the comma between kinds.
+        "PiiType_URL", "PiiType_IBAN_CODE", "PiiItem", "PiiListSeparator",
     };
 
     public static TheoryData<string> Translations() => new() { "de", "fr", "es", "zh-Hans" };
@@ -127,6 +129,19 @@ public class UiStringsTests
         var strings = UiStrings.For(C(culture));
         Assert.Equal(language, strings.Language);
         Assert.False(strings.IsRightToLeft);
+    }
+
+    [Fact]
+    public void The_pii_notice_names_each_kind_in_the_language_and_one_it_does_not_know_by_its_key()
+    {
+        static string List(UiStrings s, (string Type, int Count)[] found) =>
+            string.Join(s.PiiListSeparator, found.Select(f => s.PiiItem(s.PiiType(f.Type), f.Count)));
+        var found = new[] { ("LOCATION", 38), ("ip_address", 4), ("URL", 4), ("EMPLOYEE_ID", 2) };
+        Assert.Equal("location (38), IP address (4), URL (4), employee id (2)", List(UiStrings.For(C("en")), found));
+        Assert.Equal("Ort (38), IP-Adresse (4), URL (4), employee id (2)", List(UiStrings.For(C("de")), found));
+        Assert.Equal("地点（38）、IP 地址（4）、网址（4）、employee id（2）", List(UiStrings.For(C("zh-Hans")), found));
+        // The types the server's PII check knows (fadenstack pii: Presidio's and the extended fields), the same in both SDKs.
+        Assert.Equal(41, Texts(CultureInfo.InvariantCulture).Keys.Count(k => k.StartsWith("PiiType_", StringComparison.Ordinal)));
     }
 
     [Fact]

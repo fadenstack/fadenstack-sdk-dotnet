@@ -250,6 +250,135 @@
   <data name="PiiMessage_Other" xml:space="preserve">
     <value>{0} valeurs tenues à l'écart du modèle : {1}</value>
   </data>
+  <data name="PiiItem" xml:space="preserve">
+    <value>{0} ({1})</value>
+  </data>
+  <data name="PiiListSeparator" xml:space="preserve">
+    <value>, </value>
+  </data>
+  <data name="PiiType_PERSON" xml:space="preserve">
+    <value>personne</value>
+  </data>
+  <data name="PiiType_LOCATION" xml:space="preserve">
+    <value>lieu</value>
+  </data>
+  <data name="PiiType_EMAIL_ADDRESS" xml:space="preserve">
+    <value>adresse e-mail</value>
+  </data>
+  <data name="PiiType_PHONE_NUMBER" xml:space="preserve">
+    <value>numéro de téléphone</value>
+  </data>
+  <data name="PiiType_IP_ADDRESS" xml:space="preserve">
+    <value>adresse IP</value>
+  </data>
+  <data name="PiiType_URL" xml:space="preserve">
+    <value>URL</value>
+  </data>
+  <data name="PiiType_DATE_TIME" xml:space="preserve">
+    <value>date ou heure</value>
+  </data>
+  <data name="PiiType_CREDIT_CARD" xml:space="preserve">
+    <value>numéro de carte bancaire</value>
+  </data>
+  <data name="PiiType_IBAN_CODE" xml:space="preserve">
+    <value>IBAN</value>
+  </data>
+  <data name="PiiType_CRYPTO" xml:space="preserve">
+    <value>adresse de portefeuille crypto</value>
+  </data>
+  <data name="PiiType_NRP" xml:space="preserve">
+    <value>nationalité ou appartenance</value>
+  </data>
+  <data name="PiiType_MEDICAL_LICENSE" xml:space="preserve">
+    <value>numéro d'autorisation d'exercice médical</value>
+  </data>
+  <data name="PiiType_US_SSN" xml:space="preserve">
+    <value>numéro de sécurité sociale américain</value>
+  </data>
+  <data name="PiiType_US_DRIVER_LICENSE" xml:space="preserve">
+    <value>numéro de permis de conduire américain</value>
+  </data>
+  <data name="PiiType_US_PASSPORT" xml:space="preserve">
+    <value>numéro de passeport américain</value>
+  </data>
+  <data name="PiiType_US_BANK_NUMBER" xml:space="preserve">
+    <value>numéro de compte bancaire américain</value>
+  </data>
+  <data name="PiiType_UK_NHS" xml:space="preserve">
+    <value>numéro NHS</value>
+  </data>
+  <data name="PiiType_AU_ABN" xml:space="preserve">
+    <value>numéro d'entreprise australien</value>
+  </data>
+  <data name="PiiType_AU_ACN" xml:space="preserve">
+    <value>numéro de société australien</value>
+  </data>
+  <data name="PiiType_AU_TFN" xml:space="preserve">
+    <value>numéro fiscal australien</value>
+  </data>
+  <data name="PiiType_AU_MEDICARE" xml:space="preserve">
+    <value>numéro Medicare australien</value>
+  </data>
+  <data name="PiiType_POSTAL_CODE" xml:space="preserve">
+    <value>code postal</value>
+  </data>
+  <data name="PiiType_NATIONAL_ID" xml:space="preserve">
+    <value>numéro de pièce d'identité</value>
+  </data>
+  <data name="PiiType_PASSPORT" xml:space="preserve">
+    <value>numéro de passeport</value>
+  </data>
+  <data name="PiiType_DRIVER_LICENSE" xml:space="preserve">
+    <value>numéro de permis de conduire</value>
+  </data>
+  <data name="PiiType_TAX_ID" xml:space="preserve">
+    <value>numéro fiscal</value>
+  </data>
+  <data name="PiiType_SOCIAL_SECURITY_NUMBER" xml:space="preserve">
+    <value>numéro de sécurité sociale</value>
+  </data>
+  <data name="PiiType_AGE" xml:space="preserve">
+    <value>âge</value>
+  </data>
+  <data name="PiiType_GENDER" xml:space="preserve">
+    <value>genre</value>
+  </data>
+  <data name="PiiType_TITLE" xml:space="preserve">
+    <value>titre</value>
+  </data>
+  <data name="PiiType_HEALTH_DATA" xml:space="preserve">
+    <value>données de santé</value>
+  </data>
+  <data name="PiiType_ETHNICITY" xml:space="preserve">
+    <value>origine ethnique</value>
+  </data>
+  <data name="PiiType_POLITICAL_OPINION" xml:space="preserve">
+    <value>opinion politique</value>
+  </data>
+  <data name="PiiType_RELIGION" xml:space="preserve">
+    <value>religion ou conviction</value>
+  </data>
+  <data name="PiiType_TRADE_UNION" xml:space="preserve">
+    <value>appartenance syndicale</value>
+  </data>
+  <data name="PiiType_GENETIC_DATA" xml:space="preserve">
+    <value>données génétiques</value>
+  </data>
+  <data name="PiiType_BIOMETRIC_DATA" xml:space="preserve">
+    <value>données biométriques</value>
+  </data>
+  <data name="PiiType_SEXUAL_ORIENTATION" xml:space="preserve">
+    <value>orientation sexuelle</value>
+  </data>
+  <data name="PiiType_SEX_LIFE" xml:space="preserve">
+    <value>vie sexuelle</value>
+  </data>
+  <data name="PiiType_CRIMINAL_RECORD" xml:space="preserve">
+    <value>casier judiciaire</value>
+  </data>
+  <data name="PiiType_ONLINE_IDENTIFIER" xml:space="preserve">
+    <value>identifiant en ligne</value>
+  </data>
   <data name="EmptyAnswer" xml:space="preserve">
     <value>Le modèle s'est arrêté sans écrire de réponse. Vous pouvez réessayer.</value>
   </data>
