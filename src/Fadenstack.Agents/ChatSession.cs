@@ -2401,11 +2401,12 @@ public sealed class ChatSession
                 ? new ToolApprovalContext(Agent.Slug, _session.Id, _id, name, request.Source, request.Server, toolClass, request.CallId, h.AskedByHook)
                 : null;
             var (outcome, allowed) = (ApprovalOutcome.Cancelled, (string?)null);
+            var heard = new List<IAgentHooks>(); // the hooks told of the card: only they are told how it ended
             try
             {
                 if (told is not null)
                 {
-                    await Agent.Hooks.ApprovalRequestedAsync(told, cancellationToken).ConfigureAwait(false);
+                    await Agent.Hooks.ApprovalRequestedAsync(told, heard, cancellationToken).ConfigureAwait(false);
                 }
                 var settled = await AskAsync(request, rule, timeout, durations, cancellationToken).ConfigureAwait(false);
                 (outcome, allowed) = (settled.Approved ? ApprovalOutcome.Allowed : settled.TimedOut ? ApprovalOutcome.TimedOut : ApprovalOutcome.Denied,
@@ -2416,7 +2417,7 @@ public sealed class ChatSession
             {
                 if (told is not null)
                 {
-                    await Agent.Hooks.ApprovalDecidedAsync(new ToolApprovalResult(told, outcome, allowed), cancellationToken).ConfigureAwait(false);
+                    await Agent.Hooks.ApprovalDecidedAsync(new ToolApprovalResult(told, outcome, allowed), heard, cancellationToken).ConfigureAwait(false);
                 }
             }
         }

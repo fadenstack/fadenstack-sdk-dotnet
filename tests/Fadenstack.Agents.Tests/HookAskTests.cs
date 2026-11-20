@@ -10,7 +10,7 @@ using Card = Fadenstack.Agents.Tests.BypassTests.Card;
 namespace Fadenstack.Agents.Tests;
 
 /// <summary>
-/// A hook's Ask is a rule of its own (0.3.1; the owner, 21 Nov 2026): in every tool mode the person is asked about this very call, the
+/// A hook's Ask is a rule of its own (0.3.1; the owner, 20 Nov 2026): in every tool mode the person is asked about this very call, the
 /// card carries the hook's reason and offers allow once and deny only, and nothing standing answers it: not "for this chat", not
 /// "always", not a grant for a time, a stretch of work or Bypass. Without an approval handler the call is declined. The hooks learn which
 /// call a card is for and how it was decided (<see cref="IAgentApprovalHooks"/>), and what a tool's <see cref="AgentTool.Describe"/> is
@@ -556,5 +556,107 @@ public class HookAskTests
             _order.Add("look " + q);
             return Task.FromResult(q == "y" ? ToolHookVerdict.Ask(Reason) : q == "x" ? ToolHookVerdict.Deny("not x") : ToolHookVerdict.Continue);
         }
+    }
+
+    /// <summary>Asks about every call; told of the card, it says so and waits for the turn's stop. Keeps how the card ended.</summary>
+    private sealed class SlowAtTheCard : AgentHooks
+    {
+        public SemaphoreSlim Told { get; } = new(0);
+
+        public List<ApprovalOutcome> Decided { get; } = new();
+
+        public override Task<ToolHookVerdict> BeforeToolCallAsync(ToolCallContext context, CancellationToken cancellationToken) =>
+            Task.FromResult(ToolHookVerdict.Ask(Reason));
+
+        public override async Task ApprovalRequestedAsync(ToolApprovalContext context, CancellationToken cancellationToken)
+        {
+            Told.Release();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+        }
+
+        public override Task ApprovalDecidedAsync(ToolApprovalResult result, CancellationToken cancellationToken)
+        {
+            lock (Decided)
+            {
+                Decided.Add(result.Outcome);
+            }
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task A_turn_stopped_while_the_hooks_are_told_of_a_card_tells_only_the_hooks_already_told_how_it_ended()
+    {
+        // 0.3.1-rc.2 told every hook how the card ended, so the hook after the slow one heard of a decision for a card it never heard of.
+        var order = new List<string>();
+        var slow = new SlowAtTheCard();
+        var later = new Watcher(order);
+        var asked = 0;
+        var gateway = new Gateway(contract: NoteContract).Calls(("call-1", "note", """{"text":"a"}"""));
+        using var agent = gateway.Builder().AddTool(NoteTool(order)).AddHooks(slow, -1).AddHooks(later, 0).UseApprovals((_, _) =>
+        {
+            Interlocked.Increment(ref asked);
+            return Task.FromResult(ApprovalDecision.Approve());
+        }).Build();
+        var session = await agent.StartSessionAsync(ToolMode.Auto);
+
+        var turn = Task.Run(async () =>
+        {
+            try
+            {
+                await session.SendAsync("Note a.");
+            }
+            catch (OperationCanceledException)
+            {
+                // stopped
+            }
+        });
+        Assert.True(await slow.Told.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.True(session.Stop());
+        await turn.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(new[] { ApprovalOutcome.Cancelled }, slow.Decided); // told of the card, so told how it ended
+        Assert.Empty(later.Requested);
+        Assert.Empty(later.Decided); // never told of the card, so not told how it ended
+        Assert.Equal(0, asked); // the person was not asked
+        Assert.DoesNotContain("run", order);
+    }
+
+    [Fact]
+    public async Task A_handler_that_gives_up_waiting_ends_the_card_timed_out_and_the_tool_does_not_run()
+    {
+        // As a delegated agent's handler does when its caller does not answer in time: a cancellation of its own, the turn still running.
+        var order = new List<string>();
+        var hook = new Watcher(order, _ => true);
+        var gateway = new Gateway(contract: NoteContract).Calls(("call-1", "note", """{"text":"a"}""")).Says("Not noted.");
+        using var agent = gateway.Builder().AddTool(NoteTool(order)).AddHooks(hook)
+            .UseApprovals((_, _) => Task.FromCanceled<ApprovalDecision>(new CancellationToken(canceled: true))).Build();
+        var session = await agent.StartSessionAsync(ToolMode.Auto);
+
+        var result = await session.SendAsync("Note a.");
+
+        Assert.Equal("Not noted.", result.Text);
+        Assert.Equal("call-1", Assert.Single(hook.Requested).CallId);
+        var decided = Assert.Single(hook.Decided);
+        Assert.Equal(("call-1", ApprovalOutcome.TimedOut, (string?)null), (decided.CallId, decided.Outcome, decided.Scope));
+        Assert.DoesNotContain("run", order);
+    }
+
+    [Fact]
+    public async Task A_handler_that_fails_ends_the_card_cancelled_and_the_tool_does_not_run()
+    {
+        var order = new List<string>();
+        var hook = new Watcher(order, _ => true);
+        var gateway = new Gateway(contract: NoteContract).Calls(("call-1", "note", """{"text":"a"}""")).Says("Noted.");
+        using var agent = gateway.Builder().AddTool(NoteTool(order)).AddHooks(hook)
+            .UseApprovals((_, _) => throw new InvalidOperationException("The card could not be shown.")).Build();
+        var session = await agent.StartSessionAsync(ToolMode.Auto);
+
+        var thrown = await Record.ExceptionAsync(() => session.SendAsync("Note a."));
+
+        Assert.IsType<InvalidOperationException>(thrown); // the handler's failure is the app's to see
+        Assert.Equal("call-1", Assert.Single(hook.Requested).CallId);
+        Assert.Equal(("call-1", ApprovalOutcome.Cancelled), (Assert.Single(hook.Decided).CallId, hook.Decided[0].Outcome));
+        Assert.DoesNotContain("run", order);
     }
 }

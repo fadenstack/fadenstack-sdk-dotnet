@@ -91,7 +91,8 @@ public enum ApprovalOutcome
 /// outcome is <see cref="ApprovalOutcome.Allowed"/>), <see cref="IAgentHooks.AfterToolCallAsync"/>. <see cref="ApprovalRequestedAsync"/>
 /// runs in the before-hooks' order, <see cref="ApprovalDecidedAsync"/> in the after-hooks' order. Every
 /// <see cref="ApprovalRequestedAsync"/> is followed by exactly one <see cref="ApprovalDecidedAsync"/>; a turn stopped meanwhile ends it
-/// <see cref="ApprovalOutcome.Cancelled"/> (the cancellation token is then already cancelled).
+/// <see cref="ApprovalOutcome.Cancelled"/> (the cancellation token is then already cancelled). A hook is told how a card ended only if
+/// it was told of the card: a turn stopped while the hooks are being told of it leaves the hooks not yet told without either.
 /// </para>
 /// <para>
 /// <b>When.</b> Only when the person is asked about a call the hooks saw: a call that runs unasked, or that a standing approval or a

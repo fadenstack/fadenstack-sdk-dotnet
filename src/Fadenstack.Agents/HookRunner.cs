@@ -146,9 +146,10 @@ internal sealed class HookRunner
 
     /// <summary>
     /// Tells each hook that takes the approval card's points (<see cref="IAgentApprovalHooks"/>), in order, that the person is about
-    /// to be asked about a call it saw. A hook that throws is logged; a stopped turn stops here.
+    /// to be asked about a call it saw, and adds each hook it tells to <paramref name="told"/>. A hook that throws is logged; a stopped
+    /// turn stops here, and the hooks after it are not told (nor, then, how the card ended).
     /// </summary>
-    internal async Task ApprovalRequestedAsync(ToolApprovalContext context, CancellationToken cancellationToken)
+    internal async Task ApprovalRequestedAsync(ToolApprovalContext context, List<IAgentHooks> told, CancellationToken cancellationToken)
     {
         foreach (var hook in _hooks)
         {
@@ -156,6 +157,7 @@ internal sealed class HookRunner
             {
                 continue;
             }
+            told.Add(hook);
             try
             {
                 await approvals.ApprovalRequestedAsync(context, cancellationToken).ConfigureAwait(false);
@@ -171,18 +173,17 @@ internal sealed class HookRunner
         }
     }
 
-    /// <summary>Tells each such hook, in the reverse order, how the card was decided. Never throws: the decision stands whatever a hook does.</summary>
-    internal async Task ApprovalDecidedAsync(ToolApprovalResult result, CancellationToken cancellationToken)
+    /// <summary>
+    /// Tells the hooks <see cref="ApprovalRequestedAsync"/> told (<paramref name="told"/>), in the reverse order, how the card was decided:
+    /// a hook hears of a decision only for a card it heard of. Never throws: the decision stands whatever a hook does.
+    /// </summary>
+    internal async Task ApprovalDecidedAsync(ToolApprovalResult result, IReadOnlyList<IAgentHooks> told, CancellationToken cancellationToken)
     {
-        for (var i = _hooks.Count - 1; i >= 0; i--)
+        for (var i = told.Count - 1; i >= 0; i--)
         {
-            if (_hooks[i] is not IAgentApprovalHooks approvals)
-            {
-                continue;
-            }
             try
             {
-                await approvals.ApprovalDecidedAsync(result, cancellationToken).ConfigureAwait(false);
+                await ((IAgentApprovalHooks)told[i]).ApprovalDecidedAsync(result, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -190,7 +191,7 @@ internal sealed class HookRunner
             }
             catch (Exception e)
             {
-                Failed(_hooks[i], e);
+                Failed(told[i], e);
             }
         }
     }
