@@ -41,10 +41,15 @@ public sealed class DelegationTests : IDisposable
 
     /// <summary>The embedded side: an agent on a scripted gateway, hosted for delegation.</summary>
     private async Task<(DelegationHost Host, PageTools Tools, List<DelegatedTaskEventArgs> Events)> Embedded(
-        Gateway gateway, DelegationHostOptions? options = null)
+        Gateway gateway, DelegationHostOptions? options = null, IAgentHooks? hooks = null)
     {
         var tools = new PageTools();
-        var agent = gateway.Builder().AddTools(tools).Build();
+        var builder = gateway.Builder().AddTools(tools);
+        if (hooks is not null)
+        {
+            builder.AddHooks(hooks);
+        }
+        var agent = builder.Build();
         _disposables.Add(agent);
         await agent.StartAsync();
         var host = new DelegationHost(agent, _registry, options ?? new DelegationHostOptions
@@ -184,6 +189,32 @@ public sealed class DelegationTests : IDisposable
         Assert.True(DelegationOutcome.Completed == result.Outcome, result.Outcome + ": " + result.Text);
         Assert.Equal(asked, requests.Count);
         Assert.All(requests, r => Assert.Equal(("add_comment", asksEveryTime), (r.Tool, r.AsksEveryTime)));
+        Assert.Equal(new[] { "add_comment 1 One", "add_comment 2 Two" }, tools.Ran);
+    }
+
+    [Fact]
+    public async Task A_hooks_ask_in_a_delegated_task_is_asked_every_time_and_for_this_task_never_answers_it()
+    {
+        // A plain write tool, which "for this task" would answer the second time; the embedded agent's hook asks about each call.
+        var gateway = new Gateway(Contract)
+            .Calls(("call-1", "add_comment", """{"page":1,"text":"One"}"""))
+            .Calls(("call-2", "add_comment", """{"page":2,"text":"Two"}"""))
+            .Says("Commented twice.");
+        var (_, tools, _) = await Embedded(gateway, hooks: new HookAskTests.Asking("add_comment"));
+        var requests = new List<DelegationApprovalRequest>();
+
+        var result = await Caller().RunAsync(Ask("Comment on pages 1 and 2."), new DelegationCallbacks
+        {
+            Approve = (r, _) =>
+            {
+                requests.Add(r);
+                return Task.FromResult(ApprovalDecision.ApproveForSession());
+            },
+        });
+
+        Assert.True(DelegationOutcome.Completed == result.Outcome, result.Outcome + ": " + result.Text);
+        Assert.Equal(2, requests.Count);
+        Assert.All(requests, r => Assert.Equal(("add_comment", true, "The app wants to see this one."), (r.Tool, r.AsksEveryTime, r.Summary)));
         Assert.Equal(new[] { "add_comment 1 One", "add_comment 2 Two" }, tools.Ran);
     }
 

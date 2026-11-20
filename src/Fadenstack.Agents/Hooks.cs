@@ -39,9 +39,9 @@ public enum ToolPolicyDecision
 /// <para>
 /// <b>The rule that keeps the floor</b> (OWASP ASVS 5.0 V8, authorization enforced in a trusted layer): <see cref="BeforeToolCallAsync"/> runs
 /// after the policy has decided. Its answer, <see cref="ToolHookVerdict"/>, can only be to go on as the policy decided, to
-/// ask (a call the policy would run unasked then shows the approval card), or to deny (the call is refused, and the model is
-/// told). There is no answer that approves a call the policy asks about or refuses, and nothing in what a hook is given can
-/// be set: a hook cannot lower or change a tool's class.
+/// ask (the approval card shows for this very call, in every mode, and nothing standing answers it: <see cref="ToolHookVerdict.Ask"/>),
+/// or to deny (the call is refused, and the model is told). There is no answer that approves a call the policy asks about or
+/// refuses, and nothing in what a hook is given can be set: a hook cannot lower or change a tool's class.
 /// </para>
 /// <para>
 /// Order: before-hooks run in ascending <c>order</c> (then in the order they were added), after-hooks in the reverse order.
@@ -326,8 +326,11 @@ public sealed class ToolHookVerdict
     public static ToolHookVerdict Continue { get; } = new(Kinds.Continue, null, Array.Empty<KeyValuePair<string, string>>());
 
     /// <summary>
-    /// Ask the user first. A call the policy would run unasked then shows the approval card (once only: no earlier "allow" and no
-    /// grant answers it); a call the policy already asks about is asked as before. <paramref name="reason"/> (cut to 500 characters) is shown on the card.
+    /// Ask the person about this very call, in every tool mode: the approval card shows with <paramref name="reason"/> (cut to 500
+    /// characters) and offers allow once and deny only. Nothing standing answers it: no "allow for this chat", no "always", no grant
+    /// for a time, a stretch of work or Bypass, and a delegation's caller is told it asks every time. Without an approval handler
+    /// (headless) the call is declined. Since 0.3.1: before, a call the policy already asked about was asked as before, so a
+    /// standing approval or a grant could answer it without a card.
     /// </summary>
     public static ToolHookVerdict Ask(string? reason = null) => new(Kinds.Ask, Cut(reason, MaxReasonLength), Array.Empty<KeyValuePair<string, string>>());
 

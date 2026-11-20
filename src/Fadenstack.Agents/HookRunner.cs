@@ -15,7 +15,7 @@ internal sealed class ToolHookAnswer
         Notes = notes;
     }
 
-    /// <summary>A hook asked: a call the policy would run unasked shows the card.</summary>
+    /// <summary>A hook asked: the card shows for this call in every mode, and nothing standing answers it.</summary>
     internal bool Ask { get; }
 
     /// <summary>A hook denied: the call is refused.</summary>

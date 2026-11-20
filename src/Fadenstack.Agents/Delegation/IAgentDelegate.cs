@@ -46,8 +46,8 @@ public sealed record DelegationApprovalRequest(string TaskId, string ApprovalId,
     ToolClass ToolClass, string Summary, string ArgumentsPreview)
 {
     /// <summary>
-    /// The other agent asks for this call every time (an admin rule, a destructive or unclassified tool, or an agent too old to
-    /// say). Do not offer "for this task" then: such an approval covers this call only, and the next call asks again.
+    /// The other agent asks for this call every time (an admin rule, a hook's Ask in its app, a destructive or unclassified tool, or
+    /// an agent too old to say). Do not offer "for this task" then: such an approval covers this call only, and the next call asks again.
     /// </summary>
     public bool AsksEveryTime { get; init; } = true;
 }

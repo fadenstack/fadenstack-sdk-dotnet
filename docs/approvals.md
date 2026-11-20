@@ -47,6 +47,8 @@ These ask, or are refused, at every level, Bypass included. Bypass skips questio
 
 **Not marked yet.** Neither the SDK nor the gateway has a marker for `physical` and `open_world_tainted` (`ApprovalFloor.NotMarkedYet`). Until they do, a tool of that kind needs `approval: always` in its contract or an administrator's "Ask first" rule to be held to the floor.
 
+**The app's own hook.** A hook that answers `ToolHookVerdict.Ask(reason)` ([Hooks](interop.md#hooks)) makes the call ask like a rule, at every level: the card carries the hook's reason, offers allow once and deny only (`RequiredByRule` is set), and nothing standing answers it, no "for this chat", no "always", no grant for a time, a stretch of work or Bypass. It is the app's rule, not on the list. Since 0.3.1; before, a call the level already asked about was asked as before.
+
 **Destructive and unclassified calls** (`destructive_or_unclassified`, `ApprovalFloor.DestructiveOrUnclassified`; not on the list) ask at every level except Bypass. Bypass covers them only where the tenant allows it, after the second sign-in ([Bypass](server-grants.md#bypass)), and only the calls the gateway says the conversation's grant covers; the rest still ask.
 
 ## The arguments of a call the gateway holds
@@ -63,4 +65,4 @@ A person who declines can say why ("Say why"). Pass it as `ApprovalDecision.Deny
 
 ## Delegation
 
-When your app lets another agent run a task, its approval questions come back as `DelegationApprovalRequest` ([Delegating to agents](delegation.md)). A call the other agent asks about every time (`DelegationApprovalRequest.AsksEveryTime`: a rule, the author's `approval: always`, a destructive or unclassified tool, or an agent too old to say) is never answered from "for this task". Hide that choice on such a card.
+When your app lets another agent run a task, its approval questions come back as `DelegationApprovalRequest` ([Delegating to agents](delegation.md)). A call the other agent asks about every time (`DelegationApprovalRequest.AsksEveryTime`: a rule, the author's `approval: always`, a hook's `Ask` in the other agent's app, a destructive or unclassified tool, or an agent too old to say) is never answered from "for this task". Hide that choice on such a card.

@@ -1997,6 +1997,8 @@ public sealed class ChatSession
             var centralAsks = policy?.Decision.Decision == HostToolVerdict.Ask;
             // The hooks speak last, after the policy: a hook can make the call stricter (ask, deny) and nothing else. Its answer is never
             // read as an approval: `rule` only ever goes from false to true here, and a deny returns before the call can run (ASVS 5.0 V8).
+            // A hook's Ask is a rule of its own whatever the policy said (0.3.1): the person is asked about this very call, and nothing
+            // standing answers it (no "for this chat", no "always", no grant; a delegation's caller is told it asks every time).
             var hookAsks = false;
             string? hookReason = null;
             var policySays = rule || decided == ToolModeDecision.Ask || centralAsks ? ToolPolicyDecision.Asks : ToolPolicyDecision.Runs;
@@ -2010,7 +2012,7 @@ public sealed class ChatSession
                     return ($"'{tool.Name}' was declined by the app ({hooked.Reason ?? "declined by the app"}).", "denied", TimeSpan.Zero,
                         Array.Empty<DataContent>(), null);
                 }
-                if (hooked.Ask && policySays == ToolPolicyDecision.Runs)
+                if (hooked.Ask)
                 {
                     (rule, hookAsks, hookReason) = (true, true, hooked.Reason);
                 }
