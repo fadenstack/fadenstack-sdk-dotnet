@@ -238,7 +238,7 @@ public sealed class ModelCallResult
 public sealed class ToolCallContext
 {
     internal ToolCallContext(string agentName, string sessionId, string turnId, string toolName, string source, string? server,
-        ToolClass toolClass, string callId, IReadOnlyDictionary<string, object?> arguments, ToolPolicyDecision decision)
+        ToolClass toolClass, string callId, IReadOnlyDictionary<string, object?> arguments, string argumentsSha256, ToolPolicyDecision decision)
     {
         AgentName = agentName;
         SessionId = sessionId;
@@ -249,6 +249,7 @@ public sealed class ToolCallContext
         Class = toolClass;
         CallId = callId;
         Arguments = arguments;
+        ArgumentsSha256 = argumentsSha256;
         Decision = decision;
     }
 
@@ -278,6 +279,13 @@ public sealed class ToolCallContext
 
     /// <summary>The arguments the model gave (a copy). For a tool of the app's own (<c>host</c>) they are the app's; others' may hold the person's content.</summary>
     public IReadOnlyDictionary<string, object?> Arguments { get; }
+
+    /// <summary>
+    /// The SHA-256 (lower-case hex) of the call's arguments as the model sent them: the same value as the approval card's
+    /// <see cref="ApprovalRequest.ArgumentsSha256"/> and the record of tool calls on the device, in the approval card's points (<see cref="ToolApprovalContext.ArgumentsSha256"/>), so a hook can tie what it
+    /// looked at to the card and to the record. A hash, not the arguments (0.3.1).
+    /// </summary>
+    public string ArgumentsSha256 { get; }
 
     /// <summary>What the policy decided: runs, asks, or refused.</summary>
     public ToolPolicyDecision Decision { get; }
@@ -342,13 +350,14 @@ public sealed class ToolCallResult
 
 /// <summary>
 /// What a hook sees when the person is about to be asked about a call the hooks saw (<see cref="IAgentApprovalHooks.ApprovalRequestedAsync"/>):
-/// the call's ids, so it knows which call the card is for, and nothing of the call's content (no arguments, no target, no reason).
+/// the call's ids, so it knows which call the card is for, and its arguments' hash, but nothing of the call's content (no arguments,
+/// no target, no reason).
 /// Read-only.
 /// </summary>
 public class ToolApprovalContext
 {
     internal ToolApprovalContext(string agentName, string sessionId, string turnId, string toolName, string source, string? server,
-        ToolClass toolClass, string callId, bool askedByHook)
+        ToolClass toolClass, string callId, string argumentsSha256, bool askedByHook)
     {
         AgentName = agentName;
         SessionId = sessionId;
@@ -358,6 +367,7 @@ public class ToolApprovalContext
         Server = server;
         Class = toolClass;
         CallId = callId;
+        ArgumentsSha256 = argumentsSha256;
         AskedByHook = askedByHook;
     }
 
@@ -385,6 +395,13 @@ public class ToolApprovalContext
     /// <summary>The call's id: the one the hooks saw in <see cref="IAgentHooks.BeforeToolCallAsync"/> (<see cref="ToolCallContext.CallId"/>).</summary>
     public string CallId { get; }
 
+    /// <summary>
+    /// The SHA-256 (lower-case hex) of the call's arguments as the model sent them: the same value as the approval card's
+    /// <see cref="ApprovalRequest.ArgumentsSha256"/> and the record of tool calls on the device, in <see cref="IAgentHooks.BeforeToolCallAsync"/> (<see cref="ToolCallContext.ArgumentsSha256"/>), so a hook can tie what it
+    /// looked at to the card and to the record. A hash, not the arguments (0.3.1).
+    /// </summary>
+    public string ArgumentsSha256 { get; }
+
     /// <summary>A hook asked for this card (<see cref="ToolHookVerdict.Ask"/>): it offers allow once and deny only, and carries the hook's reason.</summary>
     public bool AskedByHook { get; }
 }
@@ -394,7 +411,7 @@ public sealed class ToolApprovalResult : ToolApprovalContext
 {
     internal ToolApprovalResult(ToolApprovalContext context, ApprovalOutcome outcome, string? scope)
         : base(context.AgentName, context.SessionId, context.TurnId, context.ToolName, context.Source, context.Server, context.Class,
-            context.CallId, context.AskedByHook)
+            context.CallId, context.ArgumentsSha256, context.AskedByHook)
     {
         Outcome = outcome;
         Scope = scope;

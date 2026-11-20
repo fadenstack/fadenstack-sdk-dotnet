@@ -91,7 +91,7 @@ var agent = FadenstackAgent.CreateBuilder()
 |---|---|---|
 | Before a model call | `BeforeModelCallAsync(ModelCallContext)` | `AgentName`, `SessionId`, `TurnId`, `Round`, `Model`, `MessageCount`, `ToolCount`. |
 | After a model call | `AfterModelCallAsync(ModelCallResult)` | The same ids, `Outcome` (`Ok`, `Error`, `Denied`, `Cancelled`), `Duration`, `InputTokens` and `OutputTokens` when the model said, `ToolCallCount`. |
-| Before a tool call | `BeforeToolCallAsync(ToolCallContext)` | `ToolName`, `Source` (`host`, `mcp`, `gateway`, `skills`, ...), `Server`, `Class`, `CallId`, `Arguments` (a copy), and `Decision`: what the policy decided (`Runs`, `Asks`, `Refused`). It returns a `ToolHookVerdict`. |
+| Before a tool call | `BeforeToolCallAsync(ToolCallContext)` | `ToolName`, `Source` (`host`, `mcp`, `gateway`, `skills`, ...), `Server`, `Class`, `CallId`, `Arguments` (a copy), `ArgumentsSha256` (their hash, as the card and the record of tool calls have it), and `Decision`: what the policy decided (`Runs`, `Asks`, `Refused`). It returns a `ToolHookVerdict`. |
 | After a tool call | `AfterToolCallAsync(ToolCallResult)` | The same, plus `Outcome` (`Ok`, `Error`, `Denied`, `Cancelled`), `Duration` (without the time the person took to answer a card) and `ResultText` for the app's own (`host`) tools only. |
 
 A model hook sees no prompt and no answer text. If your app wants to be able to show them, offer it once with `builder.UseHookContent()`: `ModelCallContext.Messages` and `ModelCallResult.Text` are then filled, but only while [content logging](#content-logging) is on. They are `null` otherwise, and always `null` after a restart until the person switches it on again.
@@ -114,7 +114,7 @@ Two more points (0.3.1) tell a hook when the person is asked about a call the ho
 
 | Point | Method | What the hook sees |
 |---|---|---|
-| The person is asked | `ApprovalRequestedAsync(ToolApprovalContext)` | `AgentName`, `SessionId`, `TurnId`, `ToolName`, `Source`, `Server`, `Class`, `CallId` (the one `BeforeToolCallAsync` saw), `AskedByHook` (a hook's `Ask` made this card: allow once or deny only). No arguments, no target, no reason. |
+| The person is asked | `ApprovalRequestedAsync(ToolApprovalContext)` | `AgentName`, `SessionId`, `TurnId`, `ToolName`, `Source`, `Server`, `Class`, `CallId` (the one `BeforeToolCallAsync` saw), `ArgumentsSha256` (the same hash `BeforeToolCallAsync` saw), `AskedByHook` (a hook's `Ask` made this card: allow once or deny only). No arguments, no target, no reason. |
 | The card was decided | `ApprovalDecidedAsync(ToolApprovalResult)` | The same, plus `Outcome` (`Allowed`, `Denied`, `TimedOut`, `Cancelled`) and, for an allowed call, `Scope` (`once`, `chat`, `always`, `grant`; `ApprovalScopes`). |
 
 - **Which call.** A tool's `Describe` gets the arguments alone, so two chats making the identical call cannot be told apart by it. Use `SessionId` and `CallId` together: a call's id is unique only within its session.

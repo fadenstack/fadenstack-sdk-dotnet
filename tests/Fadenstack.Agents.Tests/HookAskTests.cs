@@ -1,3 +1,4 @@
+using Fadenstack.Agents.Audit;
 using Fadenstack.Agents.Sessions;
 using Fadenstack.Client.Tests;
 using Fadenstack.Governance;
@@ -556,6 +557,62 @@ public class HookAskTests
             _order.Add("look " + q);
             return Task.FromResult(q == "y" ? ToolHookVerdict.Ask(Reason) : q == "x" ? ToolHookVerdict.Deny("not x") : ToolHookVerdict.Continue);
         }
+    }
+
+    /// <summary>Asks about every call and keeps the arguments' hash it was given at each point.</summary>
+    private sealed class HashWatcher : AgentHooks
+    {
+        public List<string> Before { get; } = new();
+
+        public List<string> Requested { get; } = new();
+
+        public List<string> Decided { get; } = new();
+
+        public override Task<ToolHookVerdict> BeforeToolCallAsync(ToolCallContext context, CancellationToken cancellationToken)
+        {
+            Before.Add(context.ArgumentsSha256);
+            return Task.FromResult(ToolHookVerdict.Ask(Reason));
+        }
+
+        public override Task ApprovalRequestedAsync(ToolApprovalContext context, CancellationToken cancellationToken)
+        {
+            Requested.Add(context.ArgumentsSha256);
+            return Task.CompletedTask;
+        }
+
+        public override Task ApprovalDecidedAsync(ToolApprovalResult result, CancellationToken cancellationToken)
+        {
+            Decided.Add(result.ArgumentsSha256);
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task The_arguments_hash_ties_what_a_hook_looked_at_to_the_card_and_to_the_record()
+    {
+        // The lanes session's hardening point (20 Nov): a hash, not the arguments, in every point a hook sees, equal to the card's and to
+        // what the record of tool calls keeps (the hash of the arguments as the model sent them).
+        var hook = new HashWatcher();
+        var cards = new List<ApprovalRequest>();
+        var gateway = new Gateway(contract: NoteContract)
+            .Calls(("call-1", "note", """{"text":"a"}""")).Says("Noted.")
+            .Calls(("call-2", "note", """{"text":"b"}""")).Says("Noted.");
+        using var agent = gateway.Builder().AddTool(NoteTool(new List<string>())).AddHooks(hook).UseApprovals((r, _) =>
+        {
+            cards.Add(r);
+            return Task.FromResult(ApprovalDecision.Approve());
+        }).Build();
+        var session = await agent.StartSessionAsync(ToolMode.Auto);
+
+        await session.SendAsync("Note a.");
+        await session.SendAsync("Note b.");
+
+        Assert.Equal(new[] { AuditChain.ArgumentsSha256("""{"text":"a"}"""), AuditChain.ArgumentsSha256("""{"text":"b"}""") }, hook.Before);
+        Assert.All(hook.Before, h => Assert.Matches("^[0-9a-f]{64}$", h));
+        Assert.Equal(hook.Before, hook.Requested);
+        Assert.Equal(hook.Before, hook.Decided);
+        Assert.Equal(hook.Before, cards.Select(c => c.ArgumentsSha256));
+        Assert.NotEqual(hook.Before[0], hook.Before[1]);
     }
 
     /// <summary>Asks about every call; told of the card, it says so and waits for the turn's stop. Keeps how the card ended.</summary>

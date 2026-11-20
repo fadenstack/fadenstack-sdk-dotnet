@@ -2248,7 +2248,7 @@ public sealed class ChatSession
             }
             (state.Called, state.Decision, state.Class) = (true, decision, toolClass);
             var answer = await hooks.BeforeToolAsync(new ToolCallContext(Agent.Slug, _session.Id, _id, tool.Name, tool.Source, tool.Server, toolClass,
-                call.CallId, new Dictionary<string, object?>(arguments), decision), decision != ToolPolicyDecision.Refused, cancellationToken)
+                call.CallId, new Dictionary<string, object?>(arguments), ArgumentsHash(call), decision), decision != ToolPolicyDecision.Refused, cancellationToken)
                 .ConfigureAwait(false);
             state.Notes.AddRange(answer.Notes);
             return answer;
@@ -2398,7 +2398,8 @@ public sealed class ChatSession
             // and Cancelled when the asking ends without an answer (a stop, a handler that failed). They only watch: nothing they do
             // changes the answer (ASVS 5.0 V8).
             var told = hooked is { State.Called: true } h
-                ? new ToolApprovalContext(Agent.Slug, _session.Id, _id, name, request.Source, request.Server, toolClass, request.CallId, h.AskedByHook)
+                ? new ToolApprovalContext(Agent.Slug, _session.Id, _id, name, request.Source, request.Server, toolClass, request.CallId,
+                    request.ArgumentsSha256 ?? "", h.AskedByHook)
                 : null;
             var (outcome, allowed) = (ApprovalOutcome.Cancelled, (string?)null);
             var heard = new List<IAgentHooks>(); // the hooks told of the card: only they are told how it ended
