@@ -13,8 +13,8 @@
              FontFamily="{DynamicResource Fadenstack.Font}" FontSize="13" UseLayoutRounding="True"
              TextOptions.TextFormattingMode="Display">
     <!--
-        The chat panel: header (agent, tool mode, history, new chat), the conversation (virtualized turns),
-        the composer. Binds to an AgentChatViewModel; it has no logic of its own.
+        The chat panel: header (agent, title, history, new chat), the conversation (virtualized turns),
+        the composer (with the tool mode and the thinking pill in its bottom row). Binds to an AgentChatViewModel; it has no logic of its own.
     -->
     <UserControl.Resources>
         <ResourceDictionary>
@@ -43,104 +43,20 @@
         -->
         <StackPanel Panel.ZIndex="1">
         <Border x:Name="Header" BorderBrush="{DynamicResource Fadenstack.Border}" BorderThickness="0,0,0,1" Padding="8,8">
-            <DockPanel>
+            <local:GiveWayRow>
                 <!--
-                    The avatar and the buttons keep their size. When the header is short, the title gives way first (trimmed, with an
-                    ellipsis), then the tool mode's label; the buttons are never pushed out (the settings last of all). The mode sits in
-                    a column of its own that takes what the buttons leave, measured after them.
+                    The avatar and the buttons keep their size. The title gives way (trimmed, with an ellipsis) before anything is pushed out; the
+                    host's badge (TitleBadge: Office's "Standalone" icon) sits right after it; the settings stay at the end. The tool mode and the
+                    thinking pill are in the composer's bottom row, as in other chat apps.
                 -->
                 <local:AgentAvatar x:Name="HeaderAvatar" DockPanel.Dock="Left" Small="True" Width="24" Height="24" Margin="0,0,6,0" />
-                <Grid DockPanel.Dock="Right">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <!-- The mode's label; what it means (and a limit the server sets) is the tooltip and, for Narrator, the help text. -->
-                    <ToggleButton x:Name="ModeButton" Grid.Column="0" HorizontalAlignment="Right" Style="{StaticResource Fadenstack.GhostButton}"
-                                  ToolTip="{Binding ToolModeHint}"
-                                  AutomationProperties.Name="{local:Text ToolModeMenu}" AutomationProperties.HelpText="{Binding ToolModeHint}"
-                                  IsChecked="{Binding IsModeMenuOpen, Mode=TwoWay}" IsEnabled="{Binding IsReady}"
-                                  IsHitTestVisible="{Binding IsOpen, ElementName=ModeMenu, Converter={StaticResource Fadenstack.InverseBool}}">
-                        <DockPanel>
-                            <TextBlock DockPanel.Dock="Left" Style="{StaticResource Fadenstack.Icon}" FontSize="12" Text="&#xE90F;" Margin="0,0,6,0" />
-                            <TextBlock DockPanel.Dock="Right" Style="{StaticResource Fadenstack.Icon}" FontSize="9" Text="&#xE70D;" Margin="6,0,0,0" />
-                            <TextBlock Text="{Binding SelectedToolMode.Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                        </DockPanel>
-                    </ToggleButton>
-                    <!-- Under the button, its end edge under the button's, kept over the panel (ChatView.xaml.cs places it). -->
-                    <Popup x:Name="ModeMenu" IsOpen="{Binding IsModeMenuOpen, Mode=TwoWay}" PlacementTarget="{Binding ElementName=ModeButton}"
-                           Placement="Custom" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
-                        <Border Background="{DynamicResource Fadenstack.Surface}" BorderBrush="{DynamicResource Fadenstack.Border}" BorderThickness="1"
-                                CornerRadius="{StaticResource Fadenstack.Radius.Container}" Padding="6" Margin="8,4,8,12">
-                            <Border.Effect>
-                                <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.25" />
-                            </Border.Effect>
-                            <StackPanel>
-                                <TextBlock Style="{StaticResource Fadenstack.Muted}" Text="{local:Text ToolModeMenu}" Margin="8,4,8,4" />
-                                <ItemsControl ItemsSource="{Binding ToolModes}" Focusable="False">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Button Style="{StaticResource Fadenstack.GhostButton}" HorizontalContentAlignment="Left" Padding="8,6"
-                                                    Command="{Binding DataContext.SelectToolModeCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                    CommandParameter="{Binding}" Content="{Binding}" />
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                                <TextBlock Style="{StaticResource Fadenstack.Muted}" Text="{Binding ToolModeHint}" TextWrapping="Wrap" MaxWidth="280"
-                                           Margin="8,6,8,4" />
-                                <Border BorderBrush="{DynamicResource Fadenstack.Border}" BorderThickness="0,1,0,0" Margin="0,4,0,2" />
-                                <Button Style="{StaticResource Fadenstack.GhostButton}" HorizontalContentAlignment="Left" Padding="8,6"
-                                        Command="{Binding ResetApprovalsCommand}" Content="{local:Text ResetApprovals}"
-                                        ToolTip="{local:Text ResetApprovalsHint}" />
-                            </StackPanel>
-                        </Border>
-                    </Popup>
-                    <!-- The buttons that keep their size: thinking, history, new chat, the host's own, settings. -->
-                    <StackPanel Grid.Column="1" Orientation="Horizontal">
-                    <!-- How long the agent thinks: Auto, Off, and the levels up to the maximum the agent's profile may set. -->
-                    <ToggleButton x:Name="ReasoningButton" Style="{StaticResource Fadenstack.GhostButton}" ToolTip="{Binding ReasoningToolTip}" Margin="2,0,0,0"
-                                  Visibility="{Binding OffersReasoning, Converter={StaticResource Fadenstack.BoolToVisibility}}"
-                                  AutomationProperties.Name="{Binding ReasoningAutomationName}" AutomationProperties.HelpText="{Binding ReasoningHint}"
-                                  IsChecked="{Binding IsReasoningMenuOpen, Mode=TwoWay}" IsEnabled="{Binding IsReady}"
-                                  IsHitTestVisible="{Binding IsOpen, ElementName=ReasoningMenu, Converter={StaticResource Fadenstack.InverseBool}}">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Style="{StaticResource Fadenstack.Icon}" FontSize="12" Text="&#xE82F;" Margin="0,0,4,0" />
-                            <TextBlock Text="{Binding ReasoningPillText}" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </ToggleButton>
-                    <Popup x:Name="ReasoningMenu" IsOpen="{Binding IsReasoningMenuOpen, Mode=TwoWay}" PlacementTarget="{Binding ElementName=ReasoningButton}"
-                           Placement="Custom" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
-                        <Border Background="{DynamicResource Fadenstack.Surface}" BorderBrush="{DynamicResource Fadenstack.Border}" BorderThickness="1"
-                                CornerRadius="{StaticResource Fadenstack.Radius.Container}" Padding="6" Margin="8,4,8,12">
-                            <Border.Effect>
-                                <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.25" />
-                            </Border.Effect>
-                            <StackPanel>
-                                <TextBlock Style="{StaticResource Fadenstack.Muted}" Text="{local:Text ReasoningMenu}" Margin="8,4,8,4" />
-                                <ItemsControl ItemsSource="{Binding ReasoningOptions}" Focusable="False">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Button Style="{StaticResource Fadenstack.GhostButton}" HorizontalContentAlignment="Left" Padding="8,6"
-                                                    Command="{Binding DataContext.SelectReasoningCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                    CommandParameter="{Binding}" AutomationProperties.Name="{Binding Label}"
-                                                    AutomationProperties.HelpText="{Binding Description}">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Grid Width="20" VerticalAlignment="Top" Margin="0,3,0,0">
-                                                        <TextBlock Style="{StaticResource Fadenstack.Icon}" FontSize="12" Text="&#xE73E;" Foreground="{DynamicResource Fadenstack.AccentIcon}"
-                                                                   Visibility="{Binding IsSelected, Converter={StaticResource Fadenstack.BoolToVisibility}}" />
-                                                    </Grid>
-                                                    <StackPanel Margin="2,0,12,0">
-                                                        <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
-                                                        <TextBlock Style="{StaticResource Fadenstack.Muted}" Text="{Binding Description}" TextWrapping="Wrap" MaxWidth="240" />
-                                                    </StackPanel>
-                                                </StackPanel>
-                                            </Button>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </StackPanel>
-                        </Border>
-                    </Popup>
+                <TextBlock x:Name="HeaderTitle" local:GiveWayRow.Order="1" Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <!-- The host's small badge after the title, e.g. an icon-only chip; TypeScript: the title-extra slot. -->
+                <ContentPresenter x:Name="TitleBadgeHost" Margin="6,0,0,0" VerticalAlignment="Center"
+                                  Content="{Binding TitleBadge, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                  Visibility="{Binding TitleBadge, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Fadenstack.EmptyToCollapsed}}" />
+                <!-- The buttons that keep their size: history, new chat, the host's own, settings. -->
+                <StackPanel local:GiveWayRow.AtEnd="True" Orientation="Horizontal" Margin="6,0,0,0">
                     <ToggleButton x:Name="HistoryButton" Style="{StaticResource Fadenstack.GhostToggle}" ToolTip="{local:Text History}" Margin="2,0,0,0"
                                   AutomationProperties.Name="{local:Text History}" IsChecked="{Binding IsHistoryOpen, Mode=TwoWay}"
                                   IsHitTestVisible="{Binding IsOpen, ElementName=HistoryMenu, Converter={StaticResource Fadenstack.InverseBool}}">
@@ -250,10 +166,8 @@
                             </StackPanel>
                         </Border>
                     </Popup>
-                    </StackPanel>
-                </Grid>
-                <TextBlock x:Name="HeaderTitle" Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-            </DockPanel>
+                </StackPanel>
+            </local:GiveWayRow>
         </Border>
         <Border Padding="12,6" BorderBrush="{DynamicResource Fadenstack.Border}" BorderThickness="0,0,0,1" Background="{DynamicResource Fadenstack.InfoBackground}"
                 Visibility="{Binding Grants.HasMarker, Converter={StaticResource Fadenstack.BoolToVisibility}}">
@@ -727,9 +641,106 @@
                         </Style>
                     </TextBlock.Style>
                 </TextBlock>
-                <!-- Send or Stop at the end, a host's buttons at the start. The tool mode is the header's (its tooltip says what it means). -->
-                <DockPanel Grid.Row="2" Margin="0,6,0,0" LastChildFill="False">
-                    <Grid DockPanel.Dock="Right">
+                <!--
+                    The bottom row: the host's buttons, the tool mode (its tooltip says what it means), then at the end the thinking pill and
+                    Send or Stop. In a narrow pane the tool mode's label trims first, then the pill's; nothing is pushed out.
+                -->
+                <local:GiveWayRow Grid.Row="2" Margin="0,6,0,0">
+                    <!-- A host's own buttons (e.g. "Add context") -->
+                    <ContentPresenter Margin="0,0,6,0" VerticalAlignment="Center"
+                                      Content="{Binding ComposerToolbar, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                        <!--
+                        The tool mode, at the start of the composer's bottom row, after the host's own buttons. Its label gives way first (trimmed,
+                        with an ellipsis); what the mode means (and a limit the server sets) is the tooltip and, for Narrator, the help text.
+                    -->
+                            <ToggleButton x:Name="ModeButton" local:GiveWayRow.Order="1" VerticalAlignment="Center" Style="{StaticResource Fadenstack.GhostButton}"
+                                          ToolTip="{Binding ToolModeHint}"
+                                          AutomationProperties.Name="{local:Text ToolModeMenu}" AutomationProperties.HelpText="{Binding ToolModeHint}"
+                                          IsChecked="{Binding IsModeMenuOpen, Mode=TwoWay}" IsEnabled="{Binding IsReady}"
+                                          IsHitTestVisible="{Binding IsOpen, ElementName=ModeMenu, Converter={StaticResource Fadenstack.InverseBool}}">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource Fadenstack.Icon}" FontSize="12" Text="&#xE90F;" Margin="0,0,6,0" />
+                                    <TextBlock DockPanel.Dock="Right" Style="{StaticResource Fadenstack.Icon}" FontSize="9" Text="&#xE70D;" Margin="6,0,0,0" />
+                                    <TextBlock Text="{Binding SelectedToolMode.Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
+                            </ToggleButton>
+                            <!-- Above the button (below it when there is no room above), its start edge over the button's, kept over the panel (ChatView.xaml.cs places it). -->
+                            <Popup x:Name="ModeMenu" IsOpen="{Binding IsModeMenuOpen, Mode=TwoWay}" PlacementTarget="{Binding ElementName=ModeButton}"
+                                   Placement="Custom" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+                                <Border Background="{DynamicResource Fadenstack.Surface}" BorderBrush="{DynamicResource Fadenstack.Border}" BorderThickness="1"
+                                        CornerRadius="{StaticResource Fadenstack.Radius.Container}" Padding="6" Margin="8,4,8,12">
+                                    <Border.Effect>
+                                        <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.25" />
+                                    </Border.Effect>
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource Fadenstack.Muted}" Text="{local:Text ToolModeMenu}" Margin="8,4,8,4" />
+                                        <ItemsControl ItemsSource="{Binding ToolModes}" Focusable="False">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Button Style="{StaticResource Fadenstack.GhostButton}" HorizontalContentAlignment="Left" Padding="8,6"
+                                                            Command="{Binding DataContext.SelectToolModeCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                            CommandParameter="{Binding}" Content="{Binding}" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock Style="{StaticResource Fadenstack.Muted}" Text="{Binding ToolModeHint}" TextWrapping="Wrap" MaxWidth="280"
+                                                   Margin="8,6,8,4" />
+                                        <Border BorderBrush="{DynamicResource Fadenstack.Border}" BorderThickness="0,1,0,0" Margin="0,4,0,2" />
+                                        <Button Style="{StaticResource Fadenstack.GhostButton}" HorizontalContentAlignment="Left" Padding="8,6"
+                                                Command="{Binding ResetApprovalsCommand}" Content="{local:Text ResetApprovals}"
+                                                ToolTip="{local:Text ResetApprovalsHint}" />
+                                    </StackPanel>
+                                </Border>
+                            </Popup>
+                                        <!--
+                        How long the agent thinks: Auto, Off, and the levels up to the maximum the agent's profile may set. Just before Send/Stop; its
+                        label gives way second (after the tool mode's).
+                    -->
+                            <ToggleButton x:Name="ReasoningButton" Style="{StaticResource Fadenstack.GhostButton}" ToolTip="{Binding ReasoningToolTip}" Margin="0,0,2,0"
+                                          local:GiveWayRow.Order="2" local:GiveWayRow.AtEnd="True" VerticalAlignment="Center"
+                                          Visibility="{Binding OffersReasoning, Converter={StaticResource Fadenstack.BoolToVisibility}}"
+                                          AutomationProperties.Name="{Binding ReasoningAutomationName}" AutomationProperties.HelpText="{Binding ReasoningHint}"
+                                          IsChecked="{Binding IsReasoningMenuOpen, Mode=TwoWay}" IsEnabled="{Binding IsReady}"
+                                          IsHitTestVisible="{Binding IsOpen, ElementName=ReasoningMenu, Converter={StaticResource Fadenstack.InverseBool}}">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource Fadenstack.Icon}" FontSize="12" Text="&#xE82F;" Margin="0,0,4,0" />
+                                    <TextBlock Text="{Binding ReasoningPillText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
+                            </ToggleButton>
+                            <Popup x:Name="ReasoningMenu" IsOpen="{Binding IsReasoningMenuOpen, Mode=TwoWay}" PlacementTarget="{Binding ElementName=ReasoningButton}"
+                                   Placement="Custom" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+                                <Border Background="{DynamicResource Fadenstack.Surface}" BorderBrush="{DynamicResource Fadenstack.Border}" BorderThickness="1"
+                                        CornerRadius="{StaticResource Fadenstack.Radius.Container}" Padding="6" Margin="8,4,8,12">
+                                    <Border.Effect>
+                                        <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.25" />
+                                    </Border.Effect>
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource Fadenstack.Muted}" Text="{local:Text ReasoningMenu}" Margin="8,4,8,4" />
+                                        <ItemsControl ItemsSource="{Binding ReasoningOptions}" Focusable="False">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Button Style="{StaticResource Fadenstack.GhostButton}" HorizontalContentAlignment="Left" Padding="8,6"
+                                                            Command="{Binding DataContext.SelectReasoningCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                            CommandParameter="{Binding}" AutomationProperties.Name="{Binding Label}"
+                                                            AutomationProperties.HelpText="{Binding Description}">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Grid Width="20" VerticalAlignment="Top" Margin="0,3,0,0">
+                                                                <TextBlock Style="{StaticResource Fadenstack.Icon}" FontSize="12" Text="&#xE73E;" Foreground="{DynamicResource Fadenstack.AccentIcon}"
+                                                                           Visibility="{Binding IsSelected, Converter={StaticResource Fadenstack.BoolToVisibility}}" />
+                                                            </Grid>
+                                                            <StackPanel Margin="2,0,12,0">
+                                                                <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
+                                                                <TextBlock Style="{StaticResource Fadenstack.Muted}" Text="{Binding Description}" TextWrapping="Wrap" MaxWidth="240" />
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+                            </Popup>
+                    <Grid local:GiveWayRow.AtEnd="True" VerticalAlignment="Center">
                         <Button Style="{StaticResource Fadenstack.PrimaryButton}" Padding="8,5" ToolTip="{local:Text SendShortcut}" AutomationProperties.Name="{local:Text Send}"
                                 Command="{Binding SendCommand}"
                                 Visibility="{Binding IsBusy, Converter={StaticResource Fadenstack.InverseBoolToVisibility}}">
@@ -741,10 +752,7 @@
                             <TextBlock Style="{StaticResource Fadenstack.Icon}" FontSize="13" Text="&#xE71A;" />
                         </Button>
                     </Grid>
-                    <!-- A host's own buttons (e.g. "Add context") -->
-                    <ContentPresenter DockPanel.Dock="Left" Margin="0,0,6,0" VerticalAlignment="Center"
-                                      Content="{Binding ComposerToolbar, RelativeSource={RelativeSource AncestorType=UserControl}}" />
-                </DockPanel>
+                </local:GiveWayRow>
             </Grid>
         </Border>
         </StackPanel>

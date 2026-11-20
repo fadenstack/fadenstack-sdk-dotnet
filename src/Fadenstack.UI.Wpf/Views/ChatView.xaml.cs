@@ -46,6 +46,13 @@ public partial class ChatView : UserControl
     public static readonly DependencyProperty HeaderToolbarProperty = DependencyProperty.Register(
         nameof(HeaderToolbar), typeof(object), typeof(ChatView), new PropertyMetadata(null, (d, _) => ((ChatView)d).ShareTheme()));
 
+    /// <summary>
+    /// A small badge in the header right after the title, for the host's own mark (e.g. Office's "Standalone" chip, as an icon only), so it
+    /// needs no row of its own. TypeScript: the header's title-extra slot.
+    /// </summary>
+    public static readonly DependencyProperty TitleBadgeProperty = DependencyProperty.Register(
+        nameof(TitleBadge), typeof(object), typeof(ChatView), new PropertyMetadata(null, (d, _) => ((ChatView)d).ShareTheme()));
+
     /// <summary>The host's own items in the panel's settings, below the language (sign out, its own options).</summary>
     public static readonly DependencyProperty SettingsContentProperty = DependencyProperty.Register(
         nameof(SettingsContent), typeof(object), typeof(ChatView), new PropertyMetadata(null, (d, _) => ((ChatView)d).ApplySettingsContent()));
@@ -66,7 +73,8 @@ public partial class ChatView : UserControl
         PreviewMouseDown += CloseAboutOnPressOutside;
         AboutCard.IsKeyboardFocusWithinChanged += (_, e) => _aboutHadKeyboard |= (bool)e.NewValue;
         PlaceAtEnd(SettingsMenu);
-        PlaceAtEnd(ModeMenu);
+        PlaceAtEnd(ModeMenu, alignStart: true, preferAbove: true);
+        PlaceAtEnd(ReasoningMenu, preferAbove: true);
         PlaceAtEnd(HistoryMenu);
         UpdateFooter();
     }
@@ -87,6 +95,12 @@ public partial class ChatView : UserControl
     {
         get => GetValue(HeaderToolbarProperty);
         set => SetValue(HeaderToolbarProperty, value);
+    }
+
+    public object? TitleBadge
+    {
+        get => GetValue(TitleBadgeProperty);
+        set => SetValue(TitleBadgeProperty, value);
     }
 
     public object? SettingsContent
@@ -208,13 +222,15 @@ public partial class ChatView : UserControl
     }
 
     /// <summary>
-    /// A menu under its button that opens over the panel: its end edge (the right one, or the left one right to left)
+    /// A menu by its button that opens over the panel: its end edge (the right one, or the left one right to left)
     /// under the button's, not its start edge as <see cref="PlacementMode.Bottom"/> puts it, which left the settings and
-    /// the tool modes hanging past the panel's edge. Kept 8 in from the panel's edges when it fits (a narrow pane; the
-    /// history, as wide as the panel, comes out 8 in from both), and above the button when there is no room below. The
-    /// menu's own margin (the room for its shadow) is left out, so the menu itself lines up with the button.
+    /// the tool modes hanging past the panel's edge; with <paramref name="alignStart"/> its start edge on the button's (a button
+    /// at the row's start). Kept 8 in from the panel's edges when it fits (a narrow pane; the history, as wide as the panel,
+    /// comes out 8 in from both), and above the button when there is no room below, or first above with
+    /// <paramref name="preferAbove"/> (the composer's buttons: the menu covers the conversation, not the footer). The menu's own
+    /// margin (the room for its shadow) is left out, so the menu itself lines up with the button.
     /// </summary>
-    private void PlaceAtEnd(Popup popup) => popup.CustomPopupPlacementCallback = (_, targetSize, _) =>
+    private void PlaceAtEnd(Popup popup, bool alignStart = false, bool preferAbove = false) => popup.CustomPopupPlacementCallback = (_, targetSize, _) =>
     {
         if (popup.PlacementTarget is not FrameworkElement { ActualWidth: > 0 } target || popup.Child is not FrameworkElement menu
             || PresentationSource.FromVisual(target) is null || PresentationSource.FromVisual(this) is null)
@@ -229,17 +245,15 @@ public partial class ChatView : UserControl
         var units = targetSize.Width / (targetRight - targetLeft);
         var width = menu.ActualWidth * pixels;
         var inset = 8 * pixels;
-        var left = rtl ? targetLeft : targetRight - width;
+        var left = rtl == alignStart ? targetRight - width : targetLeft;
         left = Math.Max(panelLeft + inset, Math.Min(left, panelRight - inset - width));
         // The popup's window starts at the menu's margin on the left; right to left, the offset counts from the target's right.
         var windowLeft = left - (rtl ? menu.Margin.Right : menu.Margin.Left) * pixels;
         var x = (windowLeft - (rtl ? targetRight : targetLeft)) * units;
         var above = -(menu.ActualHeight + menu.Margin.Top + menu.Margin.Bottom) * pixels * units;
-        return new[]
-        {
-            new CustomPopupPlacement(new Point(x, targetSize.Height), PopupPrimaryAxis.Horizontal),
-            new CustomPopupPlacement(new Point(x, above), PopupPrimaryAxis.Horizontal),
-        };
+        var below = new CustomPopupPlacement(new Point(x, targetSize.Height), PopupPrimaryAxis.Horizontal);
+        var over = new CustomPopupPlacement(new Point(x, above), PopupPrimaryAxis.Horizontal);
+        return preferAbove ? new[] { over, below } : new[] { below, over };
     };
 
     /// <summary>An element's left and right edges on screen.</summary>
@@ -327,7 +341,7 @@ public partial class ChatView : UserControl
             }
         }
         _sharedWith.Clear();
-        _sharedWith.AddRange(new[] { ComposerToolbar, HeaderToolbar, SettingsContent }.OfType<FrameworkElement>());
+        _sharedWith.AddRange(new[] { ComposerToolbar, HeaderToolbar, TitleBadge, SettingsContent }.OfType<FrameworkElement>());
         _shared = _colors;
         if (_shared is not null)
         {
