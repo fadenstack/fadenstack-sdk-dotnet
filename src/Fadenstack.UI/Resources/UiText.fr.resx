@@ -1852,6 +1852,9 @@
   <data name="ToolsFilterPlaceholder" xml:space="preserve">
     <value>Filtrer les outils</value>
   </data>
+  <data name="ToolsShowAll" xml:space="preserve">
+    <value>Tout afficher</value>
+  </data>
   <data name="ToolsAddServer" xml:space="preserve">
     <value>Ajouter un serveur</value>
   </data>

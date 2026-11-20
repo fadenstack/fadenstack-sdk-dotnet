@@ -260,7 +260,7 @@ public class ToolsViewTests
         Assert.Contains("search_repositories", host.Texts());
         Assert.Contains(s.ToolsCloudOffByAdmin, host.Texts());
         Assert.Equal(2, host.Find<ItemsControl>("CloudGroups").Items.Count);
-        Assert.DoesNotContain(host.Visible().OfType<ToggleButton>(), t => t is not RadioButton && t is not CheckBox);
+        Assert.DoesNotContain(host.Visible().OfType<ToggleButton>(), t => t is not RadioButton && t is not CheckBox && !t.Name.EndsWith("Tab", StringComparison.Ordinal));
     });
 
     [Fact]
@@ -270,10 +270,18 @@ public class ToolsViewTests
         var s = host.Page.Strings;
         var texts = host.Texts();
         Assert.True(host.BindingErrors.Count == 0, string.Join("\n", host.BindingErrors));
-        Assert.Equal(["AppTab", "LocalTab", "ServerTab"], host.Tree().OfType<RadioButton>().Where(r => r.Name.EndsWith("Tab", StringComparison.Ordinal)).Select(r => r.Name));
-        Assert.True(host.Find<RadioButton>("AppTab").IsChecked);
-        Assert.Equal(host.Page.AppTabText, System.Windows.Automation.AutomationProperties.GetName(host.Find<RadioButton>("AppTab")));
-        Assert.True(host.Find<RadioButton>("AppTab").Focusable && host.Find<RadioButton>("AppTab").IsTabStop);
+        // The places are icon-only toggles in the bar; the name (and the tooltip) carry the words and the count.
+        Assert.Equal(["AppTab", "LocalTab", "ServerTab"], host.Tree().OfType<ToggleButton>().Where(r => r.Name.EndsWith("Tab", StringComparison.Ordinal)).Select(r => r.Name));
+        Assert.True(host.Find<ToggleButton>("AppTab").IsChecked);
+        Assert.Equal(host.Page.AppTabText, System.Windows.Automation.AutomationProperties.GetName(host.Find<ToggleButton>("AppTab")));
+        Assert.Equal(host.Page.AppTabText, host.Find<ToggleButton>("AppTab").ToolTip);
+        Assert.True(host.Find<ToggleButton>("AppTab").Focusable && host.Find<ToggleButton>("AppTab").IsTabStop);
+        // Filtered by a place: the clear button is there, the add area is not.
+        Assert.True(host.Has("ShowAllButton"));
+        Assert.Equal(host.Page.Strings.ToolsShowAll, System.Windows.Automation.AutomationProperties.GetName(host.Find<Button>("ShowAllButton")));
+        Assert.False(host.Has("AddServerButton"));
+        Assert.False(host.Has("ScanButton"));
+        Assert.False(host.Has("AddArea"));
         Assert.Contains("read_page", texts);
         Assert.Contains("click_button", texts);
         Assert.Contains("Reads the page that is open in the browser. Returns its text.", texts);
@@ -282,7 +290,7 @@ public class ToolsViewTests
         Assert.False(host.Has("AppEmpty"));
         // The computer's own tab content, the header's buttons and the policy chip are not on this tab.
         Assert.False(host.Has("PolicyChip"));
-        Assert.DoesNotContain(host.Visible().OfType<ToggleButton>(), t => t is not RadioButton && t is not CheckBox);
+        Assert.DoesNotContain(host.Visible().OfType<ToggleButton>(), t => t is not RadioButton && t is not CheckBox && !t.Name.EndsWith("Tab", StringComparison.Ordinal));
 
         host.Page.Filter = "zzz";
         host.Pump();

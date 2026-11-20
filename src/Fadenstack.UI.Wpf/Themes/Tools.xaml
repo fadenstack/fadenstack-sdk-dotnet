@@ -34,6 +34,12 @@
     <Geometry x:Key="Icon.Tools.EditOutlined">m14.06 9.02.92.92L5.92 19H5v-.92zM17.66 3c-.25 0-.51.1-.7.29l-1.83 1.83 3.75 3.75 1.83-1.83c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.2-.2-.45-.29-.71-.29m-3.6 3.19L3 17.25V21h3.75L17.81 9.94z</Geometry>
     <Geometry x:Key="Icon.Tools.CheckCircle">M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2m-2 15-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8z</Geometry>
 
+    <Geometry x:Key="Icon.Tools.Widgets">M13 13v8h8v-8zM3 21h8v-8H3zM3 3v8h8V3zm13.66-1.31L11 7.34 16.66 13l5.66-5.66z</Geometry>
+    <Geometry x:Key="Icon.Tools.Computer">M21 2H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h7v2H8v2h8v-2h-2v-2h7c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2m0 14H3V4h18z</Geometry>
+    <!-- The icon of "Show all" (the button of the bar that leaves a filtered view): a back arrow, as the owner chose. A cross is this one line instead:
+         M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z  (the Avalonia skin has the same key in Views/ToolsView.axaml's resources). -->
+    <Geometry x:Key="Icon.Tools.ShowAll">M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20z</Geometry>
+
     <!-- An icon is its 24 x 24 box scaled to 18 (so every icon sits where the others do) and filled with the text colour it inherits. -->
     <Style x:Key="Tools.Icon" TargetType="Path">
         <Setter Property="Width" Value="24" />
@@ -137,6 +143,53 @@
                             <Setter TargetName="Boundary" Property="Background" Value="{DynamicResource Fadenstack.InfoBackground}" />
                             <Setter TargetName="Boundary" Property="BorderBrush" Value="{DynamicResource Fadenstack.AccentBorder}" />
                             <Setter Property="FontWeight" Value="SemiBold" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ===== A place toggle of the bar: an icon only, its count a small badge (Tag); pressed again it lets go ================= -->
+    <Style x:Key="Tools.IconToggle" TargetType="ToggleButton">
+        <Setter Property="Foreground" Value="{DynamicResource Fadenstack.Foreground}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Fadenstack.ControlBorder}" />
+        <Setter Property="Width" Value="40" />
+        <Setter Property="MinHeight" Value="{StaticResource Fadenstack.Size.Control}" />
+        <Setter Property="Margin" Value="0,0,6,0" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Grid SnapsToDevicePixels="True">
+                        <Border x:Name="Boundary" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                                CornerRadius="{StaticResource Fadenstack.Radius.Control}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <Border x:Name="Badge" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,2,3,0" MinWidth="16" Height="16" Padding="3,0"
+                                CornerRadius="8" Background="{DynamicResource Fadenstack.InfoBackground}" IsHitTestVisible="False">
+                            <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" FontSize="10" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource Fadenstack.Foreground}" />
+                        </Border>
+                        <Border x:Name="FocusRing" BorderThickness="2" BorderBrush="{DynamicResource Fadenstack.Focus}" IsHitTestVisible="False" Visibility="Collapsed"
+                                CornerRadius="{StaticResource Fadenstack.Radius.Control}" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Boundary" Property="Background" Value="{DynamicResource Fadenstack.Hover}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Boundary" Property="Background" Value="{DynamicResource Fadenstack.InfoBackground}" />
+                            <Setter TargetName="Boundary" Property="BorderBrush" Value="{DynamicResource Fadenstack.AccentBorder}" />
+                            <Setter TargetName="Badge" Property="Background" Value="{DynamicResource Fadenstack.Surface}" />
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />

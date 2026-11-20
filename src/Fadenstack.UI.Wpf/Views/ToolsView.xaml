@@ -415,59 +415,59 @@
         <!-- ===== The page ===== -->
         <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Focusable="False" AutomationProperties.Name="{local:Text ToolsTitle}">
             <StackPanel Margin="12" MaxWidth="1400">
-                <!-- Header: the title with its line, then Scan this computer and Add server. -->
+                <!-- Header: the title with its line. Scan and Add live in the dashed add area (the home view), not up here. -->
                 <TextBlock Style="{StaticResource Form.Title}" Text="{local:Text ToolsTitle}" Margin="0,0,0,2" />
                 <TextBlock Style="{StaticResource Form.Caption}" Foreground="{DynamicResource Fadenstack.ForegroundMuted}" Text="{local:Text ToolsIntro}" Margin="{StaticResource Fadenstack.Space.Item}" />
-                <WrapPanel Margin="{StaticResource Fadenstack.Space.WrapBlock}" Visibility="{Binding ShowsLists, Converter={StaticResource Fadenstack.BoolToVisibility}}">
-                    <Button x:Name="ScanButton" Style="{StaticResource Form.Secondary}" Command="{Binding ScanCommand}" Margin="{StaticResource Fadenstack.Space.BesideItem}"
-                            Visibility="{Binding ShowsScanButton, Converter={StaticResource Fadenstack.BoolToVisibility}}" AutomationProperties.Name="{local:Text ToolsScanThisComputer}">
-                        <StackPanel Orientation="Horizontal">
-                            <Path Style="{StaticResource Tools.Icon}" Data="{StaticResource Icon.Tools.Radar}" Margin="0,0,8,0" />
-                            <TextBlock Text="{local:Text ToolsScanThisComputer}" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                    <Button x:Name="AddServerButton" Style="{StaticResource Form.Primary}" Command="{Binding AddServerCommand}" Margin="{StaticResource Fadenstack.Space.BesideItem}"
-                            Visibility="{Binding ShowsAddButton, Converter={StaticResource Fadenstack.BoolToVisibility}}" AutomationProperties.Name="{local:Text ToolsAddServer}">
-                        <StackPanel Orientation="Horizontal">
-                            <Path Style="{StaticResource Tools.Icon}" Data="{StaticResource Icon.Add}" Margin="0,0,8,0" />
-                            <TextBlock Text="{local:Text ToolsAddServer}" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                </WrapPanel>
 
                 <TextBlock x:Name="SignInNeeded" Style="{StaticResource Form.Caption}" Foreground="{DynamicResource Fadenstack.ForegroundMuted}" Text="{local:Text ToolsSignInNeeded}"
                            Margin="{StaticResource Fadenstack.Space.Block}" Visibility="{Binding NeedsSignIn, Converter={StaticResource Fadenstack.BoolToVisibility}}" />
 
                 <StackPanel Visibility="{Binding ShowsLists, Converter={StaticResource Fadenstack.BoolToVisibility}}">
-                    <!-- The bar: where tools run, the policy, the filter. -->
-                    <WrapPanel Margin="{StaticResource Fadenstack.Space.WrapBlock}">
-                        <!-- The tabs wrap: three do not fit beside each other in a narrow pane (Office's), and none may be cut. -->
-                        <WrapPanel x:Name="ToolsTabs" Orientation="Horizontal" VerticalAlignment="Center" AutomationProperties.Name="{local:Text ToolsTitle}">
-                            <RadioButton x:Name="AppTab" Style="{StaticResource Tools.Segment}" Margin="0,0,8,8" IsChecked="{Binding ShowsApp}" Content="{Binding AppTabText}"
-                                         AutomationProperties.Name="{Binding AppTabText}" />
-                            <RadioButton x:Name="LocalTab" Style="{StaticResource Tools.Segment}" Margin="0,0,8,8" IsChecked="{Binding ShowsLocal}" Content="{Binding LocalTabText}"
-                                         AutomationProperties.Name="{Binding LocalTabText}" />
-                            <RadioButton x:Name="ServerTab" Style="{StaticResource Tools.Segment}" Margin="0,0,8,8" IsChecked="{Binding ShowsServer}" Content="{Binding ServerTabText}"
-                                         AutomationProperties.Name="{Binding ServerTabText}"
-                                         Visibility="{Binding ShowsServerTab, Converter={StaticResource Fadenstack.BoolToVisibility}}" />
-                        </WrapPanel>
-                        <Border x:Name="PolicyChip" Style="{StaticResource Tools.Policy}" ToolTip="{Binding PolicyTip}" AutomationProperties.Name="{Binding PolicyTip}"
-                                Visibility="{Binding ShowsLocalChip, Converter={StaticResource Fadenstack.BoolToVisibility}}">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Path Style="{StaticResource Tools.Icon.Small}" Data="{StaticResource Icon.VerifiedUser}" Margin="0,0,6,0"
-                                      Visibility="{Binding PolicyIsWarning, Converter={StaticResource Fadenstack.InverseBoolToVisibility}}" />
-                                <Path Style="{StaticResource Tools.Icon.Small}" Data="{StaticResource Icon.WarningAmber}" Margin="0,0,6,0"
-                                      Visibility="{Binding PolicyIsWarning, Converter={StaticResource Fadenstack.BoolToVisibility}}" />
-                                <TextBlock Text="{Binding PolicyText}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Border>
-                        <Grid Width="200" Margin="0,0,0,8" VerticalAlignment="Center">
+                    <!-- The bar, one row: the search (takes the room), the place toggles (icon only, the count a badge; pressed again they let go), the policy
+                         as a shield (a status, not a filter) and, while a place or a search narrows the list, the back button (Show all) to home. -->
+                    <Grid x:Name="ToolsBar" Margin="{StaticResource Fadenstack.Space.WrapBlock}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MinWidth="96" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid Grid.Column="0" Margin="0,0,8,8" VerticalAlignment="Center">
                             <TextBox x:Name="FilterBox" Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}" Padding="30,6,8,6"
                                      AutomationProperties.Name="{local:Text ToolsFilterPlaceholder}" />
                             <Path Style="{StaticResource Tools.Icon.Small}" Data="{StaticResource Icon.Search}" HorizontalAlignment="Left" Margin="9,0,0,0"
                                   Fill="{DynamicResource Fadenstack.ForegroundMuted}" />
                         </Grid>
-                    </WrapPanel>
+                        <StackPanel x:Name="ToolsTabs" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,8" AutomationProperties.Name="{local:Text ToolsTitle}">
+                            <ToggleButton x:Name="AppTab" Style="{StaticResource Tools.IconToggle}" IsChecked="{Binding IsAppPicked}" Tag="{Binding AppCount}"
+                                          ToolTip="{Binding AppTabText}" AutomationProperties.Name="{Binding AppTabText}">
+                                <Path Style="{StaticResource Tools.Icon}" Data="{StaticResource Icon.Tools.Widgets}" />
+                            </ToggleButton>
+                            <ToggleButton x:Name="LocalTab" Style="{StaticResource Tools.IconToggle}" IsChecked="{Binding IsLocalPicked}" Tag="{Binding LocalCount}"
+                                          ToolTip="{Binding LocalTabText}" AutomationProperties.Name="{Binding LocalTabText}">
+                                <Path Style="{StaticResource Tools.Icon}" Data="{StaticResource Icon.Tools.Computer}" />
+                            </ToggleButton>
+                            <ToggleButton x:Name="ServerTab" Style="{StaticResource Tools.IconToggle}" IsChecked="{Binding IsServerPicked}" Tag="{Binding ServerCount}"
+                                          ToolTip="{Binding ServerTabText}" AutomationProperties.Name="{Binding ServerTabText}"
+                                          Visibility="{Binding ShowsServerTab, Converter={StaticResource Fadenstack.BoolToVisibility}}">
+                                <Path Style="{StaticResource Tools.Icon}" Data="{StaticResource Icon.Tools.Cloud}" />
+                            </ToggleButton>
+                        </StackPanel>
+                        <Border x:Name="PolicyChip" Grid.Column="2" Style="{StaticResource Tools.Policy}" Padding="6,0" Margin="0,0,6,8" ToolTip="{Binding PolicyTip}"
+                                AutomationProperties.Name="{Binding PolicyTip}" Visibility="{Binding ShowsLocalChip, Converter={StaticResource Fadenstack.BoolToVisibility}}">
+                            <Grid VerticalAlignment="Center">
+                                <Path Style="{StaticResource Tools.Icon.Small}" Data="{StaticResource Icon.VerifiedUser}"
+                                      Visibility="{Binding PolicyIsWarning, Converter={StaticResource Fadenstack.InverseBoolToVisibility}}" />
+                                <Path Style="{StaticResource Tools.Icon.Small}" Data="{StaticResource Icon.WarningAmber}"
+                                      Visibility="{Binding PolicyIsWarning, Converter={StaticResource Fadenstack.BoolToVisibility}}" />
+                            </Grid>
+                        </Border>
+                        <Button x:Name="ShowAllButton" Grid.Column="3" Style="{StaticResource Form.IconButton}" Command="{Binding ShowAllCommand}" Margin="0,0,0,8" VerticalAlignment="Center"
+                                Visibility="{Binding IsFiltered, Converter={StaticResource Fadenstack.BoolToVisibility}}"
+                                ToolTip="{local:Text ToolsShowAll}" AutomationProperties.Name="{local:Text ToolsShowAll}">
+                            <Path Style="{StaticResource Tools.Icon}" Data="{StaticResource Icon.Tools.ShowAll}" />
+                        </Button>
+                    </Grid>
 
                     <!-- The policy does not allow local servers: a banner in the flow. -->
                     <Border x:Name="PolicyBanner" Style="{StaticResource Form.Banner.Warning}" Margin="{StaticResource Fadenstack.Space.Block}"
@@ -667,6 +667,30 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+
+                            <!-- Home with servers: the dashed add area at the end of the list (a picked place or a search hides it). -->
+                            <Grid x:Name="AddArea" Margin="{StaticResource Fadenstack.Space.Block}" AutomationProperties.Name="{local:Text ToolsAddServer}"
+                                  Visibility="{Binding ShowsAddArea, Converter={StaticResource Fadenstack.BoolToVisibility}}">
+                                <Rectangle Stroke="{DynamicResource Fadenstack.ControlBorder}" StrokeThickness="1" StrokeDashArray="4 4" RadiusX="12" RadiusY="12" />
+                                <WrapPanel Margin="12,12,12,4" HorizontalAlignment="Center">
+                                    <Button x:Name="AddAreaAddButton" Style="{StaticResource Form.Primary}" Command="{Binding AddServerCommand}" Margin="{StaticResource Fadenstack.Space.BesideItem}"
+                                            AutomationProperties.Name="{local:Text ToolsAddServer}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Style="{StaticResource Tools.Icon}" Data="{StaticResource Icon.Add}" Margin="0,0,8,0" />
+                                            <TextBlock Text="{local:Text ToolsAddServer}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="AddAreaScanButton" Style="{StaticResource Form.Secondary}" Command="{Binding ScanCommand}" Margin="{StaticResource Fadenstack.Space.BesideItem}"
+                                            Visibility="{Binding ScanIsPrimary, Converter={StaticResource Fadenstack.BoolToVisibility}}" AutomationProperties.Name="{local:Text ToolsScanThisComputer}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Style="{StaticResource Tools.Icon}" Data="{StaticResource Icon.Tools.Radar}" Margin="0,0,8,0" />
+                                            <TextBlock Text="{local:Text ToolsScanThisComputer}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="AddAreaImportButton" Style="{StaticResource Form.Quiet}" Command="{Binding ImportServersCommand}" Margin="{StaticResource Fadenstack.Space.BesideItem}"
+                                            Content="{local:Text ToolsImportMore}" AutomationProperties.Name="{local:Text ToolsImportMore}" />
+                                </WrapPanel>
+                            </Grid>
                         </StackPanel>
                     </StackPanel>
 

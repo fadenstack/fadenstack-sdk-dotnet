@@ -33,6 +33,11 @@
         <StreamGeometry x:Key="Icon.Tools.Cable">M20 5V4c0-.55-.45-1-1-1h-2c-.55 0-1 .45-1 1v1h-1v4c0 .55.45 1 1 1h1v7c0 1.1-.9 2-2 2s-2-.9-2-2V7c0-2.21-1.79-4-4-4S5 4.79 5 7v7H4c-.55 0-1 .45-1 1v4h1v1c0 .55.45 1 1 1h2c.55 0 1-.45 1-1v-1h1v-4c0-.55-.45-1-1-1H7V7c0-1.1.9-2 2-2s2 .9 2 2v10c0 2.21 1.79 4 4 4s4-1.79 4-4v-7h1c.55 0 1-.45 1-1V5z</StreamGeometry>
         <StreamGeometry x:Key="Icon.Tools.Cloud">M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96</StreamGeometry>
         <StreamGeometry x:Key="Icon.Tools.Hub">M8.4 18.2c.38.5.6 1.12.6 1.8 0 1.66-1.34 3-3 3s-3-1.34-3-3 1.34-3 3-3c.44 0 .85.09 1.23.26l1.41-1.77c-.92-1.03-1.29-2.39-1.09-3.69l-2.03-.68c-.54.83-1.46 1.38-2.52 1.38-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3c0 .07 0 .14-.01.21l2.03.68c.64-1.21 1.82-2.09 3.22-2.32V5.91C9.96 5.57 9 4.4 9 3c0-1.66 1.34-3 3-3s3 1.34 3 3c0 1.4-.96 2.57-2.25 2.91v2.16c1.4.23 2.58 1.11 3.22 2.32L18 9.71V9.5c0-1.66 1.34-3 3-3s3 1.34 3 3-1.34 3-3 3c-1.06 0-1.98-.55-2.52-1.37l-2.03.68c.2 1.29-.16 2.65-1.09 3.69l1.41 1.77Q17.34 17 18 17c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3c0-.68.22-1.3.6-1.8l-1.41-1.77c-1.35.75-3.01.76-4.37 0z</StreamGeometry>
+        <StreamGeometry x:Key="Icon.Tools.Widgets">M13 13v8h8v-8zM3 21h8v-8H3zM3 3v8h8V3zm13.66-1.31L11 7.34 16.66 13l5.66-5.66z</StreamGeometry>
+        <StreamGeometry x:Key="Icon.Tools.Computer">M21 2H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h7v2H8v2h8v-2h-2v-2h7c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2m0 14H3V4h18z</StreamGeometry>
+        <!-- The icon of "Show all" (the button of the bar that leaves a filtered view): a back arrow, as the owner chose. A cross is this one line instead:
+             M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z  (the WPF skin has the same key in Themes/Tools.xaml). -->
+        <StreamGeometry x:Key="Icon.Tools.ShowAll">M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20z</StreamGeometry>
         <StreamGeometry x:Key="Icon.Tools.PlayArrow">M8 5v14l11-7z</StreamGeometry>
         <StreamGeometry x:Key="Icon.Tools.RestartAlt">M12 5V2L8 6l4 4V7c3.31 0 6 2.69 6 6 0 2.97-2.17 5.43-5 5.91v2.02c3.95-.49 7-3.85 7-7.93 0-4.42-3.58-8-8-8m-6 8c0-1.65.67-3.15 1.76-4.24L6.34 7.34C4.9 8.79 4 10.79 4 13c0 4.08 3.05 7.44 7 7.93v-2.02c-2.83-.48-5-2.94-5-5.91</StreamGeometry>
         <StreamGeometry x:Key="Icon.Tools.PowerSettingsNew">M13 3h-2v10h2zm4.83 2.17-1.42 1.42C17.99 7.86 19 9.81 19 12c0 3.87-3.13 7-7 7s-7-3.13-7-7c0-2.19 1.01-4.14 2.58-5.42L6.17 5.17C4.23 6.82 3 9.26 3 12c0 4.97 4.03 9 9 9s9-4.03 9-9c0-2.74-1.23-5.18-3.17-6.83</StreamGeometry>
@@ -191,6 +196,37 @@
         </Style>
         <Style Selector="Border.policy.warn TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource Fadenstack.WarningText}" />
+        </Style>
+        <!-- The policy as a shield: the icon only (its words are the tooltip and the name), a square as high as the toggles. -->
+        <Style Selector="Border.policy.shield">
+            <Setter Property="Width" Value="{DynamicResource Fadenstack.IconButton.Size.Small}" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+        <Style Selector="Border.policy.shield Panel">
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <!-- A place toggle of the bar: an icon only, its count a small badge at the corner. -->
+        <Style Selector="ToggleButton.tools-place">
+            <Setter Property="Width" Value="40" />
+        </Style>
+        <Style Selector="ToggleButton.tools-place Border.count">
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="Margin" Value="0,-8,-10,0" />
+            <Setter Property="MinWidth" Value="16" />
+            <Setter Property="Height" Value="16" />
+            <Setter Property="Padding" Value="3,0" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Background" Value="{DynamicResource Fadenstack.Tint}" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+        </Style>
+        <Style Selector="ToggleButton.tools-place Border.count TextBlock">
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
         <!-- A state chip of a cloud tool: for this assistant (success), not for it (outlined), switched off (muted). -->
@@ -694,60 +730,60 @@
         <!-- ===== The page ===== -->
         <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="{v:Text ToolsTitle}">
             <StackPanel Margin="12" Spacing="12" MaxWidth="1400" HorizontalAlignment="Stretch">
-                <!-- Header: the title with its line, then Scan this computer and Add server. -->
+                <!-- Header: the title with its line. Scan and Add live in the dashed add area (the home view), not up here. -->
                 <StackPanel Spacing="2">
                     <TextBlock Classes="title" Text="{v:Text ToolsTitle}" TextWrapping="Wrap" />
                     <TextBlock Classes="muted" Text="{v:Text ToolsIntro}" TextWrapping="Wrap" />
                 </StackPanel>
-                <WrapPanel ItemSpacing="8" LineSpacing="8" IsVisible="{Binding ShowsLists}">
-                    <Button x:Name="ScanButton" Classes="secondary" Command="{Binding ScanCommand}" IsVisible="{Binding ShowsScanButton}"
-                            AutomationProperties.Name="{v:Text ToolsScanThisComputer}">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <c:FsIcon Data="{DynamicResource Icon.Tools.Radar}" Size="{DynamicResource Fadenstack.Icon.Size.Normal}" />
-                            <TextBlock Text="{v:Text ToolsScanThisComputer}" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                    <Button x:Name="AddServerButton" Classes="primary" Command="{Binding AddServerCommand}" IsVisible="{Binding ShowsAddButton}"
-                            AutomationProperties.Name="{v:Text ToolsAddServer}">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <c:FsIcon Data="{DynamicResource Icon.Add}" Size="{DynamicResource Fadenstack.Icon.Size.Normal}" />
-                            <TextBlock Text="{v:Text ToolsAddServer}" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                </WrapPanel>
 
                 <TextBlock x:Name="SignInNeeded" Classes="muted" Text="{v:Text ToolsSignInNeeded}" IsVisible="{Binding NeedsSignIn}" TextWrapping="Wrap" />
 
                 <StackPanel Spacing="12" IsVisible="{Binding ShowsLists}">
-                    <!-- The bar: where tools run, the policy, the filter. -->
-                    <WrapPanel ItemSpacing="8" LineSpacing="8">
-                        <!-- The tabs wrap in a narrow pane (Office's), so the frame's height follows its rows: none may be cut. -->
-                        <Border x:Name="ToolsTabs" Classes="segmented" Height="NaN" AutomationProperties.Name="{v:Text ToolsTitle}">
-                            <WrapPanel Orientation="Horizontal">
-                                <RadioButton x:Name="AppTab" Classes="segment" IsChecked="{Binding ShowsApp}" Content="{Binding AppTabText}"
-                                             AutomationProperties.Name="{Binding AppTabText}" />
-                                <RadioButton x:Name="LocalTab" Classes="segment" IsChecked="{Binding ShowsLocal}" Content="{Binding LocalTabText}"
-                                             AutomationProperties.Name="{Binding LocalTabText}" />
-                                <RadioButton x:Name="ServerTab" Classes="segment" IsChecked="{Binding ShowsServer}" Content="{Binding ServerTabText}"
-                                             AutomationProperties.Name="{Binding ServerTabText}" IsVisible="{Binding ShowsServerTab}" />
-                            </WrapPanel>
-                        </Border>
-                        <Border x:Name="PolicyChip" Classes="policy" Classes.warn="{Binding PolicyIsWarning}" IsVisible="{Binding ShowsLocalChip}"
-                                ToolTip.Tip="{Binding PolicyTip}" AutomationProperties.Name="{Binding PolicyTip}">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <c:FsIcon Data="{DynamicResource Icon.VerifiedUser}" IsVisible="{Binding !PolicyIsWarning}" />
-                                <c:FsIcon Data="{DynamicResource Icon.WarningAmber}" IsVisible="{Binding PolicyIsWarning}" />
-                                <TextBlock Text="{Binding PolicyText}" />
-                            </StackPanel>
-                        </Border>
-                        <TextBox x:Name="FilterBox" Width="200" Text="{Binding Filter}" PlaceholderText="{v:Text ToolsFilterPlaceholder}"
+                    <!-- The bar, one row: the search (takes the room), the place toggles (icon only, the count a badge; pressed again they let go), the policy
+                         as a shield (a status, not a filter) and, while a place or a search narrows the list, the back button (Show all) to home. -->
+                    <Grid x:Name="ToolsBar" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+                        <TextBox x:Name="FilterBox" Grid.Column="0" MinWidth="96" Text="{Binding Filter}" PlaceholderText="{v:Text ToolsFilterPlaceholder}"
                                  AutomationProperties.Name="{v:Text ToolsFilterPlaceholder}">
                             <TextBox.InnerLeftContent>
                                 <c:FsIcon Data="{DynamicResource Icon.Search}" Size="{DynamicResource Fadenstack.Icon.Size.Small}" Margin="10,0,0,0"
                                           Foreground="{DynamicResource Fadenstack.ForegroundMuted}" />
                             </TextBox.InnerLeftContent>
                         </TextBox>
-                    </WrapPanel>
+                        <StackPanel x:Name="ToolsTabs" Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" AutomationProperties.Name="{v:Text ToolsTitle}">
+                            <ToggleButton x:Name="AppTab" Classes="icon tools-place" IsChecked="{Binding IsAppPicked}" ToolTip.Tip="{Binding AppTabText}"
+                                          AutomationProperties.Name="{Binding AppTabText}">
+                                <Panel>
+                                    <c:FsIcon Data="{DynamicResource Icon.Tools.Widgets}" />
+                                    <Border Classes="count"><TextBlock Text="{Binding AppCount}" /></Border>
+                                </Panel>
+                            </ToggleButton>
+                            <ToggleButton x:Name="LocalTab" Classes="icon tools-place" IsChecked="{Binding IsLocalPicked}" ToolTip.Tip="{Binding LocalTabText}"
+                                          AutomationProperties.Name="{Binding LocalTabText}">
+                                <Panel>
+                                    <c:FsIcon Data="{DynamicResource Icon.Tools.Computer}" />
+                                    <Border Classes="count"><TextBlock Text="{Binding LocalCount}" /></Border>
+                                </Panel>
+                            </ToggleButton>
+                            <ToggleButton x:Name="ServerTab" Classes="icon tools-place" IsChecked="{Binding IsServerPicked}" ToolTip.Tip="{Binding ServerTabText}"
+                                          AutomationProperties.Name="{Binding ServerTabText}" IsVisible="{Binding ShowsServerTab}">
+                                <Panel>
+                                    <c:FsIcon Data="{DynamicResource Icon.Tools.Cloud}" />
+                                    <Border Classes="count"><TextBlock Text="{Binding ServerCount}" /></Border>
+                                </Panel>
+                            </ToggleButton>
+                        </StackPanel>
+                        <Border x:Name="PolicyChip" Grid.Column="2" Classes="policy shield" Classes.warn="{Binding PolicyIsWarning}" IsVisible="{Binding ShowsLocalChip}"
+                                ToolTip.Tip="{Binding PolicyTip}" AutomationProperties.Name="{Binding PolicyTip}">
+                            <Panel>
+                                <c:FsIcon Data="{DynamicResource Icon.VerifiedUser}" IsVisible="{Binding !PolicyIsWarning}" />
+                                <c:FsIcon Data="{DynamicResource Icon.WarningAmber}" IsVisible="{Binding PolicyIsWarning}" />
+                            </Panel>
+                        </Border>
+                        <Button x:Name="ShowAllButton" Grid.Column="3" Classes="icon" Command="{Binding ShowAllCommand}" IsVisible="{Binding IsFiltered}" VerticalAlignment="Center"
+                                ToolTip.Tip="{v:Text ToolsShowAll}" AutomationProperties.Name="{v:Text ToolsShowAll}">
+                            <c:FsIcon Data="{DynamicResource Icon.Tools.ShowAll}" />
+                        </Button>
+                    </Grid>
 
                     <!-- The policy does not allow local servers: a banner in the flow. -->
                     <Border x:Name="PolicyBanner" Classes="banner warning" IsVisible="{Binding ShowsBanner}">
@@ -913,6 +949,28 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+
+                            <!-- Home with servers: the dashed add area at the end of the list (a picked place or a search hides it). -->
+                            <Panel x:Name="AddArea" IsVisible="{Binding ShowsAddArea}" AutomationProperties.Name="{v:Text ToolsAddServer}">
+                                <Rectangle Stroke="{DynamicResource Fadenstack.BorderStrong}" StrokeThickness="1" StrokeDashArray="4,4" RadiusX="12" RadiusY="12" />
+                                <WrapPanel ItemSpacing="8" LineSpacing="8" Margin="12" HorizontalAlignment="Center">
+                                    <Button x:Name="AddAreaAddButton" Classes="primary" Command="{Binding AddServerCommand}" AutomationProperties.Name="{v:Text ToolsAddServer}">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <c:FsIcon Data="{DynamicResource Icon.Add}" Size="{DynamicResource Fadenstack.Icon.Size.Normal}" />
+                                            <TextBlock Text="{v:Text ToolsAddServer}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="AddAreaScanButton" Classes="secondary" Command="{Binding ScanCommand}" IsVisible="{Binding ScanIsPrimary}"
+                                            AutomationProperties.Name="{v:Text ToolsScanThisComputer}">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <c:FsIcon Data="{DynamicResource Icon.Tools.Radar}" Size="{DynamicResource Fadenstack.Icon.Size.Normal}" />
+                                            <TextBlock Text="{v:Text ToolsScanThisComputer}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="AddAreaImportButton" Classes="quiet" Command="{Binding ImportServersCommand}"
+                                            Content="{v:Text ToolsImportMore}" AutomationProperties.Name="{v:Text ToolsImportMore}" />
+                                </WrapPanel>
+                            </Panel>
                         </StackPanel>
                     </StackPanel>
 

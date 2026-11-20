@@ -70,6 +70,7 @@ public sealed partial class ToolsViewModel : ObservableObject, IToolsTexts, IDis
         CloseTopCommand = new RelayCommand(CloseTop);
         RetryCommand = new AsyncRelayCommand(() => LoadCloudAsync());
         OpenWebSearchCommand = new RelayCommand(OpenWebSearch);
+        ShowAllCommand = new RelayCommand(ShowAll);
         _catalog.Changed += OnCatalogChanged;
         if (_webSearch is not null)
         {
@@ -136,9 +137,79 @@ public sealed partial class ToolsViewModel : ObservableObject, IToolsTexts, IDis
     [NotifyPropertyChangedFor(nameof(ShowsServer))]
     [NotifyPropertyChangedFor(nameof(ShowsLocalChip))]
     [NotifyPropertyChangedFor(nameof(ShowsManagedChip))]
-    [NotifyPropertyChangedFor(nameof(ShowsScanButton))]
-    [NotifyPropertyChangedFor(nameof(ShowsAddButton))]
+    [NotifyPropertyChangedFor(nameof(IsAppPicked))]
+    [NotifyPropertyChangedFor(nameof(IsLocalPicked))]
+    [NotifyPropertyChangedFor(nameof(IsServerPicked))]
     private ToolsTab _tab = ToolsTab.Computer;
+
+    // Any tab but the computer's is a pick; the computer's own pick is set by the toggle (Select, TogglePlace).
+    partial void OnTabChanged(ToolsTab value) => PlacePicked = value != ToolsTab.Computer;
+
+    /// <summary>
+    /// A place toggle is pressed: the page narrows to that place. Not pressed is home: the computer's list with the add area at its end.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsFiltered))]
+    [NotifyPropertyChangedFor(nameof(ShowsAddArea))]
+    [NotifyPropertyChangedFor(nameof(IsAppPicked))]
+    [NotifyPropertyChangedFor(nameof(IsLocalPicked))]
+    [NotifyPropertyChangedFor(nameof(IsServerPicked))]
+    private bool _placePicked;
+
+    /// <summary>The place toggle "In this app" is pressed. Setting it pressed picks the place, unpressed goes home.</summary>
+    public bool IsAppPicked
+    {
+        get => PlacePicked && Tab == ToolsTab.App;
+        set => TogglePlace(ToolsTab.App, value);
+    }
+
+    /// <summary>The place toggle "On this computer" is pressed.</summary>
+    public bool IsLocalPicked
+    {
+        get => PlacePicked && Tab == ToolsTab.Computer;
+        set => TogglePlace(ToolsTab.Computer, value);
+    }
+
+    /// <summary>The place toggle "On your server" is pressed.</summary>
+    public bool IsServerPicked
+    {
+        get => PlacePicked && Tab == ToolsTab.Server;
+        set => TogglePlace(ToolsTab.Server, value);
+    }
+
+    private void TogglePlace(ToolsTab tab, bool on)
+    {
+        if (on)
+        {
+            Select(tab, true);
+        }
+        else if (PlacePicked && Tab == tab)
+        {
+            ShowAll();
+        }
+        RaisePicked();
+    }
+
+    // The toggles follow the view model again (one may have flipped itself, or a pick was refused).
+    private void RaisePicked()
+    {
+        OnPropertyChanged(nameof(IsAppPicked));
+        OnPropertyChanged(nameof(IsLocalPicked));
+        OnPropertyChanged(nameof(IsServerPicked));
+    }
+
+    /// <summary>A place is picked or a search narrows the list: the clear button shows and the add area is hidden.</summary>
+    public bool IsFiltered => PlacePicked || Filter.Trim().Length > 0;
+
+    /// <summary>Back to home: every place's default (the computer's list), an empty search.</summary>
+    public IRelayCommand ShowAllCommand { get; }
+
+    private void ShowAll()
+    {
+        Filter = "";
+        Tab = ToolsTab.Computer;
+        PlacePicked = false;
+    }
 
     /// <summary>The tab "In this app" is open. Setting it true opens it (false changes nothing: another tab was picked).</summary>
     public bool ShowsApp
@@ -167,6 +238,7 @@ public sealed partial class ToolsViewModel : ObservableObject, IToolsTexts, IDis
         if (picked && (tab != ToolsTab.Server || ShowsServerTab))
         {
             Tab = tab;
+            PlacePicked = true;
         }
         else
         {
@@ -184,6 +256,16 @@ public sealed partial class ToolsViewModel : ObservableObject, IToolsTexts, IDis
 
     public bool ShowsManagedChip => ShowsServer;
 
+    /// <summary>The counts the toggles' badges show (the tab texts carry them too, for the tooltips and names).</summary>
+    [ObservableProperty]
+    private int _appCount;
+
+    [ObservableProperty]
+    private int _localCount;
+
+    [ObservableProperty]
+    private int _serverCount;
+
     [ObservableProperty]
     private string _appTabText = "";
 
@@ -199,6 +281,8 @@ public sealed partial class ToolsViewModel : ObservableObject, IToolsTexts, IDis
 
     partial void OnFilterChanged(string value)
     {
+        OnPropertyChanged(nameof(IsFiltered));
+        OnPropertyChanged(nameof(ShowsAddArea));
         Rebuild();
         BuildApp();
         BuildWebSearch();
@@ -213,14 +297,7 @@ public sealed partial class ToolsViewModel : ObservableObject, IToolsTexts, IDis
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ScanIsPrimary))]
     [NotifyPropertyChangedFor(nameof(AddIsPrimary))]
-    [NotifyPropertyChangedFor(nameof(ShowsScanButton))]
     private bool _canScan;
-
-    /// <summary>The header's Scan this computer: the app has a scanner and the computer's tab is open.</summary>
-    public bool ShowsScanButton => CanScan && ShowsLocal;
-
-    /// <summary>The header's Add server: on the computer's tab only (the server's tab is read only).</summary>
-    public bool ShowsAddButton => ShowsLocal;
 
     /// <summary>In the empty state Scan is the main action; without a scanner it is Add.</summary>
     public bool ScanIsPrimary => CanScan;
@@ -252,7 +329,14 @@ public sealed partial class ToolsViewModel : ObservableObject, IToolsTexts, IDis
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsEmpty))]
     [NotifyPropertyChangedFor(nameof(ShowsServerCards))]
+    [NotifyPropertyChangedFor(nameof(ShowsAddArea))]
     private bool _hasServers;
+
+    /// <summary>
+    /// Home with servers: the dashed add area (Add server, Scan this computer, Import) sits at the end of the list. A picked place or a search
+    /// hides it; with no servers the dashed first-open card takes its place.
+    /// </summary>
+    public bool ShowsAddArea => HasServers && !IsFiltered;
 
     /// <summary>The cards: there are servers (the empty state otherwise).</summary>
     public bool ShowsServerCards => HasServers;
@@ -538,7 +622,8 @@ public sealed partial class ToolsViewModel : ObservableObject, IToolsTexts, IDis
 
         ListNote = _catalog.ServersUnreadable ? s.ToolsListUnreadable : !_catalog.ServersKeptOnDisk ? s.ToolsKeptInMemory : "";
         HasListNote = ListNote.Length > 0;
-        LocalTabText = s.ToolsTabLocal(_allServers.Sum(x => x.ToolTotal));
+        LocalCount = _allServers.Sum(x => x.ToolTotal);
+        LocalTabText = s.ToolsTabLocal(LocalCount);
 
         // The app's own tools (read only), rebuilt each time: a row holds nothing the person changes.
         _allApp.Clear();
@@ -578,6 +663,7 @@ public sealed partial class ToolsViewModel : ObservableObject, IToolsTexts, IDis
         if (_cloud is null)
         {
             ServerTabText = s.ToolsTabServer(0);
+            ServerCount = 0;
         }
 
         if (governed && !_cloudLoaded && !IsLoadingCloud)
@@ -616,7 +702,8 @@ public sealed partial class ToolsViewModel : ObservableObject, IToolsTexts, IDis
     private void BuildApp()
     {
         var s = Strings;
-        AppTabText = s.ToolsTabApp(_allApp.Count);
+        AppCount = _allApp.Count;
+        AppTabText = s.ToolsTabApp(AppCount);
         var wanted = _allApp.Where(x => x.Matches(Filter)).ToList();
         AppTools.Clear();
         foreach (var tool in wanted)
@@ -639,6 +726,7 @@ public sealed partial class ToolsViewModel : ObservableObject, IToolsTexts, IDis
             CloudMessage = "";
             CanRetry = false;
             ServerTabText = Strings.ToolsTabServer(0);
+            ServerCount = 0;
             return;
         }
         IsLoadingCloud = true;
@@ -663,6 +751,7 @@ public sealed partial class ToolsViewModel : ObservableObject, IToolsTexts, IDis
         if (_cloud is not { } result)
         {
             ServerTabText = s.ToolsTabServer(0);
+            ServerCount = 0;
             return;
         }
         CanRetry = result.Status == CloudToolsStatus.Unavailable;
@@ -674,6 +763,7 @@ public sealed partial class ToolsViewModel : ObservableObject, IToolsTexts, IDis
             _ => "",
         };
         ServerTabText = s.ToolsTabServer(result.Tools.Count);
+        ServerCount = result.Tools.Count;
         foreach (var server in result.Tools.GroupBy(t => t.Server).OrderBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase))
         {
             var group = new CloudGroupViewModel(this, server.Key, server, Filter); // the server's own order

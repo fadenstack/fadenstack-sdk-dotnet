@@ -1447,6 +1447,7 @@ public sealed class UiStrings
 
     /// <summary>"Filter tools"</summary>
     public string ToolsFilterPlaceholder => Text();
+    public string ToolsShowAll => Text();
 
     /// <summary>"Add server"</summary>
     public string ToolsAddServer => Text();

@@ -242,10 +242,17 @@ public class ToolsViewTests
         var s = host.Page.Strings;
         var texts = host.Texts();
         Assert.True(host.BindingErrors.Count == 0, string.Join("\n", host.BindingErrors));
-        Assert.Equal(["AppTab", "LocalTab", "ServerTab"], host.Find<Border>("ToolsTabs").GetVisualDescendants().OfType<RadioButton>().Select(r => r.Name));
-        Assert.True(host.Find<RadioButton>("AppTab").IsChecked);
-        Assert.Equal(host.Page.AppTabText, global::Avalonia.Automation.AutomationProperties.GetName(host.Find<RadioButton>("AppTab")));
-        Assert.True(host.Find<RadioButton>("AppTab").Focusable);
+        // The places are icon-only toggles in the bar; the name (and the tooltip) carry the words and the count.
+        Assert.Equal(["AppTab", "LocalTab", "ServerTab"], host.Find<StackPanel>("ToolsTabs").GetVisualDescendants().OfType<global::Avalonia.Controls.Primitives.ToggleButton>().Select(r => r.Name));
+        Assert.True(host.Find<global::Avalonia.Controls.Primitives.ToggleButton>("AppTab").IsChecked);
+        Assert.Equal(host.Page.AppTabText, global::Avalonia.Automation.AutomationProperties.GetName(host.Find<global::Avalonia.Controls.Primitives.ToggleButton>("AppTab")));
+        Assert.True(host.Find<global::Avalonia.Controls.Primitives.ToggleButton>("AppTab").Focusable);
+        // Filtered by a place: the clear button is there, the add area is not.
+        Assert.True(host.Has("ShowAllButton"));
+        Assert.Equal(s.ToolsShowAll, global::Avalonia.Automation.AutomationProperties.GetName(host.Find<Button>("ShowAllButton")));
+        Assert.False(host.Has("AddServerButton"));
+        Assert.False(host.Has("ScanButton"));
+        Assert.False(host.Has("AddArea"));
         Assert.Contains("read_page", texts);
         Assert.Contains("click_button", texts);
         Assert.Contains("Reads the page that is open in the browser. Returns its text.", texts);
