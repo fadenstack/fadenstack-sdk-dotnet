@@ -36,6 +36,8 @@ public class UiStringsTests
         "WebSearchStateBrave", "WebSearchStateSearxng", "WebSearchChoiceBrave", "WebSearchChoiceSearxng",
         // "Your data on this device": "OK" and the comma between names read the same in several languages.
         "MyDataDismiss", "MyDataListSeparator",
+        // The other connections in its confirmation (0.3.1): "Chats: {0}" is the same word in German and Spanish.
+        "MyDataIdentityChats",
         // "Stop everything": "1 chat" is the same word in Spanish.
         "StopEverythingChatsOne",
         // "Report a problem": the mail's labels that are the same word in a language (SDK, Mode, Agent, App, System, Server, Error) and "Organisation".
