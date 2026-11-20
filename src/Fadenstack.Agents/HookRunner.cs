@@ -144,6 +144,57 @@ internal sealed class HookRunner
         return new ToolHookAnswer(ask, false, askReason, notes);
     }
 
+    /// <summary>
+    /// Tells each hook that takes the approval card's points (<see cref="IAgentApprovalHooks"/>), in order, that the person is about
+    /// to be asked about a call it saw. A hook that throws is logged; a stopped turn stops here.
+    /// </summary>
+    internal async Task ApprovalRequestedAsync(ToolApprovalContext context, CancellationToken cancellationToken)
+    {
+        foreach (var hook in _hooks)
+        {
+            if (hook is not IAgentApprovalHooks approvals)
+            {
+                continue;
+            }
+            try
+            {
+                await approvals.ApprovalRequestedAsync(context, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception e)
+            {
+                Failed(hook, e);
+            }
+        }
+    }
+
+    /// <summary>Tells each such hook, in the reverse order, how the card was decided. Never throws: the decision stands whatever a hook does.</summary>
+    internal async Task ApprovalDecidedAsync(ToolApprovalResult result, CancellationToken cancellationToken)
+    {
+        for (var i = _hooks.Count - 1; i >= 0; i--)
+        {
+            if (_hooks[i] is not IAgentApprovalHooks approvals)
+            {
+                continue;
+            }
+            try
+            {
+                await approvals.ApprovalDecidedAsync(result, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // The turn was stopped: nothing to log.
+            }
+            catch (Exception e)
+            {
+                Failed(_hooks[i], e);
+            }
+        }
+    }
+
     internal async Task AfterToolAsync(ToolCallResult result, CancellationToken cancellationToken)
     {
         for (var i = _hooks.Count - 1; i >= 0; i--)

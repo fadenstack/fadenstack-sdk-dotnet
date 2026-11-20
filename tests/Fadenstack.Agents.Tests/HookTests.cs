@@ -196,7 +196,13 @@ public class HookTests
             .Select(m => m.Name).OrderBy(n => n).ToArray();
         Assert.Equal(new[] { "Ask", "Continue", "Deny" }, answers);
         Assert.Empty(typeof(ToolHookVerdict).GetConstructors());
-        foreach (var type in new[] { typeof(ToolCallContext), typeof(ToolCallResult), typeof(ModelCallContext), typeof(ModelCallResult), typeof(ToolHookVerdict) })
+        // The approval card's points (0.3.1) only watch: they return a plain Task, so there is nothing a session could read as an answer.
+        Assert.All(typeof(IAgentApprovalHooks).GetMethods(), m => Assert.Equal(typeof(Task), m.ReturnType));
+        foreach (var type in new[]
+        {
+            typeof(ToolCallContext), typeof(ToolCallResult), typeof(ModelCallContext), typeof(ModelCallResult), typeof(ToolHookVerdict),
+            typeof(ToolApprovalContext), typeof(ToolApprovalResult),
+        })
         {
             Assert.All(type.GetProperties(BindingFlags.Public | BindingFlags.Instance), p => Assert.True(p.SetMethod is null, $"{type.Name}.{p.Name} has a setter"));
             Assert.Empty(type.GetConstructors()); // none is public: only the SDK makes them

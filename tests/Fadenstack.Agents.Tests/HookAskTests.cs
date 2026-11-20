@@ -1,3 +1,4 @@
+using Fadenstack.Agents.Sessions;
 using Fadenstack.Client.Tests;
 using Fadenstack.Governance;
 using Fadenstack.Tools;
@@ -11,8 +12,9 @@ namespace Fadenstack.Agents.Tests;
 /// <summary>
 /// A hook's Ask is a rule of its own (0.3.1; the owner, 21 Nov 2026): in every tool mode the person is asked about this very call, the
 /// card carries the hook's reason and offers allow once and deny only, and nothing standing answers it: not "for this chat", not
-/// "always", not a grant for a time, a stretch of work or Bypass. Without an approval handler the call is declined. Also what a tool's
-/// <see cref="AgentTool.Describe"/> is promised. TypeScript: <c>hookAsk.test.ts</c>.
+/// "always", not a grant for a time, a stretch of work or Bypass. Without an approval handler the call is declined. The hooks learn which
+/// call a card is for and how it was decided (<see cref="IAgentApprovalHooks"/>), and what a tool's <see cref="AgentTool.Describe"/> is
+/// promised. TypeScript: <c>hookAsk.test.ts</c>.
 /// </summary>
 public class HookAskTests
 {
@@ -194,6 +196,300 @@ public class HookAskTests
         Assert.Empty(tools.Ran);
         var told = gateway.ChatRequests[1].Json.GetProperty("messages").EnumerateArray().Last();
         Assert.Equal("The user declined to run 'add_comment'. Their reason: Not this one.", told.GetProperty("content").GetString());
+    }
+
+    /// <summary>A hook that notes each point of a call (before, requested, decided, after) and asks about the calls <c>ask</c> picks.</summary>
+    internal sealed class Watcher : AgentHooks
+    {
+        private readonly List<string> _order;
+        private readonly Func<ToolCallContext, bool> _ask;
+
+        public Watcher(List<string> order, Func<ToolCallContext, bool>? ask = null) => (_order, _ask) = (order, ask ?? (_ => false));
+
+        public List<ToolApprovalContext> Requested { get; } = new();
+
+        public List<ToolApprovalResult> Decided { get; } = new();
+
+        private void Note(string text)
+        {
+            lock (_order)
+            {
+                _order.Add(text);
+            }
+        }
+
+        public override Task<ToolHookVerdict> BeforeToolCallAsync(ToolCallContext context, CancellationToken cancellationToken)
+        {
+            Note("before " + context.CallId);
+            return Task.FromResult(_ask(context) ? ToolHookVerdict.Ask(Reason) : ToolHookVerdict.Continue);
+        }
+
+        public override Task ApprovalRequestedAsync(ToolApprovalContext context, CancellationToken cancellationToken)
+        {
+            Note("requested " + context.CallId);
+            lock (Requested)
+            {
+                Requested.Add(context);
+            }
+            return Task.CompletedTask;
+        }
+
+        public override Task ApprovalDecidedAsync(ToolApprovalResult result, CancellationToken cancellationToken)
+        {
+            Note($"decided {result.CallId} {result.Outcome}");
+            lock (Decided)
+            {
+                Decided.Add(result);
+            }
+            return Task.CompletedTask;
+        }
+
+        public override Task AfterToolCallAsync(ToolCallResult result, CancellationToken cancellationToken)
+        {
+            Note($"after {result.CallId} {result.Outcome}");
+            return Task.CompletedTask;
+        }
+    }
+
+    private const string NoteContract = """[{"name":"note","risk":"write"}]""";
+
+    /// <summary>A write tool that notes its runs, and says what a call acts on.</summary>
+    private static AgentTool NoteTool(List<string> order) =>
+        new(AIFunctionFactory.Create(new Func<string, string>(text => { lock (order) { order.Add("run"); } return "noted " + text; }), "note"), ToolClass.Write)
+        {
+            Describe = (arguments, _) =>
+            {
+                lock (order)
+                {
+                    order.Add("describe");
+                }
+                return Task.FromResult<string?>($"note \"{arguments["text"]}\"");
+            },
+        };
+
+    [Fact]
+    public async Task The_card_callbacks_come_in_order_with_the_calls_ids_before_describe_requested_card_decided_tool_after()
+    {
+        var order = new List<string>();
+        var hook = new Watcher(order, c => c.CallId == "call-1");
+        var gateway = new Gateway(contract: NoteContract)
+            .Calls(("call-1", "note", """{"text":"a"}""")).Says("Noted.") // Auto: the hook asks
+            .Calls(("call-2", "note", """{"text":"b"}""")).Says("Noted.") // Auto: runs unasked, no card
+            .Calls(("call-3", "note", """{"text":"c"}""")).Says("Not noted."); // Ask: the policy asks, the person says no
+        using var agent = gateway.Builder().AddTool(NoteTool(order)).AddHooks(hook).UseApprovals((r, _) =>
+        {
+            order.Add("card " + r.CallId);
+            return Task.FromResult(r.CallId == "call-3" ? ApprovalDecision.Deny() : ApprovalDecision.ApproveForSession());
+        }).Build();
+
+        var auto = await agent.StartSessionAsync(ToolMode.Auto);
+        var first = await auto.SendAsync("Note a.");
+        await auto.SendAsync("Note b.");
+        var ask = await agent.StartSessionAsync(ToolMode.Ask);
+        var third = await ask.SendAsync("Note c.");
+
+        Assert.Equal(new[]
+        {
+            "before call-1", "describe", "requested call-1", "card call-1", "decided call-1 Allowed", "run", "after call-1 Ok",
+            "before call-2", "run", "after call-2 Ok",
+            "before call-3", "describe", "requested call-3", "card call-3", "decided call-3 Denied", "after call-3 Denied",
+        }, order);
+        var (requested, decided) = (hook.Requested[0], hook.Decided[0]);
+        Assert.Equal((Gateway.Slug, auto.Id, first.TurnId, "note", "host", (string?)null, ToolClass.Write, "call-1", true),
+            (requested.AgentName, requested.SessionId, requested.TurnId, requested.ToolName, requested.Source, requested.Server, requested.Class,
+                requested.CallId, requested.AskedByHook));
+        Assert.Equal((auto.Id, "call-1", ApprovalOutcome.Allowed, ApprovalScopes.Once), (decided.SessionId, decided.CallId, decided.Outcome, decided.Scope)); // once only
+        Assert.Equal((ask.Id, third.TurnId, "call-3", false), (hook.Requested[1].SessionId, hook.Requested[1].TurnId, hook.Requested[1].CallId, hook.Requested[1].AskedByHook));
+        Assert.Equal((ask.Id, "call-3", ApprovalOutcome.Denied, (string?)null), (hook.Decided[1].SessionId, hook.Decided[1].CallId, hook.Decided[1].Outcome, hook.Decided[1].Scope));
+    }
+
+    [Fact]
+    public async Task The_card_callbacks_tell_the_scope_of_a_policy_card_and_say_nothing_of_a_call_a_standing_approval_answers()
+    {
+        var order = new List<string>();
+        var hook = new Watcher(order);
+        var gateway = new Gateway(contract: NoteContract)
+            .Calls(("call-1", "note", """{"text":"a"}""")).Says("Noted.")
+            .Calls(("call-2", "note", """{"text":"b"}""")).Says("Noted.");
+        using var agent = gateway.Builder().AddTool(NoteTool(order)).AddHooks(hook)
+            .UseApprovals((_, _) => Task.FromResult(ApprovalDecision.ApproveForSession())).Build();
+        var session = await agent.StartSessionAsync(ToolMode.Ask);
+
+        await session.SendAsync("Note a.");
+        await session.SendAsync("Note b."); // answered by "for this chat": no card
+
+        var decided = Assert.Single(hook.Decided);
+        Assert.Equal(("call-1", ApprovalOutcome.Allowed, ApprovalScopes.Chat, false), (decided.CallId, decided.Outcome, decided.Scope, decided.AskedByHook));
+        Assert.Equal("call-1", Assert.Single(hook.Requested).CallId);
+    }
+
+    [Fact]
+    public async Task Two_sessions_with_identical_arguments_and_call_ids_get_their_own_callbacks_each_with_its_own_answer()
+    {
+        var order = new List<string>();
+        var hook = new Watcher(order, _ => true);
+        var cards = new Dictionary<string, TaskCompletionSource<ApprovalDecision>>();
+        var asked = new SemaphoreSlim(0);
+        var same = ("call-1", "note", """{"text":"same"}""");
+        var gateway = new Gateway(contract: NoteContract).Calls(same).Calls(same).Says("Not noted.").Says("Noted.");
+        using var agent = gateway.Builder().AddTool(NoteTool(order)).AddHooks(hook).UseApprovals((r, ct) =>
+        {
+            var card = new TaskCompletionSource<ApprovalDecision>(TaskCreationOptions.RunContinuationsAsynchronously);
+            ct.Register(() => card.TrySetCanceled());
+            lock (cards)
+            {
+                cards[r.SessionId!] = card;
+            }
+            asked.Release();
+            return card.Task;
+        }).Build();
+        var a = await agent.StartSessionAsync(ToolMode.Auto);
+        var b = await agent.StartSessionAsync(ToolMode.Auto);
+
+        var turnA = Task.Run(() => a.SendAsync("Note it."));
+        Assert.True(await asked.WaitAsync(TimeSpan.FromSeconds(10)));
+        var turnB = Task.Run(() => b.SendAsync("Note it."));
+        Assert.True(await asked.WaitAsync(TimeSpan.FromSeconds(10))); // two cards for the identical call are open at once
+        cards[b.Id].SetResult(ApprovalDecision.Deny());
+        await turnB;
+        cards[a.Id].SetResult(ApprovalDecision.Approve());
+        await turnA;
+
+        Assert.Equal(new[] { (a.Id, "call-1"), (b.Id, "call-1") }, hook.Requested.Select(c => (c.SessionId, c.CallId)));
+        Assert.Equal(new[] { (b.Id, "call-1", ApprovalOutcome.Denied), (a.Id, "call-1", ApprovalOutcome.Allowed) },
+            hook.Decided.Select(d => (d.SessionId, d.CallId, d.Outcome)));
+        Assert.Equal(1, order.Count(o => o == "run")); // only the call the person allowed ran, in its own session
+        Assert.Equal("ok", Str(a.Transcript.Single(e => e.Type == EntryTypes.ToolComplete).Data, "outcome"));
+        Assert.Equal("denied", Str(b.Transcript.Single(e => e.Type == EntryTypes.ToolComplete).Data, "outcome"));
+    }
+
+    [Fact]
+    public async Task A_card_the_turns_stop_ended_is_decided_cancelled_before_the_after_hook_and_the_tool_does_not_run()
+    {
+        var order = new List<string>();
+        var hook = new Watcher(order, _ => true);
+        var asked = new SemaphoreSlim(0);
+        var gateway = new Gateway(contract: NoteContract).Calls(("call-1", "note", """{"text":"a"}"""));
+        using var agent = gateway.Builder().AddTool(NoteTool(order)).AddHooks(hook).UseApprovals((_, ct) =>
+        {
+            var card = new TaskCompletionSource<ApprovalDecision>(TaskCreationOptions.RunContinuationsAsynchronously); // the person never answers
+            ct.Register(() => card.TrySetCanceled(ct));
+            asked.Release();
+            return card.Task;
+        }).Build();
+        var session = await agent.StartSessionAsync(ToolMode.Auto);
+
+        var turn = Task.Run(async () =>
+        {
+            try
+            {
+                await session.SendAsync("Note a.");
+                return false;
+            }
+            catch (OperationCanceledException)
+            {
+                return true; // stopped
+            }
+        });
+        Assert.True(await asked.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.True(session.Stop());
+
+        Assert.True(await turn);
+        Assert.Equal(new[] { "before call-1", "describe", "requested call-1", "decided call-1 Cancelled", "after call-1 Cancelled" }, order);
+    }
+
+    /// <summary>Asks about every call, and throws in both card callbacks.</summary>
+    private sealed class ThrowingAtTheCard : AgentHooks
+    {
+        public override Task<ToolHookVerdict> BeforeToolCallAsync(ToolCallContext context, CancellationToken cancellationToken) =>
+            Task.FromResult(ToolHookVerdict.Ask(Reason));
+
+        public override Task ApprovalRequestedAsync(ToolApprovalContext context, CancellationToken cancellationToken) =>
+            throw new ArgumentException($"requested {Sentinel}");
+
+        public override Task ApprovalDecidedAsync(ToolApprovalResult result, CancellationToken cancellationToken) =>
+            Task.FromException(new NotSupportedException($"decided {Sentinel}"));
+    }
+
+    private const string Sentinel = "SENTINEL-HOOK-42";
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_hook_that_throws_at_the_card_never_lets_a_call_through_nor_breaks_the_run_and_is_logged_without_the_message(bool approve)
+    {
+        var logs = new CapturingLoggerFactory();
+        var order = new List<string>();
+        var later = new Watcher(order);
+        var gateway = new Gateway(contract: NoteContract).Calls(("call-1", "note", """{"text":"a"}""")).Says("Done.");
+        using var agent = gateway.Builder().AddTool(NoteTool(order)).UseLogging(logs).AddHooks(new ThrowingAtTheCard(), -1).AddHooks(later, 0)
+            .UseApprovals((_, _) => Task.FromResult(approve ? ApprovalDecision.Approve() : ApprovalDecision.Deny())).Build();
+        var session = await agent.StartSessionAsync(ToolMode.Auto);
+
+        var result = await session.SendAsync("Note a.");
+
+        Assert.Equal((approve ? ChatOutcome.Completed : ChatOutcome.ToolDenied, "Done."), (result.Outcome, result.Text));
+        Assert.Equal(approve ? 1 : 0, order.Count(o => o == "run")); // the person's answer stands
+        Assert.Contains("requested call-1", order); // the hook after the throwing one is still told
+        Assert.Contains($"decided call-1 {(approve ? ApprovalOutcome.Allowed : ApprovalOutcome.Denied)}", order);
+        var failures = logs.Entries.Where(e => e.EventId == 2060).ToList();
+        Assert.Equal(2, failures.Count);
+        Assert.All(failures, f => Assert.Contains(nameof(ThrowingAtTheCard), f.Message));
+        Assert.Contains(nameof(ArgumentException), failures[0].Message);
+        Assert.Contains(nameof(NotSupportedException), failures[1].Message);
+        Assert.DoesNotContain(logs.Texts, t => t.Contains(Sentinel));
+    }
+
+    /// <summary>A hook written against <see cref="IAgentHooks"/> alone, as before 0.3.1; and one that adds the card's points.</summary>
+    private class Plain : IAgentHooks
+    {
+        public List<string> Seen { get; } = new();
+
+        public Task BeforeModelCallAsync(ModelCallContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task AfterModelCallAsync(ModelCallResult result, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task<ToolHookVerdict> BeforeToolCallAsync(ToolCallContext context, CancellationToken cancellationToken)
+        {
+            Seen.Add("before");
+            return Task.FromResult(ToolHookVerdict.Ask(Reason));
+        }
+
+        public Task AfterToolCallAsync(ToolCallResult result, CancellationToken cancellationToken)
+        {
+            Seen.Add("after " + result.Outcome);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class PlainWithCard : Plain, IAgentApprovalHooks
+    {
+        public Task ApprovalRequestedAsync(ToolApprovalContext context, CancellationToken cancellationToken)
+        {
+            Seen.Add("requested " + context.CallId);
+            return Task.CompletedTask;
+        }
+
+        public Task ApprovalDecidedAsync(ToolApprovalResult result, CancellationToken cancellationToken)
+        {
+            Seen.Add($"decided {result.CallId} {result.Outcome}");
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task A_hook_on_IAgentHooks_alone_works_as_before_and_one_that_adds_IAgentApprovalHooks_is_told()
+    {
+        var (plain, withCard) = (new Plain(), new PlainWithCard());
+        var gateway = new Gateway(contract: NoteContract).Calls(("call-1", "note", """{"text":"a"}""")).Says("Noted.");
+        using var agent = gateway.Builder().AddTool(NoteTool(new List<string>())).AddHooks(plain).AddHooks(withCard)
+            .UseApprovals((_, _) => Task.FromResult(ApprovalDecision.Approve())).Build();
+
+        await (await agent.StartSessionAsync(ToolMode.Auto)).SendAsync("Note a.");
+
+        Assert.Equal(new[] { "before", "after Ok" }, plain.Seen);
+        Assert.Equal(new[] { "before", "requested call-1", "decided call-1 Allowed", "after Ok" }, withCard.Seen);
+        Assert.True(typeof(IAgentApprovalHooks).IsAssignableFrom(typeof(AgentHooks)));
     }
 
     /// <summary>

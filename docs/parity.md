@@ -72,6 +72,7 @@ This table is for SDK 0.3.0, against Fadenstack server 0.7.1. A dash means the S
 | A reason for declining | `ApprovalDecision.Deny(reason)`, `MaxReasonChars`, `CleanReason`; the transcript's `reason` | `ApprovalDecision.deny(reason)`, `MAX_REASON_CHARS`, `cleanReason`; the transcript's `reason` | |
 | AG-UI events | `AgUiEvents.From(events, options)`, `AgUiJson` ([Interop](interop.md)) | `agUiEvents(events, options)`, `agUiJson`; our own types following AG-UI 1.0.4 | |
 | Hooks | `IAgentHooks`, `AgentHooks`, `AddHooks(hooks, order)`, `ToolHookVerdict` | `AgentHooks`, `addHooks(hooks, order)`, `toolHook` | |
+| Hooks: the approval card (0.3.1) | `IAgentApprovalHooks` (`ApprovalRequestedAsync`, `ApprovalDecidedAsync`; `AgentHooks` implements it), `ToolApprovalContext`, `ToolApprovalResult`, `ApprovalOutcome` | `AgentHooks.approvalRequested`, `approvalDecided`, `ToolApprovalHookContext`, `ToolApprovalHookResult`, `ApprovalOutcome` | .NET also tells a delegation's caller that a hook's ask asks every time; TypeScript has no delegation. |
 | OpenTelemetry | `UseOpenTelemetry(...)`, opt-in | Later | |
 | Host commands | `session.InvokeToolAsync`, `session.StreamToolAsync` | `session.invokeTool`, `session.streamTool` | |
 | Fresh policy for host calls | `RequireHostToolPolicyChecks()` | `requireHostToolPolicyChecks()` | |

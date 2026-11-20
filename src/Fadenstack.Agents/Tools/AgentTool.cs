@@ -182,8 +182,11 @@ public sealed class AgentTool
 
     /// <summary>
     /// What a call acts on, in the user's words (<c>button "Send" on mail.example.com</c>), for the approval card
-    /// (<see cref="ApprovalRequest.Target"/>): called only when the user is asked, so they see what the call will touch,
-    /// not only its arguments. Null, empty, a failure or no answer within 3 seconds shows the arguments alone.
+    /// (<see cref="ApprovalRequest.Target"/>): called only when the user is asked (the SDK hands the call to the approval handler),
+    /// once per card and before it, so they see what the call will touch, not only its arguments; never for a call that runs unasked
+    /// or that a standing approval or a grant answers. Null, empty, a failure or no answer within 3 seconds shows the arguments alone.
+    /// It gets the arguments alone: to know which call a card is for, use <see cref="IAgentApprovalHooks"/>, which carries the
+    /// session and the call's id (and comes right after this, for a call the hooks saw).
     /// </summary>
     public Func<IReadOnlyDictionary<string, object?>, CancellationToken, Task<string?>>? Describe { get; init; }
 

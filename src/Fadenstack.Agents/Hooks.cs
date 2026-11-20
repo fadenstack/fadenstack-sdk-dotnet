@@ -64,8 +64,57 @@ public interface IAgentHooks
     Task AfterToolCallAsync(ToolCallResult result, CancellationToken cancellationToken);
 }
 
-/// <summary>An <see cref="IAgentHooks"/> that does nothing at every point: override what you need.</summary>
-public class AgentHooks : IAgentHooks
+/// <summary>How the approval card of a call the hooks saw ended (<see cref="ToolApprovalResult.Outcome"/>).</summary>
+public enum ApprovalOutcome
+{
+    /// <summary>The person allowed the call (<see cref="ToolApprovalResult.Scope"/> says how far). Only this lets the call go on.</summary>
+    Allowed,
+
+    /// <summary>The person declined the call, or the SDK's own handler did because the app set none (headless).</summary>
+    Denied,
+
+    /// <summary>Nobody answered in time.</summary>
+    TimedOut,
+
+    /// <summary>The asking ended without an answer: the turn was stopped while the card was open, or the app's approval handler failed.</summary>
+    Cancelled,
+}
+
+/// <summary>
+/// The hook API's points around the approval card (0.3.1): a hook learns when the person is asked about a call the hooks saw, and how
+/// they answered, with the call's <see cref="ToolApprovalContext.SessionId"/> and <see cref="ToolApprovalContext.CallId"/>, so it knows
+/// which call a card is for (a tool's <see cref="AgentTool.Describe"/> gets the arguments alone). <see cref="AgentHooks"/> implements it
+/// (doing nothing); a hook that implements <see cref="IAgentHooks"/> directly adds this interface to be told.
+/// <para>
+/// <b>Order.</b> A call that asks goes: <see cref="IAgentHooks.BeforeToolCallAsync"/>, the tool's <see cref="AgentTool.Describe"/>,
+/// <see cref="ApprovalRequestedAsync"/>, the approval handler (the card), <see cref="ApprovalDecidedAsync"/>, the tool (only when the
+/// outcome is <see cref="ApprovalOutcome.Allowed"/>), <see cref="IAgentHooks.AfterToolCallAsync"/>. <see cref="ApprovalRequestedAsync"/>
+/// runs in the before-hooks' order, <see cref="ApprovalDecidedAsync"/> in the after-hooks' order. Every
+/// <see cref="ApprovalRequestedAsync"/> is followed by exactly one <see cref="ApprovalDecidedAsync"/>; a turn stopped meanwhile ends it
+/// <see cref="ApprovalOutcome.Cancelled"/> (the cancellation token is then already cancelled).
+/// </para>
+/// <para>
+/// <b>When.</b> Only when the person is asked about a call the hooks saw: a call that runs unasked, or that a standing approval or a
+/// grant answers, gets neither; a hook's <see cref="ToolHookVerdict.Ask"/> always gets both. A call the gateway holds for the person (a
+/// gateway tool) and a person's own command are not hooked.
+/// </para>
+/// <para>
+/// <b>They only watch</b> (OWASP ASVS 5.0 V8). Nothing they return is read. One that throws is logged (event 2060: the hook's type name
+/// and the exception's type, never its message) and changes nothing: the person's answer stands, a call they did not allow does not
+/// run, and the run goes on.
+/// </para>
+/// </summary>
+public interface IAgentApprovalHooks
+{
+    /// <summary>The person is about to be asked about a call the hooks saw (after <see cref="AgentTool.Describe"/>, before the approval handler).</summary>
+    Task ApprovalRequestedAsync(ToolApprovalContext context, CancellationToken cancellationToken);
+
+    /// <summary>The card of a call the hooks saw was decided, before the tool runs (or does not).</summary>
+    Task ApprovalDecidedAsync(ToolApprovalResult result, CancellationToken cancellationToken);
+}
+
+/// <summary>An <see cref="IAgentHooks"/> (and <see cref="IAgentApprovalHooks"/>) that does nothing at every point: override what you need.</summary>
+public class AgentHooks : IAgentHooks, IAgentApprovalHooks
 {
     /// <inheritdoc />
     public virtual Task BeforeModelCallAsync(ModelCallContext context, CancellationToken cancellationToken) => Task.CompletedTask;
@@ -79,6 +128,12 @@ public class AgentHooks : IAgentHooks
 
     /// <inheritdoc />
     public virtual Task AfterToolCallAsync(ToolCallResult result, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <inheritdoc />
+    public virtual Task ApprovalRequestedAsync(ToolApprovalContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <inheritdoc />
+    public virtual Task ApprovalDecidedAsync(ToolApprovalResult result, CancellationToken cancellationToken) => Task.CompletedTask;
 }
 
 /// <summary>What a hook sees before a model call. No prompt text unless the app offers content logging (<see cref="AgentBuilder.UseHookContent"/>) and the person switched it on for a time (<see cref="FadenstackAgent.StartContentLogging"/>).</summary>
@@ -282,6 +337,76 @@ public sealed class ToolCallResult
 
     /// <summary>The result text, only for the app's own (<c>host</c>) tools; null for every other source.</summary>
     public string? ResultText { get; }
+}
+
+/// <summary>
+/// What a hook sees when the person is about to be asked about a call the hooks saw (<see cref="IAgentApprovalHooks.ApprovalRequestedAsync"/>):
+/// the call's ids, so it knows which call the card is for, and nothing of the call's content (no arguments, no target, no reason).
+/// Read-only.
+/// </summary>
+public class ToolApprovalContext
+{
+    internal ToolApprovalContext(string agentName, string sessionId, string turnId, string toolName, string source, string? server,
+        ToolClass toolClass, string callId, bool askedByHook)
+    {
+        AgentName = agentName;
+        SessionId = sessionId;
+        TurnId = turnId;
+        ToolName = toolName;
+        Source = source;
+        Server = server;
+        Class = toolClass;
+        CallId = callId;
+        AskedByHook = askedByHook;
+    }
+
+    /// <summary>The agent's name (its slug).</summary>
+    public string AgentName { get; }
+
+    /// <summary>The session (conversation) the call belongs to. A call's id is unique only within its session: use both.</summary>
+    public string SessionId { get; }
+
+    /// <summary>The turn the call belongs to.</summary>
+    public string TurnId { get; }
+
+    /// <summary>The tool's name.</summary>
+    public string ToolName { get; }
+
+    /// <summary>Where the tool comes from (<c>host</c>, <c>mcp</c>, <c>skills</c>, ...).</summary>
+    public string Source { get; }
+
+    /// <summary>The server the tool belongs to, or null.</summary>
+    public string? Server { get; }
+
+    /// <summary>The tool's class, as the card shows it.</summary>
+    public ToolClass Class { get; }
+
+    /// <summary>The call's id: the one the hooks saw in <see cref="IAgentHooks.BeforeToolCallAsync"/> (<see cref="ToolCallContext.CallId"/>).</summary>
+    public string CallId { get; }
+
+    /// <summary>A hook asked for this card (<see cref="ToolHookVerdict.Ask"/>): it offers allow once and deny only, and carries the hook's reason.</summary>
+    public bool AskedByHook { get; }
+}
+
+/// <summary>What a hook sees when the card of a call the hooks saw was decided (<see cref="IAgentApprovalHooks.ApprovalDecidedAsync"/>). Read-only.</summary>
+public sealed class ToolApprovalResult : ToolApprovalContext
+{
+    internal ToolApprovalResult(ToolApprovalContext context, ApprovalOutcome outcome, string? scope)
+        : base(context.AgentName, context.SessionId, context.TurnId, context.ToolName, context.Source, context.Server, context.Class,
+            context.CallId, context.AskedByHook)
+    {
+        Outcome = outcome;
+        Scope = scope;
+    }
+
+    /// <summary>How the card ended. Only <see cref="ApprovalOutcome.Allowed"/> lets the call go on.</summary>
+    public ApprovalOutcome Outcome { get; }
+
+    /// <summary>
+    /// For an allowed call, what the person allowed (<see cref="ApprovalScopes"/>: <c>once</c>, <c>chat</c>, <c>always</c>, <c>grant</c>
+    /// for a time); null otherwise. A card a hook asked for allows <c>once</c> only.
+    /// </summary>
+    public string? Scope { get; }
 }
 
 /// <summary>

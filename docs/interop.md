@@ -108,6 +108,35 @@ A tool call that the policy refused (the tool mode hides it, the gateway or the 
 
 There is no answer that approves a call the policy would ask about or refuse. The types make that impossible: `ToolHookVerdict` has no public constructor and no "approve", everything a hook is given (`ToolCallContext`, `ToolCallResult`) has get-only properties, so a hook cannot lower or change a tool's class or the policy's decision. A destructive or unclassified call still shows its card after any hook; a hook that denies stops the call, and a hook that throws counts as "go on".
 
+### The approval card
+
+Two more points (0.3.1) tell a hook when the person is asked about a call the hooks saw, and how they answered, with the ids of that call. They are on `IAgentApprovalHooks`, which `AgentHooks` implements (doing nothing): override them there, or add the interface to a hook that implements `IAgentHooks` directly. A hook without them works as before.
+
+| Point | Method | What the hook sees |
+|---|---|---|
+| The person is asked | `ApprovalRequestedAsync(ToolApprovalContext)` | `AgentName`, `SessionId`, `TurnId`, `ToolName`, `Source`, `Server`, `Class`, `CallId` (the one `BeforeToolCallAsync` saw), `AskedByHook` (a hook's `Ask` made this card: allow once or deny only). No arguments, no target, no reason. |
+| The card was decided | `ApprovalDecidedAsync(ToolApprovalResult)` | The same, plus `Outcome` (`Allowed`, `Denied`, `TimedOut`, `Cancelled`) and, for an allowed call, `Scope` (`once`, `chat`, `always`, `grant`; `ApprovalScopes`). |
+
+- **Which call.** A tool's `Describe` gets the arguments alone, so two chats making the identical call cannot be told apart by it. Use `SessionId` and `CallId` together: a call's id is unique only within its session.
+- **Order.** A call that asks goes: `BeforeToolCallAsync`, the tool's `Describe`, `ApprovalRequestedAsync`, the approval handler (the card), `ApprovalDecidedAsync`, the tool (only when the outcome is `Allowed`), `AfterToolCallAsync`. `ApprovalRequestedAsync` runs in the before-hooks' order, `ApprovalDecidedAsync` in the after-hooks' order.
+- **When.** Only when the person is asked: a call that runs unasked, or that a standing approval or a grant answers, gets neither. A hook's `Ask` always gets both. Every `ApprovalRequestedAsync` is followed by exactly one `ApprovalDecidedAsync`; `Cancelled` means the asking ended without an answer (the turn was stopped, and the token is then already cancelled, or the approval handler failed), `Denied` includes the SDK's own handler when the app set none. A call the gateway holds for the person (a gateway tool) and a person's own command are not hooked.
+- **They only watch.** They return a plain `Task`; nothing in them can approve. One that throws is logged (2060, as below) and changes nothing: the person's answer stands, a call they did not allow does not run, and the run goes on.
+
+```csharp
+public sealed class CardWatch : AgentHooks
+{
+    private readonly ConcurrentDictionary<(string Session, string Call), ApprovalOutcome> _cards = new();
+
+    public override Task ApprovalDecidedAsync(ToolApprovalResult card, CancellationToken cancellationToken)
+    {
+        _cards[(card.SessionId, card.CallId)] = card.Outcome;
+        return Task.CompletedTask;
+    }
+
+    public bool Allowed(string session, string call) => _cards.TryGetValue((session, call), out var outcome) && outcome == ApprovalOutcome.Allowed;
+}
+```
+
 ### Notes
 
 A verdict can carry short notes: `ToolHookVerdict.Continue.WithNote("ticket", "T-42")`. They are kept in the `notes` field of the call's `tool.execution_complete` entry in the transcript, on the device, and never sent to the server. A call keeps at most 8 notes (all hooks together); a key is cut to 64 characters and a value to 200.
@@ -122,7 +151,7 @@ A hook that throws never breaks the run. The SDK logs warning 2060 with the hook
 
 ### TypeScript
 
-The TypeScript SDK has the same hooks with the same semantics: `builder.addHooks(hooks, order)` with an `AgentHooks` object of optional functions (`beforeModelCall`, `afterModelCall`, `beforeToolCall`, `afterToolCall`), and `toolHook.continue()`, `toolHook.ask(reason)` and `toolHook.deny(reason)` for the answer. Its context types are named `ModelCallHookContext`, `ToolCallHookContext` and so on.
+The TypeScript SDK has the same hooks with the same semantics: `builder.addHooks(hooks, order)` with an `AgentHooks` object of optional functions (`beforeModelCall`, `afterModelCall`, `beforeToolCall`, `afterToolCall`, and the approval card's `approvalRequested`, `approvalDecided`), and `toolHook.continue()`, `toolHook.ask(reason)` and `toolHook.deny(reason)` for the answer. Its context types are named `ModelCallHookContext`, `ToolCallHookContext` and so on.
 
 ## OpenTelemetry
 

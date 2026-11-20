@@ -2045,7 +2045,7 @@ public sealed class ChatSession
                     ArgumentsSha256 = ArgumentsHash(call),
                 };
                 var settled = await ApproveAsync(asked, rule, gatewayWait: false, null, cancellationToken,
-                    tool.Describe is null ? null : () => DescribeTargetAsync(tool, arguments, cancellationToken)).ConfigureAwait(false);
+                    tool.Describe is null ? null : () => DescribeTargetAsync(tool, arguments, cancellationToken), hooked: (hookState, hookAsks)).ConfigureAwait(false);
                 if (!settled.Approved)
                 {
                     _toolDenied = true;
@@ -2356,9 +2356,13 @@ public sealed class ChatSession
         /// may allow once, for this chat, always, or for a time (a grant the server holds) -- as far as the agent allows those
         /// (its <c>standing</c>). Every outcome goes in the transcript and the server's record, with what let the call
         /// through. <paramref name="target"/> is read only when the user is asked: what the call acts on, for the card.
+        /// <paramref name="hooked"/>: the hooks saw the call, so they are told when the user is asked
+        /// (<see cref="IAgentApprovalHooks.ApprovalRequestedAsync"/>) and how it was decided (<see cref="IAgentApprovalHooks.ApprovalDecidedAsync"/>,
+        /// exactly once, before the call runs).
         /// </summary>
         private async Task<Settled> ApproveAsync(ApprovalRequest request, bool rule, bool gatewayWait, TimeSpan? timeout,
-            CancellationToken cancellationToken, Func<Task<string?>>? target = null, bool individual = false)
+            CancellationToken cancellationToken, Func<Task<string?>>? target = null, bool individual = false,
+            (ToolHookState State, bool AskedByHook)? hooked = null)
         {
             var (name, toolClass) = (request.ToolName, request.ToolClass);
             // An individual call (a person's own command) is asked about on its own: no grant, no standing approval, none offered.
@@ -2390,6 +2394,41 @@ public sealed class ChatSession
                 GrantDurations = durations, RequiredByRule = rule, Target = described, LeadsOutside = leadsOutside,
             };
             Emit(new ApprovalRequested(request));
+            // The hooks that saw the call learn which call the card is for, and how it was decided: exactly once, before the call runs,
+            // and Cancelled when the asking ends without an answer (a stop, a handler that failed). They only watch: nothing they do
+            // changes the answer (ASVS 5.0 V8).
+            var told = hooked is { State.Called: true } h
+                ? new ToolApprovalContext(Agent.Slug, _session.Id, _id, name, request.Source, request.Server, toolClass, request.CallId, h.AskedByHook)
+                : null;
+            var (outcome, allowed) = (ApprovalOutcome.Cancelled, (string?)null);
+            try
+            {
+                if (told is not null)
+                {
+                    await Agent.Hooks.ApprovalRequestedAsync(told, cancellationToken).ConfigureAwait(false);
+                }
+                var settled = await AskAsync(request, rule, timeout, durations, cancellationToken).ConfigureAwait(false);
+                (outcome, allowed) = (settled.Approved ? ApprovalOutcome.Allowed : settled.TimedOut ? ApprovalOutcome.TimedOut : ApprovalOutcome.Denied,
+                    settled.Scope);
+                return settled;
+            }
+            finally
+            {
+                if (told is not null)
+                {
+                    await Agent.Hooks.ApprovalDecidedAsync(new ToolApprovalResult(told, outcome, allowed), cancellationToken).ConfigureAwait(false);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Asks the user (the approval handler) about <paramref name="request"/> and settles the answer: what <see cref="ApproveAsync"/>
+        /// does once nothing standing answered. The answer is what the request offered, and nothing more.
+        /// </summary>
+        private async Task<Settled> AskAsync(ApprovalRequest request, bool rule, TimeSpan? timeout, IReadOnlyList<TimeSpan> durations,
+            CancellationToken cancellationToken)
+        {
+            var (name, toolClass) = (request.ToolName, request.ToolClass);
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             if (timeout is { } t)
             {
