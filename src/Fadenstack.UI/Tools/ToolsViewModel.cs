@@ -83,6 +83,15 @@ public sealed partial class ToolsViewModel : ObservableObject, IToolsTexts, IDis
 
     internal ILocalToolsCatalog Catalog => _catalog;
 
+    internal IUiDispatcher Dispatcher => _dispatcher;
+
+    /// <summary>
+    /// The app's clipboard (WPF: <c>WpfClipboard</c>, Avalonia: <c>AvaloniaClipboard</c>), set before a sheet opens. Given, the line a
+    /// test leaves on the add or edit sheet and in a server's details has a Copy button (the user's profile folder masked), for sending an
+    /// error to someone; without it there is no button. TypeScript: <c>ToolsPageOptions.clipboard</c>.
+    /// </summary>
+    public IClipboard? Clipboard { get; set; }
+
     internal IToolsFileHost? Files => _files;
 
     // ---- sign-in, policy, tabs, filter -------------------------------------------------------------------------------

@@ -148,8 +148,18 @@
                                 <TextBlock Style="{StaticResource Form.Caption}" Text="{local:Text ToolsSecretsNote}" Margin="{StaticResource Fadenstack.Space.Block}" />
                                 <TextBlock x:Name="SheetError" Style="{StaticResource Tools.Error}" Text="{Binding ErrorText}" Margin="{StaticResource Fadenstack.Space.Block}"
                                            Visibility="{Binding HasError, Converter={StaticResource Fadenstack.BoolToVisibility}}" AutomationProperties.LiveSetting="Assertive" />
-                                <TextBlock x:Name="SheetTestResult" Text="{Binding TestText}" TextWrapping="Wrap" Margin="{StaticResource Fadenstack.Space.Block}"
-                                           Visibility="{Binding HasTest, Converter={StaticResource Fadenstack.BoolToVisibility}}" AutomationProperties.LiveSetting="Polite" />
+                                <!-- The test's line, with Copy at its end when the app gave a clipboard (an error to send to someone); "Copied" below it for a few seconds. -->
+                                <DockPanel Margin="{StaticResource Fadenstack.Space.Block}" Visibility="{Binding HasTest, Converter={StaticResource Fadenstack.BoolToVisibility}}">
+                                    <Button x:Name="SheetTestResultCopy" DockPanel.Dock="Right" VerticalAlignment="Top" Margin="6,0,0,0" Style="{StaticResource Form.IconButton}"
+                                            Command="{Binding CopyTestCommand}" ToolTip="{local:Text Copy}" AutomationProperties.Name="{local:Text Copy}"
+                                            Visibility="{Binding CanCopyTest, Converter={StaticResource Fadenstack.BoolToVisibility}}">
+                                        <Path Style="{StaticResource Tools.Icon.Small}" Data="{StaticResource Icon.ContentCopy}" />
+                                    </Button>
+                                    <TextBlock x:Name="SheetTestResult" Text="{Binding TestText}" TextWrapping="Wrap" VerticalAlignment="Center"
+                                               Visibility="{Binding HasTest, Converter={StaticResource Fadenstack.BoolToVisibility}}" AutomationProperties.LiveSetting="Polite" />
+                                </DockPanel>
+                                <TextBlock x:Name="SheetTestResultCopied" Style="{StaticResource Form.Caption}" Text="{Binding CopyStatus}" Margin="{StaticResource Fadenstack.Space.Block}"
+                                           Visibility="{Binding CopyStatus, Converter={StaticResource Fadenstack.EmptyToCollapsed}}" AutomationProperties.LiveSetting="Polite" />
                             </StackPanel>
                         </ScrollViewer>
                     </DockPanel>
@@ -907,8 +917,18 @@
                                             </DockPanel>
                                         </Border>
 
-                                        <TextBlock x:Name="DrawerTestResult" Text="{Binding TestText}" TextWrapping="Wrap" Margin="{StaticResource Fadenstack.Space.Block}"
-                                                   Visibility="{Binding HasTest, Converter={StaticResource Fadenstack.BoolToVisibility}}" AutomationProperties.LiveSetting="Polite" />
+                                        <!-- The test's line, with Copy at its end when the app gave a clipboard (an error to send to someone); "Copied" below it for a few seconds. -->
+                                        <DockPanel Margin="{StaticResource Fadenstack.Space.Block}" Visibility="{Binding HasTest, Converter={StaticResource Fadenstack.BoolToVisibility}}">
+                                            <Button x:Name="DrawerTestResultCopy" DockPanel.Dock="Right" VerticalAlignment="Top" Margin="6,0,0,0" Style="{StaticResource Form.IconButton}"
+                                                    Command="{Binding CopyTestCommand}" ToolTip="{local:Text Copy}" AutomationProperties.Name="{local:Text Copy}"
+                                                    Visibility="{Binding CanCopyTest, Converter={StaticResource Fadenstack.BoolToVisibility}}">
+                                                <Path Style="{StaticResource Tools.Icon.Small}" Data="{StaticResource Icon.ContentCopy}" />
+                                            </Button>
+                                            <TextBlock x:Name="DrawerTestResult" Text="{Binding TestText}" TextWrapping="Wrap" VerticalAlignment="Center"
+                                                       Visibility="{Binding HasTest, Converter={StaticResource Fadenstack.BoolToVisibility}}" AutomationProperties.LiveSetting="Polite" />
+                                        </DockPanel>
+                                        <TextBlock x:Name="DrawerTestResultCopied" Style="{StaticResource Form.Caption}" Text="{Binding CopyStatus}" Margin="{StaticResource Fadenstack.Space.Block}"
+                                                   Visibility="{Binding CopyStatus, Converter={StaticResource Fadenstack.EmptyToCollapsed}}" AutomationProperties.LiveSetting="Polite" />
 
                                         <!-- Advanced: plain http on the local network, only where it applies and is permitted here. -->
                                         <StackPanel x:Name="AdvancedSection" Margin="{StaticResource Fadenstack.Space.Block}"

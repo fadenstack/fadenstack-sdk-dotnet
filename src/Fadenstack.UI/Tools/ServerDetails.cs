@@ -203,6 +203,7 @@ public sealed partial class ServerDetailsViewModel : ObservableObject, IToolsTex
         CloseCommand = new RelayCommand(page.CloseDetails);
         EditCommand = new RelayCommand(() => page.Edit(Label));
         TestCommand = new AsyncRelayCommand(TestAsync);
+        CopyTestCommand = new RelayCommand(CopyTest);
         RestartCommand = new AsyncRelayCommand(RestartAsync, () => _server.IsOn);
         RemoveCommand = new RelayCommand(() => IsConfirmingRemove = true);
         ConfirmRemoveCommand = new AsyncRelayCommand(async () =>
@@ -251,12 +252,35 @@ public sealed partial class ServerDetailsViewModel : ObservableObject, IToolsTex
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasTest))]
+    [NotifyPropertyChangedFor(nameof(CanCopyTest))]
     private string _testText = "";
 
     [ObservableProperty]
     private bool _isBusy;
 
     public bool HasTest => TestText.Length > 0;
+
+    /// <summary>The test's line can be copied: there is one, and the app gave the page a clipboard (<see cref="ToolsViewModel.Clipboard"/>).</summary>
+    public bool CanCopyTest => HasTest && _page.Clipboard is not null;
+
+    /// <summary>"Copied" for a few seconds after <see cref="CopyTestCommand"/>; empty otherwise.</summary>
+    [ObservableProperty]
+    private string _copyStatus = "";
+
+    /// <summary>Puts the test's line on the clipboard (the user's profile folder masked), for sending an error to someone.</summary>
+    public IRelayCommand CopyTestCommand { get; }
+
+    private readonly LineCopier _copier = new LineCopier();
+
+    partial void OnTestTextChanged(string value) => _copier.Forget(s => CopyStatus = s);
+
+    private void CopyTest()
+    {
+        if (CanCopyTest)
+        {
+            _copier.Copy(_page.Clipboard!, _page.Dispatcher, TestText, Strings.Copied, s => CopyStatus = s);
+        }
+    }
 
     [ObservableProperty]
     private bool _isConfirmingRemove;
