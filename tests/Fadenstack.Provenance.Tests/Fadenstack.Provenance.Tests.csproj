@@ -27,5 +27,7 @@
   <ItemGroup>
     <!-- The vectors both SDKs test against: the TypeScript SDK has the same file. -->
     <None Include="vectors\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- DigiCert's time-stamping certificates as its server sends them (public certificates; the cross-signed root included). -->
+    <None Include="vectors\digicert-tsa\*.cer" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -97,7 +97,7 @@ internal static class Rfc3161
     /// (OWASP ASVS 5.0 V11, V13), whether the authority is the default or a policy's own server. Revocation is not checked:
     /// the device may be offline.
     /// </summary>
-    private static bool Trusted(X509Certificate2 certificate, X509Certificate2Collection intermediates, X509Certificate2Collection? roots)
+    internal static bool Trusted(X509Certificate2 certificate, X509Certificate2Collection intermediates, X509Certificate2Collection? roots)
     {
         var pinned = TimestampRoots.DigiCert();
         if (roots is not null)
@@ -120,9 +120,22 @@ internal static class Rfc3161
         {
             return false;
         }
-        var root = chain.ChainElements[chain.ChainElements.Count - 1].Certificate;
-        return pinned.Cast<X509Certificate2>().Any(r => Enumerable.SequenceEqual(r.RawData, root.RawData));
+        // Anchored on a pinned root's key, not on where the chain stops: a certificate above the authority's own (a CA the chain
+        // reached, every signature below it checked by Build) with a pinned root's subject and public key. On .NET Framework the
+        // chain goes past DigiCert's self-signed Trusted Root G4 to its cross-signed copy (the same subject and key, issued by
+        // DigiCert Assured ID Root CA) and on to that root, so "the last certificate is the pinned one" refused every DigiCert
+        // token there (0.3.1-rc.1 to rc.3: Office's records stayed on the device clock). Only the root's own private key makes a
+        // certificate with its key.
+        return chain.ChainElements.Cast<X509ChainElement>().Skip(1)
+            .Any(e => pinned.Cast<X509Certificate2>().Any(r => SameSubjectAndKey(r, e.Certificate)));
     }
+
+    /// <summary>The same subject and the same public key (algorithm, parameters and key): the same authority, whoever signed the certificate.</summary>
+    private static bool SameSubjectAndKey(X509Certificate2 a, X509Certificate2 b) =>
+        a.SubjectName.RawData.SequenceEqual(b.SubjectName.RawData)
+        && a.PublicKey.Oid.Value == b.PublicKey.Oid.Value
+        && a.PublicKey.EncodedKeyValue.RawData.SequenceEqual(b.PublicKey.EncodedKeyValue.RawData)
+        && (a.PublicKey.EncodedParameters?.RawData ?? Array.Empty<byte>()).SequenceEqual(b.PublicKey.EncodedParameters?.RawData ?? Array.Empty<byte>());
 
     /// <summary>Whether a signed <c>TSTInfo</c> covers the hash with the nonce.</summary>
     private static bool Covers(byte[] tstInfo, byte[] sha256, byte[] nonce)

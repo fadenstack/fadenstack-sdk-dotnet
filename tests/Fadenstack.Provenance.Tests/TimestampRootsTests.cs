@@ -35,6 +35,29 @@ public class TimestampRootsTests
         Assert.Equal(root.Subject, root.Issuer); // self-signed
     }
 
+    /// <summary>
+    /// DigiCert's real time-stamping certificates as its server sends them (the apps session's capture, 21 Nov 2026): the responder,
+    /// its CA, and a cross-signed copy of Trusted Root G4 issued by DigiCert Assured ID Root CA. On .NET Framework the chain went
+    /// through that copy to the older root, and every DigiCert token was refused (Office's records stayed on the device clock).
+    /// Anchored on the pinned root's subject and key, the chain counts on both runtimes.
+    /// </summary>
+    [Fact]
+    public void DigiCerts_real_chain_with_the_cross_signed_root_counts_on_every_runtime()
+    {
+        var folder = Path.Combine(AppContext.BaseDirectory, "vectors", "digicert-tsa");
+#if NET9_0_OR_GREATER
+        X509Certificate2 Load(string name) => X509CertificateLoader.LoadCertificate(File.ReadAllBytes(Path.Combine(folder, name)));
+#else
+        X509Certificate2 Load(string name) => new(File.ReadAllBytes(Path.Combine(folder, name)));
+#endif
+        using var signer = Load("signer.cer");
+        var sent = new X509Certificate2Collection { Load("extra0.cer"), Load("extra1.cer"), Load("extra2.cer") };
+        Assert.Contains(sent.Cast<X509Certificate2>(), c => c.Subject.Contains("CN=DigiCert Trusted Root G4") && c.Issuer.Contains("Assured ID")); // the cross-signed copy
+
+        Assert.True(Rfc3161.Trusted(signer, sent, null));
+        // That a chain to no pinned key is refused, however the OS completes it, the tests below show with an authority of our own.
+    }
+
     [Fact]
     public void A_token_is_accepted_with_its_root_pinned_and_refused_when_it_is_not()
     {
