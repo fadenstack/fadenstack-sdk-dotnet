@@ -9,19 +9,29 @@ namespace Fadenstack.UI.Wpf.Views;
 /// <summary>What the three skill views share: the palette of the theme, the texts' language and direction, and the first focus.</summary>
 internal static class SkillViewSupport
 {
-    /// <summary>Puts the theme's colours first among the view's merged resources.</summary>
+    /// <summary>The palette a view set for itself, so the next theme replaces that one and no other.</summary>
+    private static readonly DependencyProperty OwnPaletteProperty = DependencyProperty.RegisterAttached(
+        "OwnPalette", typeof(ResourceDictionary), typeof(SkillViewSupport));
+
+    /// <summary>
+    /// Puts the theme's colours in place of the view's own palette (at first the one its XAML merges first). By reference, not by place:
+    /// a <see cref="ChatView"/> that hosts the view in a slot puts its own colours first (ShareTheme), and replacing the first dictionary
+    /// then dropped the chat's colours and left the old palette in force, since a later dictionary wins.
+    /// </summary>
     public static void ApplyTheme(UserControl view, ChatTheme theme)
     {
         var colors = new ResourceDictionary { Source = ChatView.PaletteUri(theme) };
         var merged = view.Resources.MergedDictionaries;
-        if (merged.Count > 0)
+        var at = view.GetValue(OwnPaletteProperty) is ResourceDictionary own ? merged.IndexOf(own) : merged.Count > 0 ? 0 : -1;
+        if (at >= 0)
         {
-            merged[0] = colors;
+            merged[at] = colors;
         }
         else
         {
             merged.Insert(0, colors);
         }
+        view.SetValue(OwnPaletteProperty, colors);
     }
 
     /// <summary>The texts for everything in the view (<see cref="ChatText"/>), with their language and direction.</summary>

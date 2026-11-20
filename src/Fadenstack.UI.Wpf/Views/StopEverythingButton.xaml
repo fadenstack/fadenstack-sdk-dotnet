@@ -20,13 +20,28 @@
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </UserControl.Resources>
-    <StackPanel Orientation="Horizontal">
-        <Button x:Name="StopButton" Style="{StaticResource Fadenstack.SecondaryButton}" Padding="8,5" Command="{Binding StopCommand}"
+    <Grid>
+        <!-- An icon button as the chat header's are (TypeScript: the same), so in a header it keeps the header's height. -->
+        <Button x:Name="StopButton" Style="{StaticResource Fadenstack.GhostButton}" Command="{Binding StopCommand}"
                 ToolTip="{Binding ToolTip}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding ToolTip}">
-            <TextBlock Style="{StaticResource Fadenstack.Icon}" FontSize="13" Text="&#xE71A;" Foreground="{DynamicResource Fadenstack.Danger}" />
+            <TextBlock Style="{StaticResource Fadenstack.Icon}" Text="&#xE71A;" Foreground="{DynamicResource Fadenstack.Danger}" />
         </Button>
-        <TextBlock x:Name="ResultLabel" Margin="8,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="320"
-                   Text="{Binding ResultText}" AutomationProperties.LiveSetting="Polite"
-                   Visibility="{Binding HasResult, Converter={StaticResource Fadenstack.BoolToVisibility}}" />
-    </StackPanel>
+        <!--
+            The line that says what it did hangs below the button like a menu, its end edge under the button's and over what follows, so the
+            control takes no more room while it shows: a narrow header keeps its title and its height (a ChatView draws its header over the
+            conversation). It wraps at 320 and stays inside the panel (the code here narrows it), and it clears itself after a few seconds
+            (the view model). TypeScript: the same, since 0.3.1.
+        -->
+        <Canvas HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="0" Height="0" IsHitTestVisible="False">
+            <Border x:Name="ResultLine" Canvas.Right="0" Canvas.Top="4" Padding="10,6" Background="{DynamicResource Fadenstack.Surface}"
+                    BorderBrush="{DynamicResource Fadenstack.Border}" BorderThickness="1" CornerRadius="{StaticResource Fadenstack.Radius.Container}"
+                    Visibility="{Binding HasResult, Converter={StaticResource Fadenstack.BoolToVisibility}}">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.25" />
+                </Border.Effect>
+                <TextBlock x:Name="ResultLabel" TextWrapping="Wrap" MaxWidth="320" Text="{Binding ResultText}" AutomationProperties.LiveSetting="Polite"
+                           Visibility="{Binding HasResult, Converter={StaticResource Fadenstack.BoolToVisibility}}" />
+            </Border>
+        </Canvas>
+    </Grid>
 </UserControl>

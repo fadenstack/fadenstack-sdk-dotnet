@@ -37,21 +37,35 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Header; below it, while the agent works alongside the person under a grant, the marker with its stop -->
-        <StackPanel>
+        <!--
+            Header; below it, while the agent works alongside the person under a grant, the marker with its stop. Drawn over the
+            conversation, so a line that hangs below a host's control in the header ("Stop everything" says what it did) is not hidden.
+        -->
+        <StackPanel Panel.ZIndex="1">
         <Border x:Name="Header" BorderBrush="{DynamicResource Fadenstack.Border}" BorderThickness="0,0,0,1" Padding="8,8">
             <DockPanel>
-                <!-- The avatar and the buttons keep their size; the title takes what is left and is trimmed (ellipsis) when short. -->
+                <!--
+                    The avatar and the buttons keep their size. When the header is short, the title gives way first (trimmed, with an
+                    ellipsis), then the tool mode's label; the buttons are never pushed out (the settings last of all). The mode sits in
+                    a column of its own that takes what the buttons leave, measured after them.
+                -->
                 <local:AgentAvatar x:Name="HeaderAvatar" DockPanel.Dock="Left" Small="True" Width="24" Height="24" Margin="0,0,6,0" />
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                    <ToggleButton x:Name="ModeButton" Style="{StaticResource Fadenstack.GhostButton}" ToolTip="{Binding ToolModeHint}"
+                <Grid DockPanel.Dock="Right">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <!-- The mode's label; what it means (and a limit the server sets) is the tooltip and, for Narrator, the help text. -->
+                    <ToggleButton x:Name="ModeButton" Grid.Column="0" HorizontalAlignment="Right" Style="{StaticResource Fadenstack.GhostButton}"
+                                  ToolTip="{Binding ToolModeHint}"
+                                  AutomationProperties.Name="{local:Text ToolModeMenu}" AutomationProperties.HelpText="{Binding ToolModeHint}"
                                   IsChecked="{Binding IsModeMenuOpen, Mode=TwoWay}" IsEnabled="{Binding IsReady}"
                                   IsHitTestVisible="{Binding IsOpen, ElementName=ModeMenu, Converter={StaticResource Fadenstack.InverseBool}}">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Style="{StaticResource Fadenstack.Icon}" FontSize="12" Text="&#xE90F;" Margin="0,0,6,0" />
-                            <TextBlock Text="{Binding SelectedToolMode.Label}" VerticalAlignment="Center" />
-                            <TextBlock Style="{StaticResource Fadenstack.Icon}" FontSize="9" Text="&#xE70D;" Margin="6,0,0,0" />
-                        </StackPanel>
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Style="{StaticResource Fadenstack.Icon}" FontSize="12" Text="&#xE90F;" Margin="0,0,6,0" />
+                            <TextBlock DockPanel.Dock="Right" Style="{StaticResource Fadenstack.Icon}" FontSize="9" Text="&#xE70D;" Margin="6,0,0,0" />
+                            <TextBlock Text="{Binding SelectedToolMode.Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
                     </ToggleButton>
                     <!-- Under the button, its end edge under the button's, kept over the panel (ChatView.xaml.cs places it). -->
                     <Popup x:Name="ModeMenu" IsOpen="{Binding IsModeMenuOpen, Mode=TwoWay}" PlacementTarget="{Binding ElementName=ModeButton}"
@@ -81,6 +95,8 @@
                             </StackPanel>
                         </Border>
                     </Popup>
+                    <!-- The buttons that keep their size: thinking, history, new chat, the host's own, settings. -->
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
                     <!-- How long the agent thinks: Auto, Off, and the levels up to the maximum the agent's profile may set. -->
                     <ToggleButton x:Name="ReasoningButton" Style="{StaticResource Fadenstack.GhostButton}" ToolTip="{Binding ReasoningToolTip}" Margin="2,0,0,0"
                                   Visibility="{Binding OffersReasoning, Converter={StaticResource Fadenstack.BoolToVisibility}}"
@@ -134,6 +150,10 @@
                             Margin="2,0,0,0" Command="{Binding NewChatCommand}">
                         <TextBlock Style="{StaticResource Fadenstack.Icon}" Text="&#xE710;" />
                     </Button>
+                    <!-- A host's own controls (e.g. "Stop everything"), before the settings; TypeScript: the header's extra slot. -->
+                    <ContentPresenter Margin="2,0,0,0" VerticalAlignment="Center"
+                                      Content="{Binding HeaderToolbar, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                      Visibility="{Binding HeaderToolbar, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Fadenstack.EmptyToCollapsed}}" />
                     <!--
                         The settings: the language, the approvals (Settings → Approvals), the host's own items (SettingsContent), and About last. Always shown.
                         The gear looks pressed while its menu is open, and while About, which the menu opened, is.
@@ -230,7 +250,8 @@
                             </StackPanel>
                         </Border>
                     </Popup>
-                </StackPanel>
+                    </StackPanel>
+                </Grid>
                 <TextBlock x:Name="HeaderTitle" Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             </DockPanel>
         </Border>
@@ -296,25 +317,33 @@
 
         <!-- Conversation -->
         <Grid Grid.Row="1">
-            <!-- Empty chat: the agent's greeting and suggestions -->
-            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="440" Margin="24"
-                        Visibility="{Binding IsEmpty, Converter={StaticResource Fadenstack.BoolToVisibility}}">
-                <local:AgentAvatar Width="56" Height="56" HorizontalAlignment="Center" />
-                <TextBlock Text="{Binding Title}" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,12,0,4" />
-                <TextBlock Text="{Binding Greeting}" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource Fadenstack.ForegroundMuted}" />
-                <ItemsControl ItemsSource="{Binding Suggestions}" Focusable="False" Margin="0,16,0,0">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Button Style="{StaticResource Fadenstack.GhostButton}" HorizontalContentAlignment="Left" Padding="12,8" Margin="0,3"
-                                    BorderBrush="{DynamicResource Fadenstack.Border}"
-                                    Command="{Binding DataContext.SendSuggestionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                    CommandParameter="{Binding}">
-                                <TextBlock Text="{Binding}" TextWrapping="Wrap" />
-                            </Button>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </StackPanel>
+            <!--
+                Empty chat: the agent's greeting and suggestions. Centred while they fit; in a short pane they start at the top and
+                scroll, so the avatar and the title stay in sight and every suggestion can still be reached (a suggestion that gets the
+                keyboard scrolls into view). The grid is at least as tall as the view, which keeps the greeting centred when it fits.
+            -->
+            <ScrollViewer Focusable="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
+                          Visibility="{Binding IsEmpty, Converter={StaticResource Fadenstack.BoolToVisibility}}">
+                <Grid MinHeight="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="440" Margin="24">
+                        <local:AgentAvatar Width="56" Height="56" HorizontalAlignment="Center" />
+                        <TextBlock Text="{Binding Title}" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,12,0,4" />
+                        <TextBlock Text="{Binding Greeting}" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource Fadenstack.ForegroundMuted}" />
+                        <ItemsControl ItemsSource="{Binding Suggestions}" Focusable="False" Margin="0,16,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource Fadenstack.GhostButton}" HorizontalContentAlignment="Left" Padding="12,8" Margin="0,3"
+                                            BorderBrush="{DynamicResource Fadenstack.Border}"
+                                            Command="{Binding DataContext.SendSuggestionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}">
+                                        <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Grid>
+            </ScrollViewer>
 
             <!-- The turns: virtualized and recycled, scrolled by pixel, kept at the bottom while the user is there -->
             <ItemsControl ItemsSource="{Binding Turns}" Focusable="False"
@@ -698,7 +727,8 @@
                         </Style>
                     </TextBlock.Style>
                 </TextBlock>
-                <DockPanel Grid.Row="2" Margin="0,6,0,0">
+                <!-- Send or Stop at the end, a host's buttons at the start. The tool mode is the header's (its tooltip says what it means). -->
+                <DockPanel Grid.Row="2" Margin="0,6,0,0" LastChildFill="False">
                     <Grid DockPanel.Dock="Right">
                         <Button Style="{StaticResource Fadenstack.PrimaryButton}" Padding="8,5" ToolTip="{local:Text SendShortcut}" AutomationProperties.Name="{local:Text Send}"
                                 Command="{Binding SendCommand}"
@@ -714,9 +744,6 @@
                     <!-- A host's own buttons (e.g. "Add context") -->
                     <ContentPresenter DockPanel.Dock="Left" Margin="0,0,6,0" VerticalAlignment="Center"
                                       Content="{Binding ComposerToolbar, RelativeSource={RelativeSource AncestorType=UserControl}}" />
-                    <TextBlock Style="{StaticResource Fadenstack.Muted}" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
-                        <Run Text="{Binding SelectedToolMode.Label, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding SelectedToolMode.Description, Mode=OneWay}" />
-                    </TextBlock>
                 </DockPanel>
             </Grid>
         </Border>

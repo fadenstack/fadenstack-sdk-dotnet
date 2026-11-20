@@ -174,6 +174,7 @@
     "Field System.Windows.Controls.TextBlock HeaderTitle",
     "Field System.Windows.Controls.TextBox Composer",
     "Field System.Windows.DependencyProperty ComposerToolbarProperty",
+    "Field System.Windows.DependencyProperty HeaderToolbarProperty",
     "Field System.Windows.DependencyProperty SettingsContentProperty",
     "Field System.Windows.DependencyProperty ThemeProperty",
     "Field System.Windows.ResourceDictionary _colors",
@@ -194,6 +195,7 @@
     "Method Void UpdateSettingsMenu()",
     "Property Fadenstack.UI.Wpf.Views.ChatTheme Theme",
     "Property System.Object ComposerToolbar",
+    "Property System.Object HeaderToolbar",
     "Property System.Object SettingsContent"
   ],
   "src/Fadenstack.UI.Wpf/Views/ContentLoggingSettingsView.xaml.cs": [
@@ -317,9 +319,11 @@
     "Constructor Void .cctor()",
     "Constructor Void .ctor()",
     "Field Boolean _contentLoaded",
+    "Field System.Windows.Controls.Border ResultLine",
     "Field System.Windows.Controls.Button StopButton",
     "Field System.Windows.Controls.TextBlock ResultLabel",
     "Field System.Windows.DependencyProperty ThemeProperty",
+    "Method Void KeepLineInside()",
     "Property Fadenstack.UI.Wpf.Views.ChatTheme Theme"
   ],
   "src/Fadenstack.UI.Wpf/Views/ToolsView.xaml.cs": [

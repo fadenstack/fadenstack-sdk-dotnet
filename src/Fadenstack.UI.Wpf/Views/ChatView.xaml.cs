@@ -39,6 +39,13 @@ public partial class ChatView : UserControl
     public static readonly DependencyProperty ComposerToolbarProperty = DependencyProperty.Register(
         nameof(ComposerToolbar), typeof(object), typeof(ChatView), new PropertyMetadata(null, (d, _) => ((ChatView)d).ShareTheme()));
 
+    /// <summary>
+    /// Extra content in the header, before the settings, for the host's own controls (e.g. its <see cref="StopEverythingButton"/>), so they
+    /// need no row of their own. TypeScript: the header's extra slot.
+    /// </summary>
+    public static readonly DependencyProperty HeaderToolbarProperty = DependencyProperty.Register(
+        nameof(HeaderToolbar), typeof(object), typeof(ChatView), new PropertyMetadata(null, (d, _) => ((ChatView)d).ShareTheme()));
+
     /// <summary>The host's own items in the panel's settings, below the language (sign out, its own options).</summary>
     public static readonly DependencyProperty SettingsContentProperty = DependencyProperty.Register(
         nameof(SettingsContent), typeof(object), typeof(ChatView), new PropertyMetadata(null, (d, _) => ((ChatView)d).ApplySettingsContent()));
@@ -74,6 +81,12 @@ public partial class ChatView : UserControl
     {
         get => GetValue(ComposerToolbarProperty);
         set => SetValue(ComposerToolbarProperty, value);
+    }
+
+    public object? HeaderToolbar
+    {
+        get => GetValue(HeaderToolbarProperty);
+        set => SetValue(HeaderToolbarProperty, value);
     }
 
     public object? SettingsContent
@@ -301,7 +314,8 @@ public partial class ChatView : UserControl
 
     /// <summary>
     /// A host's toolbar content is defined in the host's own tree, so its DynamicResource lookups never reach this
-    /// view's colours: Office's "Context" button was drawn black on the dark composer. It gets the same colours.
+    /// view's colours: Office's "Context" button was drawn black on the dark composer. It gets the same colours, first, so
+    /// a control with a theme of its own (the SDK's <see cref="StopEverythingButton"/>) keeps its own.
     /// </summary>
     private void ShareTheme()
     {
@@ -313,7 +327,7 @@ public partial class ChatView : UserControl
             }
         }
         _sharedWith.Clear();
-        _sharedWith.AddRange(new[] { ComposerToolbar, SettingsContent }.OfType<FrameworkElement>());
+        _sharedWith.AddRange(new[] { ComposerToolbar, HeaderToolbar, SettingsContent }.OfType<FrameworkElement>());
         _shared = _colors;
         if (_shared is not null)
         {
