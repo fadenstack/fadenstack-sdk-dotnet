@@ -27,6 +27,17 @@
         <Style Selector="StackPanel.step > Button">
             <Setter Property="HorizontalAlignment" Value="Stretch" />
         </Style>
+        <!-- A greeting or a choice (the first page): its texts are centred and it is a column of at most 420. The switch is the class "welcome"
+             on a panel: "centre every page" puts it on Column, "as before" takes it off the Choose panel. -->
+        <Style Selector="StackPanel.welcome">
+            <Setter Property="MaxWidth" Value="420" />
+        </Style>
+        <Style Selector="StackPanel.welcome TextBlock">
+            <Setter Property="TextAlignment" Value="Center" />
+        </Style>
+        <Style Selector="StackPanel.welcome Button.choice">
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+        </Style>
         <Style Selector="Button.hide-disabled:disabled">
             <Setter Property="IsVisible" Value="False" />
         </Style>
@@ -78,7 +89,7 @@
             </StackPanel>
 
             <!-- ===== Choose ====================================================================================== -->
-            <StackPanel Classes="step" Spacing="8" IsVisible="{Binding Step, Converter={x:Static b:WizardIs.In}, ConverterParameter='Choose'}">
+            <StackPanel Classes="step welcome" Spacing="8" IsVisible="{Binding Step, Converter={x:Static b:WizardIs.In}, ConverterParameter='Choose'}">
                 <TextBlock Name="ChooseTitle" Classes="title" TextWrapping="Wrap" />
                 <Button Classes="secondary choice" Command="{Binding ChooseServerCommand}" IsVisible="{Binding CanChooseServer}"
                         AutomationProperties.Name="{v:Text WizardChooseServer}" AutomationProperties.HelpText="{v:Text WizardChooseServerHelp}">
