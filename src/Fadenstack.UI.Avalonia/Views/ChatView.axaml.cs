@@ -31,6 +31,9 @@ public partial class ChatView : UserControl
     /// <summary>Extra content at the composer's bottom left, for the host's own buttons (e.g. "Add context").</summary>
     public static readonly StyledProperty<object?> ComposerToolbarProperty = AvaloniaProperty.Register<ChatView, object?>(nameof(ComposerToolbar));
 
+    /// <summary>A small badge in the header right after the title, for the host's own mark (an icon-only chip).</summary>
+    public static readonly StyledProperty<object?> TitleBadgeProperty = AvaloniaProperty.Register<ChatView, object?>(nameof(TitleBadge));
+
     /// <summary>The host's own items in the panel's settings, below the language (sign out, its own options).</summary>
     public static readonly StyledProperty<object?> SettingsContentProperty = AvaloniaProperty.Register<ChatView, object?>(nameof(SettingsContent));
 
@@ -93,6 +96,12 @@ public partial class ChatView : UserControl
     {
         get => GetValue(HeaderToolbarProperty);
         set => SetValue(HeaderToolbarProperty, value);
+    }
+
+    public object? TitleBadge
+    {
+        get => GetValue(TitleBadgeProperty);
+        set => SetValue(TitleBadgeProperty, value);
     }
 
     public ICommand? AttachCommand

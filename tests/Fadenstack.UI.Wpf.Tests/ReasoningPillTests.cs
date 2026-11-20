@@ -18,7 +18,7 @@ using Xunit;
 namespace Fadenstack.UI.Wpf.Tests;
 
 /// <summary>
-/// The thinking pill in the Office-looking skin: it is in the header beside the tool mode, shows the levels the profile
+/// The thinking pill in the Office-looking skin: it is in the composer's bottom row, just left of Send/Stop (not in the header), shows the levels the profile
 /// offers and nothing with one, and fits a 300 px panel. When FADEN_WPF_RENDERS names a folder the header and the open menu
 /// are drawn offscreen to PNG files there (no window opens).
 /// </summary>
@@ -68,6 +68,18 @@ public class ReasoningPillTests
 
     private static T Named<T>(FrameworkElement root, string name) where T : class => (T)root.FindName(name);
 
+    private static T Ancestor<T>(DependencyObject element) where T : DependencyObject
+    {
+        for (var at = VisualTreeHelper.GetParent(element); at is not null; at = VisualTreeHelper.GetParent(at))
+        {
+            if (at is T found)
+            {
+                return found;
+            }
+        }
+        throw new InvalidOperationException($"no {typeof(T).Name} above");
+    }
+
     private static void Render(FrameworkElement element, Brush canvas, string name)
     {
         if (Environment.GetEnvironmentVariable("FADEN_WPF_RENDERS") is not { Length: > 0 } folder)
@@ -96,6 +108,7 @@ public class ReasoningPillTests
     {
         var header = Named<Border>(view, "Header");
         Render(header, (Brush)view.FindResource("Fadenstack.Background"), name + "-header");
+        Render(Ancestor<GiveWayRow>(Named<ToggleButton>(view, "ReasoningButton")), (Brush)view.FindResource("Fadenstack.Background"), name + "-composer-row");
         var menu = (FrameworkElement)Named<Popup>(view, "ReasoningMenu").Child;
         menu.Measure(new Size(400, 400));
         menu.Arrange(new Rect(menu.DesiredSize));
@@ -111,7 +124,7 @@ public class ReasoningPillTests
     [InlineData("Dark", 300)]
     [InlineData("Dark", 360)]
     [InlineData("DarkGray", 300)]
-    public void Five_levels_show_in_the_header_and_keep_the_avatar_and_title(string theme, int width) => Sta.Run(() =>
+    public void Five_levels_show_in_the_composer_row_and_the_header_keeps_the_avatar_and_title(string theme, int width) => Sta.Run(() =>
     {
         var (view, chat, agent) = Open(null, theme, width);
         using (agent)
@@ -163,22 +176,31 @@ public class ReasoningPillTests
         }
     });
 
-    /// <summary>The avatar and the title show, trimmed if need be; the pill, the buttons and the avatar overlap nothing and stay inside.</summary>
+    /// <summary>
+    /// The avatar and the title show, trimmed if need be, and the header's buttons stay inside it. The pill is in the composer's bottom row, below
+    /// the header, after the tool mode and just before Send/Stop, and inside the panel.
+    /// </summary>
     private static void AssertHeaderFits(ChatView view, FrameworkElement pill)
     {
         var header = Named<Border>(view, "Header");
-        Rect Box(FrameworkElement e) => e.TransformToAncestor(header).TransformBounds(new Rect(e.RenderSize));
+        Rect Box(FrameworkElement e, Visual to) => e.TransformToAncestor(to).TransformBounds(new Rect(e.RenderSize));
         var avatar = Named<FrameworkElement>(view, "HeaderAvatar");
         var title = Named<TextBlock>(view, "HeaderTitle");
-        var a = Box(avatar);
-        var t = Box(title);
-        var p = Box(pill);
+        var a = Box(avatar, header);
+        var t = Box(title, header);
         Assert.True(a.Width >= 24 && a.Left >= 0, $"avatar {a}");
         Assert.True(t.Width >= 24, $"the title has {t.Width} px");
         Assert.True(a.Right <= t.Left + 0.5, $"avatar {a} and title {t}");
-        Assert.True(t.Right <= p.Left + 12, $"title {t} and pill {p}"); // the mode pill sits before it
-        Assert.True(p.Right <= header.ActualWidth + 0.5, $"the pill ends at {p.Right} of {header.ActualWidth}");
-        var buttons = new[] { "HistoryButton", "SettingsButton" }.Select(n => Box(Named<FrameworkElement>(view, n))).ToList();
-        Assert.All(buttons, b => Assert.True(b.Right <= header.ActualWidth + 0.5 && b.Left >= p.Right - 0.5, $"button {b} pill {p}"));
+        var buttons = new[] { "HistoryButton", "SettingsButton" }.Select(n => Box(Named<FrameworkElement>(view, n), header)).ToList();
+        Assert.All(buttons, b => Assert.True(b.Right <= header.ActualWidth + 0.5 && b.Left >= t.Right - 0.5, $"button {b} title {t}"));
+
+        var p = Box(pill, view);
+        var row = Assert.IsType<GiveWayRow>(VisualTreeHelper.GetParent(pill));
+        var send = Box(row.Children.OfType<Grid>().Last(), view);
+        var mode = Box(Named<FrameworkElement>(view, "ModeButton"), view);
+        Assert.True(p.Top >= header.ActualHeight, $"the pill {p} is below the header, in the composer");
+        Assert.True(p.Left >= mode.Right - 0.5, $"the tool mode {mode} comes before the pill {p}");
+        Assert.True(p.Right <= send.Left + 0.5, $"the pill {p} ends before Send/Stop {send}");
+        Assert.True(send.Right <= view.ActualWidth + 0.5, $"Send/Stop {send} stays inside the panel ({view.ActualWidth} wide)");
     }
 }

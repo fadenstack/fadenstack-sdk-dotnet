@@ -23,7 +23,7 @@ namespace Fadenstack.UI.Wpf.Tests;
 /// <summary>
 /// The panel's layout as Office's screen session found it (20 Nov 2026, into 0.3.1-rc.3): a host's control in the header (no row of its
 /// own), "Stop everything" there with its line below it, the empty chat in a short pane (the top stays, the suggestions scroll), the tool
-/// mode named once (the header's button, its tooltip and help text), and a control with its own theme in a slot. When FADEN_WPF_RENDERS
+/// mode named once (the composer's button, its tooltip and help text), and a control with its own theme in a slot. When FADEN_WPF_RENDERS
 /// names a folder the panels are drawn to PNG files there.
 /// </summary>
 public class ChatLayoutTests
@@ -195,17 +195,18 @@ public class ChatLayoutTests
         Assert.True(settings.Right <= header.ActualWidth + 0.5, $"the settings ({settings}) stay inside the header ({header.ActualWidth} wide)");
         Assert.True(Box(Named<FrameworkElement>(pane.View, "HeaderAvatar"), header).Left >= 0, "the agent's avatar shows");
         NotCut(Named<FrameworkElement>(pane.View, "SettingsButton"), pane.View);
-        var mode = Box(Named<FrameworkElement>(pane.View, "ModeButton"), header);
+        // The tool mode and the thinking pill are in the composer's bottom row now (rc3 header change), not in the header.
+        var mode = Box(Named<FrameworkElement>(pane.View, "ModeButton"), pane.View);
+        Assert.True(mode.Top >= header.ActualHeight, $"the tool mode ({mode}) is below the header, in the composer");
         Assert.True(width < 300 || mode.Width >= 40, $"the tool mode ({mode}) keeps its icon and some of its label");
-        // The title gives way first (trimmed, with an ellipsis), then the tool mode's label: below about 360 px, beside the tool mode,
-        // the thinking pill and five buttons, little or none of the title is left.
+        // The title gives way (trimmed, with an ellipsis): below about 300 px, beside the avatar and four buttons, little of it is left.
         var title = Named<TextBlock>(pane.View, "HeaderTitle").ActualWidth;
         if (Environment.GetEnvironmentVariable("FADEN_WPF_RENDERS") is { Length: > 0 } folder)
         {
             Directory.CreateDirectory(folder);
             File.AppendAllText(Path.Combine(folder, "header-title-widths.txt"), $"{language} {width} px: the title has {title:0.#} px, the tool mode {mode.Width:0.#} px{Environment.NewLine}");
         }
-        if (width >= 360 && language != "de")
+        if (width >= 300)
         {
             Assert.True(title >= 24, $"the title keeps some room ({title} px)");
         }
@@ -294,7 +295,7 @@ public class ChatLayoutTests
 
     [Theory]
     [MemberData(nameof(Each))]
-    public void The_tool_mode_is_named_once_by_its_header_button_which_says_what_it_means(string language) => Sta.Run(() =>
+    public void The_tool_mode_is_named_once_by_its_composer_button_which_says_what_it_means(string language) => Sta.Run(() =>
     {
         using var pane = Open(360, 560, language);
         var chat = pane.Chat;
