@@ -2804,7 +2804,7 @@
     <value>Ihre anderen Verbindungen auf diesem Gerät</value>
   </data>
   <data name="MyDataOthersIntro" xml:space="preserve">
-    <value>Ihre Daten bleiben, außer Sie haken sie an:</value>
+    <value>Die Daten dieser Verbindungen bleiben, außer Sie haken sie an:</value>
   </data>
   <data name="MyDataOwnAi" xml:space="preserve">
     <value>Ihre eigene KI</value>
