@@ -49,6 +49,9 @@ public sealed record DataDeletion(int FoldersRemoved, bool HostSessionStoreLeft,
 
     /// <summary>Log files that stayed because another process holds them open or the OS refused; the host may ask the person to close that app.</summary>
     public int LogFilesLeft { get; init; }
+
+    /// <summary>How many other identities' data the removal took as well (the ones the person ticked, <see cref="MyDataIdentity"/>).</summary>
+    public int OtherIdentitiesRemoved { get; init; }
 }
 
 /// <summary>What an export wrote.</summary>

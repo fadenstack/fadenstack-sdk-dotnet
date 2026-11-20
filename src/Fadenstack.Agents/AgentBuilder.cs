@@ -43,6 +43,7 @@ public sealed class AgentBuilder
     private IApprovalStore? _approvalStore;
     private IAuditLog? _auditLog;
     private Func<DataScope, CancellationToken, Task<int>>? _hostData;
+    private Func<HostDataRemoval, CancellationToken, Task<int>>? _hostDataRemoval;
     private SessionRetention _retention = SessionRetention.Default;
     private PermissionMode _permissionMode = PermissionMode.Ask;
     private bool _requireHostToolPolicyChecks;
@@ -243,6 +244,20 @@ public sealed class AgentBuilder
     public AgentBuilder UseHostData(Func<DataScope, CancellationToken, Task<int>> remove)
     {
         _hostData = remove ?? throw new ArgumentNullException(nameof(remove));
+        _hostDataRemoval = null;
+        return this;
+    }
+
+    /// <summary>
+    /// As <see cref="UseHostData(Func{DataScope, CancellationToken, Task{int}})"/>, and the host is also told which other identities
+    /// the person ticked (<see cref="HostDataRemoval.OtherIdentities"/>; owner, 20 Nov 2026), so it removes what it keeps for them
+    /// (a sign-in per server: <see cref="Auth.AgentTokenProvider.ForgetAsync"/>). Its own name, so a lambda written for the first one stays
+    /// unambiguous. The last of the two calls wins.
+    /// </summary>
+    public AgentBuilder UseHostDataRemoval(Func<HostDataRemoval, CancellationToken, Task<int>> remove)
+    {
+        _hostDataRemoval = remove ?? throw new ArgumentNullException(nameof(remove));
+        _hostData = null;
         return this;
     }
 
@@ -622,6 +637,7 @@ public sealed class AgentBuilder
             ApprovalStore = _approvalStore,
             AuditLog = _auditLog,
             HostData = _hostData,
+            HostDataRemoval = _hostDataRemoval,
             Retention = _retention,
             PermissionMode = _permissionMode,
             RequireHostToolPolicyChecks = _requireHostToolPolicyChecks,
@@ -718,6 +734,7 @@ internal sealed class AgentSettings
     public IApprovalStore? ApprovalStore { get; init; }
     public IAuditLog? AuditLog { get; init; }
     public Func<DataScope, CancellationToken, Task<int>>? HostData { get; init; }
+    public Func<HostDataRemoval, CancellationToken, Task<int>>? HostDataRemoval { get; init; }
     public SessionRetention Retention { get; init; } = SessionRetention.Default;
     public PermissionMode PermissionMode { get; init; }
     public bool RequireHostToolPolicyChecks { get; init; }

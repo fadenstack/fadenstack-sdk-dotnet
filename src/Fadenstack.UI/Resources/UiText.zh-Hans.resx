@@ -2800,6 +2800,30 @@
   <data name="MyDataRemovedKept" xml:space="preserve">
     <value>已删除。共享数据已为以下应用保留：{0}。</value>
   </data>
+  <data name="MyDataOthersHeading" xml:space="preserve">
+    <value>您在此设备上的其他连接</value>
+  </data>
+  <data name="MyDataOthersIntro" xml:space="preserve">
+    <value>除非您勾选，否则其数据将保留：</value>
+  </data>
+  <data name="MyDataOwnAi" xml:space="preserve">
+    <value>您自己的 AI</value>
+  </data>
+  <data name="MyDataEarlierServer" xml:space="preserve">
+    <value>以前的服务器连接</value>
+  </data>
+  <data name="MyDataIdentityChats" xml:space="preserve">
+    <value>聊天：{0}</value>
+  </data>
+  <data name="MyDataIdentityChatsUsed" xml:space="preserve">
+    <value>聊天：{0} · 上次使用 {1}</value>
+  </data>
+  <data name="MyDataStays" xml:space="preserve">
+    <value>保留在此设备上：{0}。</value>
+  </data>
+  <data name="MyDataRemovedOthers" xml:space="preserve">
+    <value>已删除的其他连接：{0}。</value>
+  </data>
   <data name="MyDataAgentsKept" xml:space="preserve">
     <value>这些智能体的数据已保留，因为另一个应用也在使用它们：{0}。</value>
   </data>

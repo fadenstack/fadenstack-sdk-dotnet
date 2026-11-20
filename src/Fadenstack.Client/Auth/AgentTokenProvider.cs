@@ -61,6 +61,28 @@ public sealed class AgentTokenProvider : ITokenProvider
     }
 
     /// <summary>The store key of an agent sign-in on a server: pairing saves under the same one.</summary>
+    /// <summary>
+    /// Forgets the sign-in kept on this device for <paramref name="agent"/> at <paramref name="apiUrl"/> in <paramref name="store"/>
+    /// (the key this provider keeps it under). Only the device's copy: the server ends the sign-in when it expires or at a sign-out.
+    /// For a host whose person removed another identity's data (<c>HostDataRemoval</c>, 0.3.1).
+    /// </summary>
+    public static Task ForgetAsync(ITokenStore store, Uri apiUrl, string agent, CancellationToken cancellationToken = default)
+    {
+        if (store is null)
+        {
+            throw new ArgumentNullException(nameof(store));
+        }
+        if (apiUrl is null || !apiUrl.IsAbsoluteUri)
+        {
+            throw new ArgumentException("An absolute address is needed.", nameof(apiUrl));
+        }
+        if (string.IsNullOrWhiteSpace(agent))
+        {
+            throw new ArgumentException("An agent is needed.", nameof(agent));
+        }
+        return store.DeleteAsync(KeyOf(apiUrl, agent), cancellationToken);
+    }
+
     internal static string KeyOf(Uri apiUrl, string agent) =>
         $"{new Uri(apiUrl.AbsoluteUri.TrimEnd('/') + "/").AbsoluteUri}|{agent}";
 

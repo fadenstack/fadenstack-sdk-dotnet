@@ -37,6 +37,29 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <!--
+                        This device's other identities (owner, 20 Nov 2026): the own AI and earlier server accounts, each with its chats.
+                        Nothing of them goes unless the person ticks it; below, what stays.
+                    -->
+                    <StackPanel Spacing="4" IsVisible="{Binding HasOtherIdentities}">
+                        <TextBlock Classes="strong" Text="{Binding OthersHeading}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding OthersIntro}" TextWrapping="Wrap" />
+                        <ItemsControl ItemsSource="{Binding OtherIdentities}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="st:MyDataIdentityChoice">
+                                    <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay}" Margin="0,2" VerticalContentAlignment="Top"
+                                              AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Detail}">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Name}" TextWrapping="Wrap" />
+                                            <TextBlock Classes="caption muted" Text="{Binding Detail}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </CheckBox>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{Binding StaysText}" TextWrapping="Wrap" IsVisible="{Binding HasStaysText}"
+                                   AutomationProperties.LiveSetting="Polite" />
+                    </StackPanel>
                     <TextBlock Name="UndoLabel" Classes="strong" Text="{Binding UndoText}" TextWrapping="Wrap" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button Name="CancelButton" Classes="secondary" b:WizardFocus.IsFirst="True" Command="{Binding CancelCommand}"

@@ -298,7 +298,9 @@ public sealed class MyDataScopeTests : IDisposable
 
         Assert.Equal(AppA, record.GetProperty("app").GetString());
         Assert.Equal(new[] { Gateway.Slug }, record.GetProperty("agents").EnumerateArray().Select(a => a.GetString()).ToArray());
-        Assert.Equal(new[] { "agents", "app", "firstSeen", "lastSeen" },
+        // The server the identity uses (0.3.1): its address, not content; another identity's "Remove my data" names this one by it.
+        Assert.Equal("https://faden.test/", record.GetProperty("server").GetString());
+        Assert.Equal(new[] { "agents", "app", "firstSeen", "lastSeen", "server" },
             record.EnumerateObject().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal).ToArray());
     }
 

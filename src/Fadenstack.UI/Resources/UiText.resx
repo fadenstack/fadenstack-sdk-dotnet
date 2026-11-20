@@ -3111,6 +3111,38 @@
     <value>Removed. Shared data kept for: {0}.</value>
     <comment>Result: this app's data is removed, the shared data stayed: {0} the other apps, separated</comment>
   </data>
+  <data name="MyDataOthersHeading" xml:space="preserve">
+    <value>Your other connections on this device</value>
+    <comment>Heading over the list of the other identities on this device, in the removal's confirmation</comment>
+  </data>
+  <data name="MyDataOthersIntro" xml:space="preserve">
+    <value>Their data stays unless you tick them:</value>
+    <comment>Under the heading: nothing of them goes unless the person ticks it</comment>
+  </data>
+  <data name="MyDataOwnAi" xml:space="preserve">
+    <value>Your own AI</value>
+    <comment>An identity in the list: the person's own AI (standalone)</comment>
+  </data>
+  <data name="MyDataEarlierServer" xml:space="preserve">
+    <value>An earlier server connection</value>
+    <comment>An identity in the list whose server address was never recorded (data from before 0.3.1)</comment>
+  </data>
+  <data name="MyDataIdentityChats" xml:space="preserve">
+    <value>Chats: {0}</value>
+    <comment>Under an identity: {0} its number of chats</comment>
+  </data>
+  <data name="MyDataIdentityChatsUsed" xml:space="preserve">
+    <value>Chats: {0} · last used {1}</value>
+    <comment>Under an identity: {0} its number of chats, {1} the date it was last used</comment>
+  </data>
+  <data name="MyDataStays" xml:space="preserve">
+    <value>Stays on this device: {0}.</value>
+    <comment>Under the list: the identities not ticked, {0} their names separated</comment>
+  </data>
+  <data name="MyDataRemovedOthers" xml:space="preserve">
+    <value>Other connections removed: {0}.</value>
+    <comment>Result: {0} the number of other identities whose data was removed too</comment>
+  </data>
   <data name="MyDataAgentsKept" xml:space="preserve">
     <value>Data of these agents stays, because another app uses them too: {0}.</value>
     <comment>Result: agents of this app whose data stayed because another app uses them too: {0} their names, separated</comment>

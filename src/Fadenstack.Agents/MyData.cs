@@ -128,6 +128,13 @@ internal static class MyDataApps
         /// <summary>The app's names in the panel's languages (the latest start's); an older SDK reading the file ignores it.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public Dictionary<string, string>? DisplayNames { get; set; }
+
+        /// <summary>
+        /// The server the person's identity uses (its address as the app connects to it, 0.3.1 and later; null for the person's own
+        /// AI): how "Remove my data" names this identity when another one is signed in. An older SDK reading the file ignores it.
+        /// </summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Server { get; set; }
     }
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
@@ -140,7 +147,7 @@ internal static class MyDataApps
     /// cannot be written leaves the app to be inferred from its data, which keeps the shared data (the safe side).
     /// </summary>
     internal static void TryRecord(string personFolder, string app, string agent, DateTimeOffset now,
-        IReadOnlyDictionary<string, string>? displayNames = null)
+        IReadOnlyDictionary<string, string>? displayNames = null, Uri? server = null)
     {
         try
         {
@@ -154,6 +161,10 @@ internal static class MyDataApps
             record.LastSeen = now;
             var names = AppNames.CleanDisplayNames(displayNames); // the latest start says what the app calls itself now
             record.DisplayNames = names is null ? null : names.ToDictionary(n => n.Key, n => n.Value, StringComparer.Ordinal);
+            if (server is not null)
+            {
+                record.Server = server.AbsoluteUri;
+            }
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             SecretProtection.WriteOwnerOnly(path, Encoding.UTF8.GetBytes(JsonSerializer.Serialize(record, Json)));
         }
@@ -270,6 +281,42 @@ internal static class MyDataApps
             agents.Add(FadenstackPaths.SafeName(agent));
         }
         return agents;
+    }
+
+    /// <summary>
+    /// What the records in a person's folder say about the identity: the server it uses (this app's record first, else any; null when
+    /// no record names one: the own AI, or data from before 0.3.1) and when an app last started for it.
+    /// </summary>
+    internal static (Uri? Server, DateTimeOffset? LastSeen) Recorded(string personFolder, string thisApp)
+    {
+        var records = Records(personFolder);
+        records.TryGetValue(FadenstackPaths.SafeName(thisApp), out var own);
+        var address = own?.Server ?? records.Values.Select(r => r.Server).FirstOrDefault(s => !string.IsNullOrEmpty(s));
+        var server = Uri.TryCreate(address, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)
+            ? uri : null;
+        DateTimeOffset? last = records.Count == 0 ? null : records.Values.Max(r => r.LastSeen);
+        return (server, last);
+    }
+
+    /// <summary>The chats (session files) of <paramref name="agents"/> in a person's folder; of every agent when null.</summary>
+    internal static int Chats(string personFolder, IEnumerable<string>? agents)
+    {
+        var sessions = Path.Combine(personFolder, "sessions");
+        if (!Directory.Exists(sessions))
+        {
+            return 0;
+        }
+        var folders = agents is null
+            ? Directory.EnumerateDirectories(sessions)
+            : agents.Select(FadenstackPaths.SafeName).Distinct(StringComparer.Ordinal).Select(a => Path.Combine(sessions, a)).Where(Directory.Exists);
+        return folders.Sum(f => Directory.EnumerateFiles(f, "*.jsonl").Count());
+    }
+
+    /// <summary>When the chats of a person's folder were last written; null when it has none.</summary>
+    internal static DateTimeOffset? LastWrite(string personFolder)
+    {
+        var sessions = Path.Combine(personFolder, "sessions");
+        return Directory.Exists(sessions) ? new DateTimeOffset(Directory.GetLastWriteTimeUtc(sessions), TimeSpan.Zero) : null;
     }
 
     /// <summary>The records in the person's folder, by file name; a damaged record still names its app (by the file), with no agents.</summary>

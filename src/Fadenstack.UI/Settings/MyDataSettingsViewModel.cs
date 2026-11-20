@@ -34,6 +34,81 @@ public interface IMyDataAuditSource
 }
 
 /// <summary>
+/// What a source adds when it can list and remove this device's other identities (owner, 20 Nov 2026): the person's own AI and
+/// earlier server accounts in the same OS account. The agent's source does; a source that does not leaves the list out. TS:
+/// <c>MyDataSource.identities</c>.
+/// </summary>
+public interface IMyDataIdentitySource
+{
+    /// <summary>The other identities with data in <paramref name="scope"/> (<see cref="FadenstackAgent.MyDataIdentitiesAsync"/>).</summary>
+    Task<IReadOnlyList<MyDataIdentity>> IdentitiesAsync(DataScope scope, CancellationToken cancellationToken);
+
+    /// <summary>Removes the person's data in <paramref name="scope"/>, and the same scope's data of <paramref name="alsoFor"/>.</summary>
+    Task<DataDeletion> DeleteAsync(DataScope scope, IReadOnlyCollection<MyDataIdentity> alsoFor, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// One of the other identities in the removal's confirmation: its name ("Your own AI", the server's address, or "An earlier server
+/// connection"; never a user name or id), its chats and when it was last used, and its tick. None is ticked when the confirmation opens
+/// (owner, 21 Nov 2026): the device cannot tell whether it is the same person.
+/// </summary>
+public sealed class MyDataIdentityChoice : ObservableObject
+{
+    private readonly Func<UiStrings> _strings;
+    private readonly Action _changed;
+    private bool _isChecked;
+
+    internal MyDataIdentityChoice(MyDataIdentity identity, Func<UiStrings> strings, bool isChecked, Action changed)
+    {
+        Identity = identity;
+        _strings = strings;
+        _isChecked = isChecked;
+        _changed = changed;
+    }
+
+    public MyDataIdentity Identity { get; }
+
+    /// <summary>"Your own AI", the server's host (and port, when not the default), or "An earlier server connection".</summary>
+    public string Name
+    {
+        get
+        {
+            var s = _strings();
+            return Identity.IsOwnAi ? s.MyDataOwnAi
+                : Identity.Server is { } server ? (server.IsDefaultPort ? server.Host : server.Host + ":" + server.Port.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                : s.MyDataEarlierServer;
+        }
+    }
+
+    /// <summary>"Chats: 85 · last used 03.10.2026" in the panel's language, the date as the person's regional settings write it; without one when none is known.</summary>
+    public string Detail
+    {
+        get
+        {
+            var s = _strings();
+            return Identity.LastSeen is { } seen
+                ? s.MyDataIdentityChatsUsed(Identity.Chats, seen.ToLocalTime().ToString("d", s.FormatCulture))
+                : s.MyDataIdentityChats(Identity.Chats);
+        }
+    }
+
+    /// <summary>Whether its data goes too.</summary>
+    public bool IsChecked
+    {
+        get => _isChecked;
+        set
+        {
+            if (SetProperty(ref _isChecked, value))
+            {
+                _changed();
+            }
+        }
+    }
+
+    internal void Retext() => OnPropertyChanged(string.Empty);
+}
+
+/// <summary>
 /// Where an export goes: the host picks it (a save dialog), because a view model never opens a dialog. Each skin implements it with
 /// the system's dialog; a host without one answers null.
 /// </summary>
@@ -91,6 +166,7 @@ public sealed class MyDataSettingsViewModel : ObservableObject, ISkillTexts
     private readonly Func<UiStrings> _strings;
     private MyDataState _state = MyDataState.Idle;
     private IReadOnlyList<MyDataApp> _apps = Array.Empty<MyDataApp>();
+    private IReadOnlyList<MyDataIdentityChoice> _others = Array.Empty<MyDataIdentityChoice>();
     private DataDeletion? _deletion;
     private Failure _failure;
     private bool _exported;
@@ -130,6 +206,24 @@ public sealed class MyDataSettingsViewModel : ObservableObject, ISkillTexts
 
     /// <summary>The first check of the record of tool calls (a test waits for it).</summary>
     public Task AuditLoading { get; }
+
+    /// <summary>The device's other identities in the confirmation (none outside it), each with its tick.</summary>
+    public IReadOnlyList<MyDataIdentityChoice> OtherIdentities => IsConfirming ? _others : Array.Empty<MyDataIdentityChoice>();
+
+    public bool HasOtherIdentities => OtherIdentities.Count > 0;
+
+    /// <summary>"Your other connections on this device", over the list; empty without one.</summary>
+    public string OthersHeading => HasOtherIdentities ? Strings.MyDataOthersHeading : "";
+
+    /// <summary>"Their data stays unless you tick them:"; empty without a list.</summary>
+    public string OthersIntro => HasOtherIdentities ? Strings.MyDataOthersIntro : "";
+
+    /// <summary>What stays of them: "Stays on this device: Your own AI, ai.example.test."; empty when all are ticked or there are none.</summary>
+    public string StaysText => HasOtherIdentities && _others.Any(o => !o.IsChecked)
+        ? Strings.MyDataStays(Join(_others.Where(o => !o.IsChecked).Select(o => o.Name)))
+        : "";
+
+    public bool HasStaysText => StaysText.Length > 0;
 
     /// <summary>Whether the source keeps the person's record of tool calls: the line and the button show.</summary>
     public bool HasAudit => _source is IMyDataAuditSource;
@@ -336,6 +430,10 @@ public sealed class MyDataSettingsViewModel : ObservableObject, ISkillTexts
                 ? Strings.MyDataRemovedKept(Join(deletion.OtherApps.Select(QuotedName)))
                 : Strings.MyDataRemovedEverything,
         };
+        if (deletion.OtherIdentitiesRemoved > 0)
+        {
+            parts.Add(Strings.MyDataRemovedOthers(deletion.OtherIdentitiesRemoved));
+        }
         if (deletion.AgentsKept.Count > 0)
         {
             parts.Add(Strings.MyDataAgentsKept(Join(deletion.AgentsKept)));
@@ -352,9 +450,14 @@ public sealed class MyDataSettingsViewModel : ObservableObject, ISkillTexts
         _exported = false;
         SetState(MyDataState.Busy);
         IReadOnlyList<MyDataApp>? apps = null;
+        IReadOnlyList<MyDataIdentity> others = Array.Empty<MyDataIdentity>();
         try
         {
             apps = await _source.AppsAsync(CancellationToken.None).ConfigureAwait(false);
+            if (_source is IMyDataIdentitySource identities)
+            {
+                others = await identities.IdentitiesAsync(scope, CancellationToken.None).ConfigureAwait(false);
+            }
         }
         catch (Exception)
         {
@@ -368,6 +471,7 @@ public sealed class MyDataSettingsViewModel : ObservableObject, ISkillTexts
                 return;
             }
             _apps = apps;
+            _others = others.Select(i => new MyDataIdentityChoice(i, _strings, isChecked: false, OthersChanged)).ToList();
             SetState(scope == DataScope.AllApps ? MyDataState.ConfirmAll : MyDataState.ConfirmThisApp);
         });
     }
@@ -375,11 +479,15 @@ public sealed class MyDataSettingsViewModel : ObservableObject, ISkillTexts
     private async Task ConfirmAsync()
     {
         var scope = IsConfirmAll ? DataScope.AllApps : DataScope.ThisApp;
+        var ticked = _others.Where(o => o.IsChecked).Select(o => o.Identity).ToList();
         SetState(MyDataState.Busy);
         DataDeletion? deletion = null;
         try
         {
-            deletion = await _source.DeleteAsync(scope, CancellationToken.None).ConfigureAwait(false);
+            // Only what the person ticked goes with their own data; nothing of another identity without its tick.
+            deletion = ticked.Count > 0 && _source is IMyDataIdentitySource identities
+                ? await identities.DeleteAsync(scope, ticked, CancellationToken.None).ConfigureAwait(false)
+                : await _source.DeleteAsync(scope, CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception)
         {
@@ -507,6 +615,13 @@ public sealed class MyDataSettingsViewModel : ObservableObject, ISkillTexts
         });
     }
 
+    /// <summary>A tick changed: what stays changes with it.</summary>
+    private void OthersChanged()
+    {
+        OnPropertyChanged(nameof(StaysText));
+        OnPropertyChanged(nameof(HasStaysText));
+    }
+
     private void Fail(Failure failure)
     {
         _failure = failure;
@@ -539,7 +654,7 @@ public sealed class MyDataSettingsViewModel : ObservableObject, ISkillTexts
     /// <summary>The name the record of tool calls is suggested under.</summary>
     internal const string AuditFileName = "fadenstack-tool-calls.html";
 
-    private sealed class AgentSource : IMyDataSource, IMyDataAuditSource
+    private sealed class AgentSource : IMyDataSource, IMyDataAuditSource, IMyDataIdentitySource
     {
         private readonly FadenstackAgent _agent;
 
@@ -548,6 +663,12 @@ public sealed class MyDataSettingsViewModel : ObservableObject, ISkillTexts
         public Task<IReadOnlyList<MyDataApp>> AppsAsync(CancellationToken cancellationToken) => _agent.MyDataAppsAsync(cancellationToken);
 
         public Task<DataDeletion> DeleteAsync(DataScope scope, CancellationToken cancellationToken) => _agent.DeleteMyDataAsync(scope, cancellationToken);
+
+        public Task<IReadOnlyList<MyDataIdentity>> IdentitiesAsync(DataScope scope, CancellationToken cancellationToken) =>
+            _agent.MyDataIdentitiesAsync(scope, cancellationToken);
+
+        public Task<DataDeletion> DeleteAsync(DataScope scope, IReadOnlyCollection<MyDataIdentity> alsoFor, CancellationToken cancellationToken) =>
+            _agent.DeleteMyDataAsync(scope, alsoFor, cancellationToken);
 
         public Task ExportAsync(Stream destination, DataScope scope, CancellationToken cancellationToken) =>
             _agent.ExportMyDataAsync(destination, scope, cancellationToken);

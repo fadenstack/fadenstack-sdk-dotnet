@@ -2800,6 +2800,30 @@
   <data name="MyDataRemovedKept" xml:space="preserve">
     <value>Eliminado. Los datos compartidos se conservan para: {0}.</value>
   </data>
+  <data name="MyDataOthersHeading" xml:space="preserve">
+    <value>Sus otras conexiones en este dispositivo</value>
+  </data>
+  <data name="MyDataOthersIntro" xml:space="preserve">
+    <value>Sus datos se conservan, salvo que los marque:</value>
+  </data>
+  <data name="MyDataOwnAi" xml:space="preserve">
+    <value>Su propia IA</value>
+  </data>
+  <data name="MyDataEarlierServer" xml:space="preserve">
+    <value>Una conexión de servidor anterior</value>
+  </data>
+  <data name="MyDataIdentityChats" xml:space="preserve">
+    <value>Chats: {0}</value>
+  </data>
+  <data name="MyDataIdentityChatsUsed" xml:space="preserve">
+    <value>Chats: {0} · último uso el {1}</value>
+  </data>
+  <data name="MyDataStays" xml:space="preserve">
+    <value>Se queda en este dispositivo: {0}.</value>
+  </data>
+  <data name="MyDataRemovedOthers" xml:space="preserve">
+    <value>Otras conexiones eliminadas: {0}.</value>
+  </data>
   <data name="MyDataAgentsKept" xml:space="preserve">
     <value>Los datos de estos agentes se conservan, porque otra aplicación también los usa: {0}.</value>
   </data>

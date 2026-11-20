@@ -333,7 +333,9 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
             if (profile.Principal is { } person && (_settings.Sessions is null || _settings.ApprovalStore is null))
             {
                 // Which apps use the person's data on this device, for "Remove my data" (owner, 16 Nov); names and times only.
-                MyDataApps.TryRecord(FadenstackPaths.UserFolder(person.UserId), AppName, Slug, Clock(), AppDisplayNames);
+                // The server too, so another identity's "Remove my data" can name this one by its address (0.3.1); none for the own AI.
+                MyDataApps.TryRecord(FadenstackPaths.UserFolder(person.UserId), AppName, Slug, Clock(), AppDisplayNames,
+                    _settings.Backend.ServerClient?.Options.ServerUrl);
             }
             _tools = tools;
             _profile = profile;
@@ -954,6 +956,22 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
             : new[] { new MyDataApp(AppName, new[] { Slug }, null, IsThisApp: true, Recorded: false) { DisplayNames = AppDisplayNames } };
     }
 
+    /// <summary>
+    /// The other identities on this device, in this OS account, that keep data in <paramref name="scope"/>: the person's own AI, and
+    /// accounts on servers (owner, 20 Nov 2026). "Remove my data" offers them, none ticked: the device cannot tell whether they are the
+    /// same person. <see cref="DataScope.ThisApp"/>: those where this app ran; <see cref="DataScope.AllApps"/>: every one with data. The
+    /// identity in use is not among them. A panel names each by <see cref="MyDataIdentity.IsOwnAi"/> or <see cref="MyDataIdentity.Server"/>,
+    /// never by its user name or id.
+    /// </summary>
+    public async Task<IReadOnlyList<MyDataIdentity>> MyDataIdentitiesAsync(DataScope scope, CancellationToken cancellationToken = default)
+    {
+        await StartAsync(cancellationToken).ConfigureAwait(false);
+        return MyDataIdentities.List(CurrentFolderName, scope, AppName, Slug);
+    }
+
+    /// <summary>The folder name of the identity in use below the data root's <c>users</c>; null when the server names no user.</summary>
+    private string? CurrentFolderName => Profile.Principal is { } principal ? Path.GetFileName(FadenstackPaths.UserFolder(principal.UserId)) : null;
+
     /// <summary>The app's name for the person's data: what the host described (<see cref="AgentBuilder.DescribeApp"/>), else the slug.</summary>
     internal string AppName => MyDataApps.NameOf(App, Slug);
 
@@ -982,10 +1000,41 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
     /// (<see cref="DataDeletion.OtherApps"/> names those that do). <see cref="DataScope.AllApps"/>: the person's whole folder, as
     /// <see cref="MyDataAppsAsync"/> lists the apps it affects. Neither signs out, and stores the host passed stay the host's.
     /// </summary>
-    public async Task<DataDeletion> DeleteMyDataAsync(DataScope scope, CancellationToken cancellationToken = default)
+    public Task<DataDeletion> DeleteMyDataAsync(DataScope scope, CancellationToken cancellationToken = default) =>
+        DeleteMyDataAsync(scope, Array.Empty<MyDataIdentity>(), cancellationToken);
+
+    /// <summary>
+    /// Deletes the person's data in <paramref name="scope"/> (see <see cref="DeleteMyDataAsync(DataScope, CancellationToken)"/>), and the
+    /// same scope's data of the other identities the person ticked (<paramref name="alsoFor"/>, from <see cref="MyDataIdentitiesAsync"/>;
+    /// owner, 20 Nov 2026). Each must be one a fresh listing still holds, or nothing is removed (<see cref="ArgumentException"/>). An
+    /// identity's kept sign-in is the host's: <see cref="AgentBuilder.UseHostDataRemoval"/>
+    /// tells it which identities went (<see cref="Auth.AgentTokenProvider.ForgetAsync"/> forgets a sign-in on this device).
+    /// <see cref="DataDeletion.OtherIdentitiesRemoved"/> counts them.
+    /// </summary>
+    public async Task<DataDeletion> DeleteMyDataAsync(DataScope scope, IReadOnlyCollection<MyDataIdentity> alsoFor, CancellationToken cancellationToken = default)
     {
+        if (alsoFor is null)
+        {
+            throw new ArgumentNullException(nameof(alsoFor));
+        }
         await StartAsync(cancellationToken).ConfigureAwait(false);
+        // Checked against the disk before anything goes: only folders a fresh listing holds, never the identity in use.
+        var others = MyDataIdentities.Confirm(alsoFor, CurrentFolderName, scope, AppName, Slug);
         var deletion = DeleteSdkData(scope);
+        if (others.Count > 0)
+        {
+            try
+            {
+                var removed = others.Sum(o => MyDataIdentities.Remove(o, scope, AppName, Slug));
+                Log.DataDeleted(Logger, removed);
+                deletion = deletion with { FoldersRemoved = deletion.FoldersRemoved + removed, OtherIdentitiesRemoved = others.Count };
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Log.DataDeletionFailed(Logger, e.GetType().Name);
+                throw;
+            }
+        }
         // The app's own log files go with the person's data (the desktop's, Office's, every host's that logs with the SDK); with
         // AllApps every other file in the user's log folder too. Never throws: a file that stays is counted and logged.
         var logs = scope == DataScope.AllApps ? Logging.FadenstackFileLoggerProvider.RemoveEveryLogFile() : Logging.FadenstackFileLoggerProvider.RemoveFilesOfRegisteredProviders();
@@ -1001,7 +1050,11 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
         });
         // The host's own data (AgentBuilder.UseHostData) goes after the SDK's, whichever the scope, so a host's removal that fails
         // never keeps the SDK's data; it is counted with the SDK's own.
-        if (_settings.HostData is { } host)
+        if (_settings.HostDataRemoval is { } told)
+        {
+            deletion = deletion with { FoldersRemoved = deletion.FoldersRemoved + await told(new HostDataRemoval(scope, others), cancellationToken).ConfigureAwait(false) };
+        }
+        else if (_settings.HostData is { } host)
         {
             deletion = deletion with { FoldersRemoved = deletion.FoldersRemoved + await host(scope, cancellationToken).ConfigureAwait(false) };
         }

@@ -2402,6 +2402,22 @@ public sealed class UiStrings
     /// <summary>"Removed. Shared data kept for: {0}."</summary>
     public string MyDataRemovedKept(string value) => Fill(value);
 
+    public string MyDataOthersHeading => Text();
+
+    public string MyDataOthersIntro => Text();
+
+    public string MyDataOwnAi => Text();
+
+    public string MyDataEarlierServer => Text();
+
+    public string MyDataIdentityChats(int chats) => Fill(chats);
+
+    public string MyDataIdentityChatsUsed(int chats, string lastUsed) => Fill2(chats, lastUsed);
+
+    public string MyDataStays(string value) => Fill(value);
+
+    public string MyDataRemovedOthers(int count) => Fill(count);
+
     /// <summary>"Data of these agents stays, because another app uses them too: {0}."</summary>
     public string MyDataAgentsKept(string value) => Fill(value);
 

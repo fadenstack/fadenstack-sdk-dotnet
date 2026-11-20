@@ -24,6 +24,9 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Fadenstack.Agents.Delegation" />
     <InternalsVisibleTo Include="Fadenstack.Agents.Tests" />
+    <InternalsVisibleTo Include="Fadenstack.UI.Tests" />
+    <InternalsVisibleTo Include="Fadenstack.UI.Wpf.Tests" />
+    <InternalsVisibleTo Include="Fadenstack.UI.Avalonia.Tests" />
     <InternalsVisibleTo Include="Fadenstack.Mcp" />
     <InternalsVisibleTo Include="Fadenstack.Provenance" />
     <InternalsVisibleTo Include="Fadenstack.Skills" />

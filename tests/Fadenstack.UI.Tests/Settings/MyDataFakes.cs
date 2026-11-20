@@ -21,7 +21,7 @@ internal sealed class RecordingStream : MemoryStream
 /// the wait to make it show every state; and a save target that answers with a stream or with "cancelled". For the view model's
 /// and the skins' tests.
 /// </summary>
-internal sealed class FakeMyData : IMyDataSource, IMyDataSaveTarget, IMyDataAuditSource
+internal sealed class FakeMyData : IMyDataSource, IMyDataSaveTarget, IMyDataAuditSource, IMyDataIdentitySource
 {
     public static readonly MyDataApp ThisApp = new("Word add-in", new[] { "docs-assistant" }, null, IsThisApp: true, Recorded: true);
     public static readonly MyDataApp Desktop = new("Desktop agent", new[] { "desktop-assistant" }, null, IsThisApp: false, Recorded: true);
@@ -95,6 +95,32 @@ internal sealed class FakeMyData : IMyDataSource, IMyDataSaveTarget, IMyDataAudi
             await Gate.Task.ConfigureAwait(false);
         }
         return ThrowOnApps is null ? Apps : throw ThrowOnApps;
+    }
+
+    /// <summary>The device's other identities, as the agent lists them (none by default).</summary>
+    public IReadOnlyList<MyDataIdentity> Identities { get; set; } = Array.Empty<MyDataIdentity>();
+
+    /// <summary>Each removal that took other identities too: the scope and the folders of those it took.</summary>
+    public List<(DataScope Scope, string[] Others)> DeletedWith { get; } = new();
+
+    /// <summary>The own AI (85 chats, used yesterday), a server account (5 chats), an earlier one from before 0.3.1 (200 chats).</summary>
+    public static IReadOnlyList<MyDataIdentity> ThreeIdentities { get; } = new[]
+    {
+        new MyDataIdentity("standalone") { IsOwnAi = true, Chats = 85, LastSeen = new DateTimeOffset(2026, 11, 20, 18, 0, 0, TimeSpan.Zero), Agents = new[] { "docs-assistant" } },
+        new MyDataIdentity("u-2") { Server = new Uri("https://ai.example.test/"), Chats = 5, LastSeen = new DateTimeOffset(2026, 11, 12, 9, 0, 0, TimeSpan.Zero), Agents = new[] { "docs-assistant" } },
+        new MyDataIdentity("u-1") { Chats = 200, LastSeen = new DateTimeOffset(2026, 10, 3, 9, 0, 0, TimeSpan.Zero), Agents = new[] { "docs-assistant" } },
+    };
+
+    public Task<IReadOnlyList<MyDataIdentity>> IdentitiesAsync(DataScope scope, CancellationToken cancellationToken) => Task.FromResult(Identities);
+
+    public Task<DataDeletion> DeleteAsync(DataScope scope, IReadOnlyCollection<MyDataIdentity> alsoFor, CancellationToken cancellationToken)
+    {
+        if (ThrowOnDelete is not null)
+        {
+            throw ThrowOnDelete;
+        }
+        DeletedWith.Add((scope, alsoFor.Select(i => i.Folder).ToArray()));
+        return Task.FromResult(Deletion(scope) with { OtherIdentitiesRemoved = alsoFor.Count });
     }
 
     public Task<DataDeletion> DeleteAsync(DataScope scope, CancellationToken cancellationToken)

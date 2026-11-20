@@ -2800,6 +2800,30 @@
   <data name="MyDataRemovedKept" xml:space="preserve">
     <value>Entfernt. Gemeinsame Daten bleiben erhalten für: {0}.</value>
   </data>
+  <data name="MyDataOthersHeading" xml:space="preserve">
+    <value>Ihre anderen Verbindungen auf diesem Gerät</value>
+  </data>
+  <data name="MyDataOthersIntro" xml:space="preserve">
+    <value>Ihre Daten bleiben, außer Sie haken sie an:</value>
+  </data>
+  <data name="MyDataOwnAi" xml:space="preserve">
+    <value>Ihre eigene KI</value>
+  </data>
+  <data name="MyDataEarlierServer" xml:space="preserve">
+    <value>Eine frühere Serververbindung</value>
+  </data>
+  <data name="MyDataIdentityChats" xml:space="preserve">
+    <value>Chats: {0}</value>
+  </data>
+  <data name="MyDataIdentityChatsUsed" xml:space="preserve">
+    <value>Chats: {0} · zuletzt genutzt am {1}</value>
+  </data>
+  <data name="MyDataStays" xml:space="preserve">
+    <value>Bleibt auf diesem Gerät: {0}.</value>
+  </data>
+  <data name="MyDataRemovedOthers" xml:space="preserve">
+    <value>Andere Verbindungen entfernt: {0}.</value>
+  </data>
   <data name="MyDataAgentsKept" xml:space="preserve">
     <value>Die Daten dieser Agenten bleiben erhalten, weil eine andere App sie ebenfalls nutzt: {0}.</value>
   </data>

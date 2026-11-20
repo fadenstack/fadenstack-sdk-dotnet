@@ -44,6 +44,29 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <!--
+                        This device's other identities (owner, 20 Nov 2026): the own AI and earlier server accounts, each with its chats.
+                        Nothing of them goes unless the person ticks it; below, what stays.
+                    -->
+                    <StackPanel Margin="0,12,0,0" Visibility="{Binding HasOtherIdentities, Converter={StaticResource Fadenstack.BoolToVisibility}}">
+                        <TextBlock Style="{StaticResource Skill.Strong}" Text="{Binding OthersHeading}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding OthersIntro}" TextWrapping="Wrap" Margin="0,2,0,6" />
+                        <ItemsControl ItemsSource="{Binding OtherIdentities}" IsTabStop="False" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay}" Margin="0,3,0,3" VerticalContentAlignment="Top"
+                                              AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Detail}">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Name}" TextWrapping="Wrap" />
+                                            <TextBlock Style="{StaticResource Skill.Caption}" Text="{Binding Detail}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </CheckBox>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{Binding StaysText}" TextWrapping="Wrap" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"
+                                   Visibility="{Binding HasStaysText, Converter={StaticResource Fadenstack.BoolToVisibility}}" />
+                    </StackPanel>
                     <TextBlock x:Name="UndoLabel" Style="{StaticResource Skill.Strong}" Text="{Binding UndoText}" TextWrapping="Wrap" Margin="0,8,0,0" />
                     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                         <Button x:Name="CancelButton" Style="{StaticResource Form.Secondary}" b:WizardFocus.IsFirst="True" Command="{Binding CancelCommand}"
