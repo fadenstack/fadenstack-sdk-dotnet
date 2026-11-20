@@ -1852,6 +1852,9 @@
   <data name="ToolsFilterPlaceholder" xml:space="preserve">
     <value>筛选工具</value>
   </data>
+  <data name="ToolsShowAll" xml:space="preserve">
+    <value>显示全部</value>
+  </data>
   <data name="ToolsAddServer" xml:space="preserve">
     <value>添加服务器</value>
   </data>

@@ -86,17 +86,27 @@ public class ToolsPageTests
     }
 
     [Fact]
-    public void The_header_actions_are_for_the_computers_tab_and_the_servers_tab_is_read_only()
+    public void The_add_area_is_home_with_servers_and_a_picked_place_or_a_search_hides_it()
     {
         using var page = Page(FakeLocalToolsCatalog.Scene());
 
-        Assert.Equal((true, true), (page.ShowsScanButton, page.ShowsAddButton));
+        Assert.True(page.HasServers);
+        Assert.True(page.ShowsAddArea);
+        Assert.False(page.IsFiltered);
         page.ShowsServer = true;
-        Assert.Equal((false, false), (page.ShowsScanButton, page.ShowsAddButton));
-        page.ShowsLocal = true;
-        Assert.Equal((true, true), (page.ShowsScanButton, page.ShowsAddButton));
-        using var without = Page(new FakeLocalToolsCatalog { CanScan = false });
-        Assert.Equal((false, true), (without.ShowsScanButton, without.ShowsAddButton));
+        Assert.False(page.ShowsAddArea);
+        page.ShowAllCommand.Execute(null);
+        Assert.True(page.ShowsAddArea);
+        page.Filter = "x";
+        Assert.False(page.ShowsAddArea);
+        page.ShowAllCommand.Execute(null);
+        Assert.True(page.ShowsAddArea);
+
+        // No servers: the dashed first-open card is the home view, the add area stays away.
+        using var none = Page(new FakeLocalToolsCatalog());
+        Assert.False(none.HasServers);
+        Assert.True(none.ShowsEmpty);
+        Assert.False(none.ShowsAddArea);
     }
 
     [Fact]
