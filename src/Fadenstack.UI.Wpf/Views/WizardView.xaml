@@ -30,7 +30,15 @@
             <Style x:Key="Wizard.Primary" TargetType="Button" BasedOn="{StaticResource Form.Primary}" />
             <Style x:Key="Wizard.PrimaryHide" TargetType="Button" BasedOn="{StaticResource Form.PrimaryHide}" />
             <Style x:Key="Wizard.SecondaryHide" TargetType="Button" BasedOn="{StaticResource Form.SecondaryHide}" />
-            <Style x:Key="Wizard.Choice" TargetType="Button" BasedOn="{StaticResource Form.Choice}" />
+            <Style x:Key="Wizard.Choice" TargetType="Button" BasedOn="{StaticResource Form.Choice}">
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            </Style>
+            <!-- A greeting or a choice (the first page): its texts are centred and it is a column of at most 420 (the choices' text follows the panel's
+                 alignment). The switch is the Style of a panel: "centre every page" puts this on Column, "as before" takes it off the Choose panel. -->
+            <Style x:Key="Wizard.Welcome" TargetType="StackPanel">
+                <Setter Property="TextBlock.TextAlignment" Value="Center" />
+                <Setter Property="MaxWidth" Value="420" />
+            </Style>
             <Style x:Key="Wizard.Quiet" TargetType="Button" BasedOn="{StaticResource Form.Quiet}" />
             <Style x:Key="Wizard.QuietHide" TargetType="Button" BasedOn="{StaticResource Form.QuietHide}" />
 
@@ -96,7 +104,7 @@
             </StackPanel>
 
             <!-- ===== Choose ====================================================================================== -->
-            <StackPanel Visibility="{Binding Step, Converter={x:Static b:WizardIn.Shown}, ConverterParameter='Choose'}">
+            <StackPanel Style="{StaticResource Wizard.Welcome}" Visibility="{Binding Step, Converter={x:Static b:WizardIn.Shown}, ConverterParameter='Choose'}">
                 <TextBlock x:Name="ChooseTitle" Style="{StaticResource Wizard.Title}" />
                 <Button Style="{StaticResource Wizard.Choice}" Margin="{StaticResource Fadenstack.Space.Item}" Command="{Binding ChooseServerCommand}"
                         Visibility="{Binding CanChooseServer, Converter={StaticResource Fadenstack.BoolToVisibility}}"
