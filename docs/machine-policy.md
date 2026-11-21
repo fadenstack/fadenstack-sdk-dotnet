@@ -47,12 +47,16 @@ not know, a value too large), and every key as forbidden when the file could not
 `policy.AppClosed`), so a mistake beside a lock never lifts it. `policy.Locked` names `app` when the file sets it; the SDK's own
 panels lock nothing for it, the app locks its own controls.
 
-The desktop app's keys:
+The desktop app's keys (one per lane, by the lane's id; a later lane has its key by its id):
 
 | Key | Meaning |
 |---|---|
-| `lanes.browser` | `forbidden`: the assistant's browser lane is off, the person cannot turn it on and its tools are not offered, with a server and on the person's own AI, whatever the app's settings file or the server's tool list say. `allowed` or not set: the policy decides nothing, and the person's switch counts. The policy holds a lane off, never on. |
-| `lanes.reading` | The same for screen reading (D15: off only). |
+| `lanes.<id>` | `forbidden`: that lane is off, the person cannot turn it on and its tools are not offered, with a server and on the person's own AI, whatever the app's settings file or the server's tool list say. Today's ids: `lanes.reading` (screen reading, D15), `lanes.files` (the assistant's file tools), `lanes.office` (work with the Office assistants), `lanes.browser` (the assistant's browser). |
+| `work.alongside` | `forbidden`: "work alongside me" is off and the person cannot turn it on. |
+
+For all of them the policy holds a function off, never on: `allowed` or no key decides nothing, and the person's switch counts.
+Because the desktop reads a key per lane, a policy file that cannot be read or parsed (every app key forbidden) switches every
+lane off, files and Office included, until IT fixes the file.
 
 ## Rules
 
