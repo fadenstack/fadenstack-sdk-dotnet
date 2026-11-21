@@ -28,6 +28,31 @@ var agent = FadenstackAgent.CreateBuilder()
 | `auditRetentionDays` | A whole number from 30 to 3650: how many days entries of the person's [record of tool calls](audit-log.md#keeping-and-removing-it) are kept, in governed and standalone mode. A value out of bounds, or not a whole number, is reported in `policy.Warnings` and the default applies. It is `policy.AuditRetentionDays` (null when the key is absent) and `agent.AuditRetentionDays` says the number in force. | 180 |
 | `supportEmail` | One plain mail address (`it-help@example.org`): whom "Report a problem" writes to, in governed and standalone mode ([Report a problem](chat-panel.md#report-a-problem)). Without it a governed agent offers no mail (the organisation's address only, never the host's or Fadenstack's); a standalone one falls back to the host's address, then `support@fadenstack.com`. A value that is not one plain address (a `?`, `&`, `%`, `,`, a space, a line break, two addresses, over 254 characters) is reported in `policy.Warnings` without the value and counts as absent. It is `policy.SupportEmail`. | none |
 | `timestamping` | `on` (DigiCert), `off`, or the address of the organisation's own time-stamp server: RFC 3161 time-stamps for records signed on the device (only a hash leaves); anything else is `off` | `on` |
+| `app` | An object of the app's own keys (0.3.1-rc.4), whose names and meanings the app defines: see [An app's own keys](#an-apps-own-keys). | none |
+
+## An app's own keys
+
+An app can keep its own admin-only switches in the same file, under `app`, so they hold as the SDK's keys do: against the
+person's settings, against a server's empty tool list, and without a server. The SDK checks the form only (names of 1 to 64
+of `A-Z a-z 0-9 _ . -`, at most 64 keys, 16 KB a value; another name is reported and ignored) and hands the keys to the app:
+
+```csharp
+var policy = MachinePolicy.Load(path);        // before any agent exists
+policy.AppAccess("lanes.browser");            // PolicyAccess?: Allowed, Forbidden, or null when the key is not set
+policy.AppValue("some.list");                 // JsonElement?: the value as the file gives it
+```
+
+`AppAccess` reads `"allowed"` or `true` as allowed and anything else as forbidden (`"forbidden"`, `"off"`, `false`, a value it does
+not know, a value too large), and every key as forbidden when the file could not be read (`MachinePolicy.Unreadable`,
+`policy.AppClosed`), so a mistake beside a lock never lifts it. `policy.Locked` names `app` when the file sets it; the SDK's own
+panels lock nothing for it, the app locks its own controls.
+
+The desktop app's keys:
+
+| Key | Meaning |
+|---|---|
+| `lanes.browser` | `forbidden`: the assistant's browser lane is off, the person cannot turn it on and its tools are not offered, with a server and on the person's own AI, whatever the app's settings file or the server's tool list say. `allowed` or not set: the policy decides nothing, and the person's switch counts. The policy holds a lane off, never on. |
+| `lanes.reading` | The same for screen reading (D15: off only). |
 
 ## Rules
 
