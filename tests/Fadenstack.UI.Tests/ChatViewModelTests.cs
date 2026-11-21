@@ -332,6 +332,47 @@ public class ChatViewModelTests
         FakeServer.Data(new { id = "c1", choices = new[] { new { index = 0, delta = new { reasoning_content = text } } } });
 
     [Fact]
+    public async Task After_tool_results_a_round_asked_again_and_empty_again_still_says_no_answer_came_back()
+    {
+        // Planning's .lb3 demo (gpt-oss, own AI, 21 Nov): a turn after read_result ended with no text and no notice was seen; the
+        // nudge's second empty round must raise the notice as the first empty round did before rc.4.
+        var gateway = new Gateway()
+            .Calls(("call-1", "read_page", """{"page":7}"""))
+            .Then(Reasoning("Thinking it over."), Gateway.Finish("stop"), FakeServer.Done)
+            .Then(Reasoning("Still thinking."), Gateway.Finish("stop"), FakeServer.Done)
+            .Says("Not reached.");
+        var (chat, _, _) = Chat(gateway);
+        await chat.InitializeAsync();
+
+        await chat.SendAsync("What is on page 7?");
+
+        var turn = Assert.Single(chat.Turns);
+        Assert.Equal(TurnState.Completed, turn.State);
+        var notice = Assert.Single(turn.Parts.OfType<NoticePart>());
+        Assert.Equal((NoticeSeverity.Warning, "No answer came back"), (notice.Severity, notice.Title));
+        Assert.True(turn.RetryCommand.CanExecute(null));
+        Assert.Equal(3, gateway.ChatRequests.Count); // the tool call, the empty round, the one nudge
+    }
+
+    [Fact]
+    public async Task After_tool_results_a_round_asked_again_shows_the_answer_and_no_notice()
+    {
+        var gateway = new Gateway()
+            .Calls(("call-1", "read_page", """{"page":7}"""))
+            .Then(Reasoning("Thinking it over."), Gateway.Finish("stop"), FakeServer.Done)
+            .Says("Page 7 has three terminals.");
+        var (chat, _, _) = Chat(gateway);
+        await chat.InitializeAsync();
+
+        await chat.SendAsync("What is on page 7?");
+
+        var turn = Assert.Single(chat.Turns);
+        Assert.Equal("Page 7 has three terminals.", turn.AnswerText);
+        Assert.Empty(turn.Parts.OfType<NoticePart>());
+        Assert.False(turn.RetryCommand.CanExecute(null));
+    }
+
+    [Fact]
     public async Task It_says_when_no_answer_came_back_and_offers_to_try_again_as_for_a_failed_turn()
     {
         var gateway = new Gateway().Then(Reasoning("Thinking it over."), Gateway.Finish("stop"), FakeServer.Done).Says("Here it is.");
