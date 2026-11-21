@@ -136,18 +136,19 @@ internal static class MyDataIdentities
     /// this app's part (its shared data and folder only when no other app uses them, <see cref="MyDataApps.Plan"/>);
     /// <see cref="DataScope.AllApps"/>, its whole folder. Says how many items went.
     /// </summary>
-    internal static int Remove(MyDataIdentity identity, DataScope scope, string thisApp, string thisAgent)
+    internal static (int Removed, int Left) Remove(MyDataIdentity identity, DataScope scope, string thisApp, string thisAgent,
+        IReadOnlyCollection<string>? declaredFolders = null)
     {
         var folder = Path.Combine(Users, identity.Folder);
         if (!string.Equals(Path.GetFileName(folder), identity.Folder, StringComparison.Ordinal) || !Directory.Exists(folder) || IsLink(folder))
         {
-            return 0;
+            return (0, 0);
         }
         if (scope == DataScope.AllApps)
         {
-            return FadenstackPaths.DeleteUnderData(folder) ? 1 : 0;
+            return PersonFolders.RemoveWhole(folder, MyDataApps.AllAppFolders(folder, declaredFolders));
         }
-        return MyDataApps.Remove(folder, thisApp, MyDataApps.Plan(folder, thisApp, thisAgent));
+        return MyDataApps.Remove(folder, thisApp, MyDataApps.Plan(folder, thisApp, thisAgent, declaredFolders));
     }
 
     /// <summary>The same server as a sign-in's key sees it (scheme, host, port and path, as <c>AgentTokenProvider</c> keys it).</summary>

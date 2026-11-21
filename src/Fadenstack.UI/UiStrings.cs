@@ -2425,6 +2425,9 @@ public sealed class UiStrings
     /// <summary>"Chats or approvals that this app keeps in a store of its own were not removed here."</summary>
     public string MyDataHostStores => Text();
 
+    /// <summary>"Some files are still in use by an open app and stayed on this device. Close the other Fadenstack apps and remove again." (sdk 0.3.1-rc.4)</summary>
+    public string MyDataFoldersInUse => Text();
+
     /// <summary>"Your data was saved to the file you chose."</summary>
     public string MyDataExported => Text();
 

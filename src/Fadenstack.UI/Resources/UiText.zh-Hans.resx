@@ -2833,6 +2833,9 @@
   <data name="MyDataHostStores" xml:space="preserve">
     <value>此应用自行存储的聊天记录或审批未在此处删除。</value>
   </data>
+  <data name="MyDataFoldersInUse" xml:space="preserve">
+    <value>部分文件仍被打开的应用使用，已保留在此设备上。请关闭其他 Fadenstack 应用后再次删除。</value>
+  </data>
   <data name="MyDataExported" xml:space="preserve">
     <value>您的数据已保存到所选文件。</value>
   </data>

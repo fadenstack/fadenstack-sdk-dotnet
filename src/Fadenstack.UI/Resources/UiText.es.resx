@@ -2833,6 +2833,9 @@
   <data name="MyDataHostStores" xml:space="preserve">
     <value>Los chats o aprobaciones que esta aplicación guarda en un almacén propio no se eliminaron aquí.</value>
   </data>
+  <data name="MyDataFoldersInUse" xml:space="preserve">
+    <value>Algunos archivos siguen en uso por una aplicación abierta y se han quedado en este dispositivo. Cierre las demás aplicaciones de Fadenstack y vuelva a eliminar.</value>
+  </data>
   <data name="MyDataExported" xml:space="preserve">
     <value>Sus datos se guardaron en el archivo elegido.</value>
   </data>

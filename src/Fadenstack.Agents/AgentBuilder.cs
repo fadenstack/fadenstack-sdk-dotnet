@@ -44,6 +44,8 @@ public sealed class AgentBuilder
     private IAuditLog? _auditLog;
     private Func<DataScope, CancellationToken, Task<int>>? _hostData;
     private Func<HostDataRemoval, CancellationToken, Task<int>>? _hostDataRemoval;
+    private IReadOnlyList<string> _personFolders = Array.Empty<string>();
+    private Func<HostDataRemoval, CancellationToken, Task>? _beforeDataRemoval;
     private SessionRetention _retention = SessionRetention.Default;
     private PermissionMode _permissionMode = PermissionMode.Ask;
     private bool _requireHostToolPolicyChecks;
@@ -258,6 +260,31 @@ public sealed class AgentBuilder
     {
         _hostDataRemoval = remove ?? throw new ArgumentNullException(nameof(remove));
         _hostData = null;
+        return this;
+    }
+
+    /// <summary>
+    /// The folders this app keeps for itself in a person's folder (<c>users/&lt;person&gt;/&lt;name&gt;</c>; sdk 0.3.1-rc.4, the desktop
+    /// session's Ask 3), such as a browser profile with the person's site sign-ins. Each is a single name: 1 to 64 of <c>A-Z a-z 0-9 _ -</c>,
+    /// none of the SDK's own folder names, at most 16 (<see cref="ArgumentException"/> otherwise); give them the app's prefix
+    /// (<c>desktop-browser</c>). <see cref="FadenstackAgent.PersonFolder"/> gives a name's path for the identity in use.
+    /// <para>
+    /// The names go into this app's record in the person's folder at every start. <see cref="FadenstackAgent.DeleteMyDataAsync(DataScope, IReadOnlyCollection{MyDataIdentity}, CancellationToken)"/>
+    /// with <see cref="DataScope.ThisApp"/> removes them for the identity in use and each ticked one, as this app's part (a folder
+    /// another app's record names too stays); <see cref="DataScope.AllApps"/> takes the whole person folder anyway. A link is never
+    /// followed. An export leaves them out (they can hold sign-ins and cookies) and its README names them. A folder still in use
+    /// (Windows) is counted in <see cref="DataDeletion.PersonFoldersLeft"/>; the rest of the removal still runs.
+    /// </para>
+    /// <para>
+    /// <paramref name="beforeRemoval"/> runs once per removal, after the ticked identities are checked and before anything is removed,
+    /// whatever the scope: stop what holds these folders open there (the browser) and wait for it to end. When it throws, nothing is
+    /// removed and the exception reaches the caller. TS: <c>useHostData({ perIdentity })</c>.
+    /// </para>
+    /// </summary>
+    public AgentBuilder UsePersonFolders(IEnumerable<string> names, Func<HostDataRemoval, CancellationToken, Task>? beforeRemoval = null)
+    {
+        _personFolders = PersonFolders.Check(names ?? throw new ArgumentNullException(nameof(names)));
+        _beforeDataRemoval = beforeRemoval;
         return this;
     }
 
@@ -638,6 +665,8 @@ public sealed class AgentBuilder
             AuditLog = _auditLog,
             HostData = _hostData,
             HostDataRemoval = _hostDataRemoval,
+            PersonFolders = _personFolders,
+            BeforeDataRemoval = _beforeDataRemoval,
             Retention = _retention,
             PermissionMode = _permissionMode,
             RequireHostToolPolicyChecks = _requireHostToolPolicyChecks,
@@ -735,6 +764,12 @@ internal sealed class AgentSettings
     public IAuditLog? AuditLog { get; init; }
     public Func<DataScope, CancellationToken, Task<int>>? HostData { get; init; }
     public Func<HostDataRemoval, CancellationToken, Task<int>>? HostDataRemoval { get; init; }
+
+    /// <summary>The app's own folders in a person's folder (<see cref="AgentBuilder.UsePersonFolders"/>), checked.</summary>
+    public IReadOnlyList<string> PersonFolders { get; init; } = Array.Empty<string>();
+
+    /// <summary>What runs before a removal takes anything (<see cref="AgentBuilder.UsePersonFolders"/>).</summary>
+    public Func<HostDataRemoval, CancellationToken, Task>? BeforeDataRemoval { get; init; }
     public SessionRetention Retention { get; init; } = SessionRetention.Default;
     public PermissionMode PermissionMode { get; init; }
     public bool RequireHostToolPolicyChecks { get; init; }

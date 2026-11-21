@@ -442,6 +442,10 @@ public sealed class MyDataSettingsViewModel : ObservableObject, ISkillTexts
         {
             parts.Add(Strings.MyDataHostStores);
         }
+        if (deletion.PersonFoldersLeft > 0)
+        {
+            parts.Add(Strings.MyDataFoldersInUse);
+        }
         return string.Join(" ", parts);
     }
 

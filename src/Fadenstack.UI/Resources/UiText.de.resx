@@ -2833,6 +2833,9 @@
   <data name="MyDataHostStores" xml:space="preserve">
     <value>Chats oder Freigaben, die diese App in einem eigenen Speicher ablegt, wurden hier nicht entfernt.</value>
   </data>
+  <data name="MyDataFoldersInUse" xml:space="preserve">
+    <value>Einige Dateien werden noch von einer geöffneten App verwendet und sind auf diesem Gerät geblieben. Schließen Sie die anderen Fadenstack-Apps und entfernen Sie erneut.</value>
+  </data>
   <data name="MyDataExported" xml:space="preserve">
     <value>Ihre Daten wurden in der gewählten Datei gespeichert.</value>
   </data>

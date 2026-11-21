@@ -52,6 +52,13 @@ public sealed record DataDeletion(int FoldersRemoved, bool HostSessionStoreLeft,
 
     /// <summary>How many other identities' data the removal took as well (the ones the person ticked, <see cref="MyDataIdentity"/>).</summary>
     public int OtherIdentitiesRemoved { get; init; }
+
+    /// <summary>
+    /// An app's own folders (<see cref="AgentBuilder.UsePersonFolders"/>) that stayed because a file in them is in use (Windows: an app
+    /// still runs with it, such as a browser); the rest of the removal went. The panel asks the person to close the app and remove
+    /// again (sdk 0.3.1-rc.4).
+    /// </summary>
+    public int PersonFoldersLeft { get; init; }
 }
 
 /// <summary>What an export wrote.</summary>
@@ -90,7 +97,7 @@ internal static class DataExport
     /// </summary>
     internal static async Task<ExportCounts> WriteAsync(Stream destination, ISessionStore sessions, IApprovalStore approvals, string slug,
         CancellationToken cancellationToken, string? personFolder = null, string? sharedPreferences = null, AppScope? scope = null,
-        IAuditLog? audit = null)
+        IAuditLog? audit = null, IReadOnlyCollection<string>? appFolders = null)
     {
         using var zip = new ZipArchive(destination, ZipArchiveMode.Create, leaveOpen: true);
         // This app only, while other apps use the person's data: exactly what its removal takes (owner, 16 Nov).
@@ -123,7 +130,7 @@ internal static class DataExport
                 approvalCount += list.Count;
             }
         }
-        var files = new PersonsFiles();
+        var files = new PersonsFiles(appFolders);
         if (personFolder is not null && only is not null)
         {
             files.AddAppsOwn(zip, personFolder, scope!);
@@ -226,6 +233,14 @@ internal static class DataExport
 
         public List<string> Left { get; } = new();
 
+        /// <summary>The apps' own folders (<see cref="AgentBuilder.UsePersonFolders"/>) that are in the person's folder: named in the README, never exported.</summary>
+        public SortedSet<string> AppFolders { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        private readonly HashSet<string> _appFolders;
+
+        public PersonsFiles(IReadOnlyCollection<string>? appFolders) =>
+            _appFolders = new HashSet<string>(PersonFolders.Valid(appFolders), StringComparer.OrdinalIgnoreCase);
+
         public void AddFolder(ZipArchive zip, string folder)
         {
             if (!Directory.Exists(folder))
@@ -236,6 +251,12 @@ internal static class DataExport
             foreach (var path in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).OrderBy(p => p, StringComparer.Ordinal))
             {
                 var relative = path.Substring(root.Length + 1).Replace(Path.DirectorySeparatorChar, '/').Replace(Path.AltDirectorySeparatorChar, '/');
+                var top = relative.Split('/')[0];
+                if (relative.IndexOf('/') >= 0 && _appFolders.Contains(top))
+                {
+                    AppFolders.Add(top); // an app's own folder (a browser profile with sign-ins): never exported
+                    continue;
+                }
                 switch (KindOf(relative))
                 {
                     case Kind.Copy:
@@ -265,6 +286,10 @@ internal static class DataExport
                 Copy(zip, record, "apps/" + Path.GetFileName(record));
             }
             AddOwnReasoning(zip, Path.Combine(folder, "preferences", "reasoning.json"), scope.Plan.OwnAgents);
+            foreach (var own in scope.Plan.OwnFolders.Where(f => Directory.Exists(Path.Combine(folder, f))))
+            {
+                AppFolders.Add(own); // what this app's removal takes, but never exported
+            }
         }
 
         /// <summary>The agents' thinking levels from <paramref name="reasoning"/>, without the other agents'.</summary>
@@ -472,6 +497,12 @@ internal static class DataExport
         if (files.KeyLeft)
         {
             text.AppendLine("- The key this device signs your provenance records with: a secret, kept on the device.");
+        }
+        if (files.AppFolders.Count > 0)
+        {
+            text.AppendLine("- Folders an app keeps for itself in your folder (" + string.Join(", ", files.AppFolders.Select(f => f + "/")) + "), such as a browser profile")
+                .AppendLine("  with your site sign-ins and cookies: they can give access to your accounts, so they are never exported. \"Remove my data\"")
+                .AppendLine("  removes them.");
         }
         if (files.Left.Count > 0)
         {

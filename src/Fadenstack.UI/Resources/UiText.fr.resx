@@ -2833,6 +2833,9 @@
   <data name="MyDataHostStores" xml:space="preserve">
     <value>Les conversations ou approbations que cette application conserve dans son propre stockage n'ont pas été supprimées ici.</value>
   </data>
+  <data name="MyDataFoldersInUse" xml:space="preserve">
+    <value>Certains fichiers sont encore utilisés par une application ouverte et sont restés sur cet appareil. Fermez les autres applications Fadenstack et supprimez à nouveau.</value>
+  </data>
   <data name="MyDataExported" xml:space="preserve">
     <value>Vos données ont été enregistrées dans le fichier choisi.</value>
   </data>

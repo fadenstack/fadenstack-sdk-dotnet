@@ -94,6 +94,15 @@ public static class AppNames
 /// <summary>What a removal of <see cref="DataScope.ThisApp"/> takes and leaves, worked out before anything is deleted.</summary>
 internal sealed record MyDataPlan(IReadOnlyList<string> OwnAgents, IReadOnlyList<string> KeptAgents, IReadOnlyList<MyDataApp> OtherApps)
 {
+    /// <summary>This app's own folders in the person's folder (<see cref="AgentBuilder.UsePersonFolders"/>) that go: those no other app's record names.</summary>
+    public IReadOnlyList<string> OwnFolders { get; init; } = Array.Empty<string>();
+
+    /// <summary>This app's folders another app's record names too: they stay.</summary>
+    public IReadOnlyList<string> KeptFolders { get; init; } = Array.Empty<string>();
+
+    /// <summary>Every app folder the records and this app name: removed on their own before the whole folder goes.</summary>
+    public IReadOnlyList<string> AllFolders { get; init; } = Array.Empty<string>();
+
     /// <summary>
     /// No other app uses the person's data: the shared data goes too, and with it the person's whole folder. Never for a server
     /// that names no user (<see cref="NoUser"/>).
@@ -135,6 +144,13 @@ internal static class MyDataApps
         /// </summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Server { get; set; }
+
+        /// <summary>
+        /// The folders the app keeps for itself in the person's folder (<see cref="AgentBuilder.UsePersonFolders"/>, 0.3.1-rc.4 and
+        /// later; the latest start's), so a removal from another identity or another app knows them. An older SDK ignores it.
+        /// </summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<string>? PersonFolders { get; set; }
     }
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
@@ -147,7 +163,7 @@ internal static class MyDataApps
     /// cannot be written leaves the app to be inferred from its data, which keeps the shared data (the safe side).
     /// </summary>
     internal static void TryRecord(string personFolder, string app, string agent, DateTimeOffset now,
-        IReadOnlyDictionary<string, string>? displayNames = null, Uri? server = null)
+        IReadOnlyDictionary<string, string>? displayNames = null, Uri? server = null, IReadOnlyList<string>? personFolders = null)
     {
         try
         {
@@ -165,6 +181,8 @@ internal static class MyDataApps
             {
                 record.Server = server.AbsoluteUri;
             }
+            var folders = PersonFolders.Valid(personFolders).ToList(); // the latest start says which folders the app keeps now
+            record.PersonFolders = folders.Count > 0 ? folders : null;
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             SecretProtection.WriteOwnerOnly(path, Encoding.UTF8.GetBytes(JsonSerializer.Serialize(record, Json)));
         }
@@ -209,7 +227,7 @@ internal static class MyDataApps
     /// What a removal of this app's data takes: its agents' data, except an agent another app's record also names (that one
     /// stays); the shared data only when no other app -- recorded, or inferred from an agent's data -- uses the person's data.
     /// </summary>
-    internal static MyDataPlan Plan(string personFolder, string thisApp, string thisAgent)
+    internal static MyDataPlan Plan(string personFolder, string thisApp, string thisAgent, IReadOnlyCollection<string>? declaredFolders = null)
     {
         var apps = List(personFolder, thisApp, thisAgent);
         var mine = apps.Where(a => a.IsThisApp).SelectMany(a => a.Agents).Distinct(StringComparer.Ordinal).ToList();
@@ -217,21 +235,38 @@ internal static class MyDataApps
         var theirs = new HashSet<string>(others.SelectMany(a => a.Agents).Select(FadenstackPaths.SafeName), StringComparer.Ordinal);
         var own = mine.Where(a => !theirs.Contains(FadenstackPaths.SafeName(a))).ToList();
         var kept = mine.Where(a => theirs.Contains(FadenstackPaths.SafeName(a))).ToList();
-        return new MyDataPlan(own, kept, others);
+        // This app's folders: what it declares now and what its record names (an earlier start, or this app on another identity).
+        var records = Records(personFolder);
+        var thisKey = FadenstackPaths.SafeName(thisApp);
+        records.TryGetValue(thisKey, out var thisRecord);
+        var myFolders = PersonFolders.Valid((declaredFolders ?? Array.Empty<string>()).Concat(thisRecord?.PersonFolders ?? new List<string>())).ToList();
+        var theirFolders = new HashSet<string>(PersonFolders.Valid(records.Where(r => r.Key != thisKey).SelectMany(r => r.Value.PersonFolders ?? new List<string>())),
+            StringComparer.OrdinalIgnoreCase);
+        return new MyDataPlan(own, kept, others)
+        {
+            OwnFolders = myFolders.Where(f => !theirFolders.Contains(f)).ToList(),
+            KeptFolders = myFolders.Where(theirFolders.Contains).ToList(),
+            AllFolders = PersonFolders.Valid(myFolders.Concat(theirFolders)).ToList(),
+        };
     }
+
+    /// <summary>The app folders every record in the person's folder names, and <paramref name="declaredFolders"/>: what a removal of all of it takes on its own first.</summary>
+    internal static IReadOnlyList<string> AllAppFolders(string personFolder, IReadOnlyCollection<string>? declaredFolders) =>
+        PersonFolders.Valid((declaredFolders ?? Array.Empty<string>()).Concat(Records(personFolder).Values.SelectMany(r => r.PersonFolders ?? new List<string>()))).ToList();
 
     /// <summary>
     /// Removes what <paramref name="plan"/> takes from the person's folder and says how many items went: each own agent's
-    /// sessions and "Allow always", its thinking level, this app's record; with <see cref="MyDataPlan.SharedGoes"/>, the whole
-    /// folder. The approvals' seal key goes once no approvals are left.
+    /// sessions and "Allow always", its thinking level, this app's own folders, this app's record; with
+    /// <see cref="MyDataPlan.SharedGoes"/>, the whole folder. The approvals' seal key goes once no approvals are left. An app folder
+    /// that cannot go (a file in use) is counted in <c>Left</c> and the rest still goes.
     /// </summary>
-    internal static int Remove(string personFolder, string thisApp, MyDataPlan plan)
+    internal static (int Removed, int Left) Remove(string personFolder, string thisApp, MyDataPlan plan)
     {
         if (plan.SharedGoes)
         {
-            return FadenstackPaths.DeleteUnderData(personFolder) ? 1 : 0;
+            return PersonFolders.RemoveWhole(personFolder, plan.AllFolders);
         }
-        var removed = 0;
+        var (removed, left) = PersonFolders.Remove(personFolder, plan.OwnFolders);
         foreach (var agent in plan.OwnAgents)
         {
             var safe = FadenstackPaths.SafeName(agent);
@@ -250,7 +285,7 @@ internal static class MyDataApps
         {
             removed += DeleteFile(Path.Combine(approvals, FileApprovalStore.SealKeyName));
         }
-        return removed;
+        return (removed, left);
     }
 
     /// <summary>The agents with data in the person's folder, by their file names (<see cref="FadenstackPaths.SafeName"/>).</summary>

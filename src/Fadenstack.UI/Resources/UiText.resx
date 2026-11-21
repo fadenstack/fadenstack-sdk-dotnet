@@ -3154,6 +3154,10 @@
     <value>Chats or approvals that this app keeps in a store of its own were not removed here.</value>
     <comment>Result: the app keeps chats or approvals in a store of its own, which the removal does not touch</comment>
   </data>
+  <data name="MyDataFoldersInUse" xml:space="preserve">
+    <value>Some files are still in use by an open app and stayed on this device. Close the other Fadenstack apps and remove again.</value>
+    <comment>Result: a folder an app keeps for itself (a browser profile) stayed because an open app still uses a file in it</comment>
+  </data>
   <data name="MyDataExported" xml:space="preserve">
     <value>Your data was saved to the file you chose.</value>
     <comment>After an export</comment>

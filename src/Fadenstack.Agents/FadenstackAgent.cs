@@ -330,11 +330,12 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
             }
             tools = Compose();
             UseDefaultStores(profile.Principal, () => Limits(ComputeChatRetention()));
-            if (profile.Principal is { } person && (_settings.Sessions is null || _settings.ApprovalStore is null))
+            if (profile.Principal is { } person && (_settings.Sessions is null || _settings.ApprovalStore is null || _settings.PersonFolders.Count > 0))
             {
                 // Which apps use the person's data on this device, for "Remove my data" (owner, 16 Nov); names and times only.
                 // The server too, so another identity's "Remove my data" can name this one by its address (0.3.1); none for the own AI.
-                MyDataApps.TryRecord(FadenstackPaths.UserFolder(person.UserId), AppName, Slug, Clock(), AppDisplayNames, SignInServer);
+                // And the app's own folders (0.3.1-rc.4), so a removal from another identity or app knows them.
+                MyDataApps.TryRecord(FadenstackPaths.UserFolder(person.UserId), AppName, Slug, Clock(), AppDisplayNames, SignInServer, _settings.PersonFolders);
             }
             _tools = tools;
             _profile = profile;
@@ -937,9 +938,10 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
         var principal = Profile.Principal;
         var folder = principal is null ? null : FadenstackPaths.UserFolder(principal.UserId);
         var app = scope == DataScope.ThisApp
-            ? new DataExport.AppScope(AppName, folder is null ? MyDataPlan.NoUser(Slug) : MyDataApps.Plan(folder, AppName, Slug)) : null;
+            ? new DataExport.AppScope(AppName, folder is null ? MyDataPlan.NoUser(Slug) : MyDataApps.Plan(folder, AppName, Slug, _settings.PersonFolders)) : null;
         var counts = await DataExport.WriteAsync(destination, SessionStore, ApprovalStore, Slug, cancellationToken, folder,
-            principal is null ? Path.Combine(FadenstackPaths.DataRoot, "preferences") : null, app, Audit).ConfigureAwait(false);
+            principal is null ? Path.Combine(FadenstackPaths.DataRoot, "preferences") : null, app, Audit,
+            folder is null ? null : MyDataApps.AllAppFolders(folder, _settings.PersonFolders)).ConfigureAwait(false);
         Log.DataExported(Logger, counts.Agents, counts.Sessions, counts.Approvals, counts.Unreadable);
     }
 
@@ -966,6 +968,18 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
     {
         await StartAsync(cancellationToken).ConfigureAwait(false);
         return MyDataIdentities.List(CurrentFolderName, scope, AppName, Slug, SignInServer);
+    }
+
+    /// <summary>
+    /// The full path of one of this app's own folders (<see cref="AgentBuilder.UsePersonFolders"/>) for the identity in use: the
+    /// server person's folder, or the own AI's (<c>users/standalone/</c>), as "Remove my data" removes it. Nothing is created. Null
+    /// before <see cref="StartAsync"/> or when the server names no user; <see cref="ArgumentException"/> for a name the app did not declare.
+    /// </summary>
+    public string? PersonFolder(string name)
+    {
+        var declared = _settings.PersonFolders.FirstOrDefault(f => string.Equals(f, name, StringComparison.OrdinalIgnoreCase))
+            ?? throw new ArgumentException($"'{name}' is not one of this app's person folders (AgentBuilder.UsePersonFolders).", nameof(name));
+        return ProfileOrNull?.Principal is { } principal ? Path.Combine(FadenstackPaths.UserFolder(principal.UserId), declared) : null;
     }
 
     /// <summary>The address a sign-in to this agent's server is kept under (the API's address, else the server's); null without a server.</summary>
@@ -1022,14 +1036,25 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
         await StartAsync(cancellationToken).ConfigureAwait(false);
         // Checked against the disk before anything goes: only folders a fresh listing holds, never the identity in use.
         var others = MyDataIdentities.Confirm(alsoFor, CurrentFolderName, scope, AppName, Slug, SignInServer);
+        // The app stops what holds its own folders open (the desktop's browser) before anything goes; when it throws, nothing does.
+        if (_settings.BeforeDataRemoval is { } before)
+        {
+            await before(new HostDataRemoval(scope, others), cancellationToken).ConfigureAwait(false);
+        }
         var deletion = DeleteSdkData(scope);
         if (others.Count > 0)
         {
             try
             {
-                var removed = others.Sum(o => MyDataIdentities.Remove(o, scope, AppName, Slug));
+                var results = others.Select(o => MyDataIdentities.Remove(o, scope, AppName, Slug, _settings.PersonFolders)).ToList();
+                var removed = results.Sum(r => r.Removed);
                 Log.DataDeleted(Logger, removed);
-                deletion = deletion with { FoldersRemoved = deletion.FoldersRemoved + removed, OtherIdentitiesRemoved = others.Count };
+                deletion = deletion with
+                {
+                    FoldersRemoved = deletion.FoldersRemoved + removed,
+                    OtherIdentitiesRemoved = others.Count,
+                    PersonFoldersLeft = deletion.PersonFoldersLeft + results.Sum(r => r.Left),
+                };
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
@@ -1039,6 +1064,10 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
         }
         // The app's own log files go with the person's data (the desktop's, Office's, every host's that logs with the SDK); with
         // AllApps every other file in the user's log folder too. Never throws: a file that stays is counted and logged.
+        if (deletion.PersonFoldersLeft > 0)
+        {
+            Log.PersonFoldersLeft(Logger, deletion.PersonFoldersLeft);
+        }
         var logs = scope == DataScope.AllApps ? Logging.FadenstackFileLoggerProvider.RemoveEveryLogFile() : Logging.FadenstackFileLoggerProvider.RemoveFilesOfRegisteredProviders();
         deletion = deletion with { LogFilesRemoved = logs.Removed, LogFilesLeft = logs.Left };
         // The report goes to the app's other loggers, not into the files just removed: there it would start one again at once.
@@ -1070,14 +1099,23 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
         {
             return DeleteThisAppsData(principal);
         }
-        var folders = principal is null
-            ? new[] { Path.Combine(FadenstackPaths.DataRoot, "sessions"), Path.Combine(FadenstackPaths.DataRoot, "approvals"), Path.Combine(FadenstackPaths.DataRoot, "preferences"), Path.Combine(FadenstackPaths.DataRoot, "audit") }
-            : new[] { FadenstackPaths.UserFolder(principal.UserId) };
         try
         {
-            var removed = folders.Count(FadenstackPaths.DeleteUnderData);
+            int removed;
+            var left = 0;
+            if (principal is null)
+            {
+                var shared = new[] { Path.Combine(FadenstackPaths.DataRoot, "sessions"), Path.Combine(FadenstackPaths.DataRoot, "approvals"), Path.Combine(FadenstackPaths.DataRoot, "preferences"), Path.Combine(FadenstackPaths.DataRoot, "audit") };
+                removed = shared.Count(FadenstackPaths.DeleteUnderData);
+            }
+            else
+            {
+                // The apps' own folders go on their own first, so one still in use leaves only itself (0.3.1-rc.4).
+                var folder = FadenstackPaths.UserFolder(principal.UserId);
+                (removed, left) = PersonFolders.RemoveWhole(folder, MyDataApps.AllAppFolders(folder, _settings.PersonFolders));
+            }
             Log.DataDeleted(Logger, removed);
-            var deletion = new DataDeletion(removed, _settings.Sessions is not null, _settings.ApprovalStore is not null) { Scope = DataScope.AllApps };
+            var deletion = new DataDeletion(removed, _settings.Sessions is not null, _settings.ApprovalStore is not null) { Scope = DataScope.AllApps, PersonFoldersLeft = left };
             _reasoningPick = null;
             _retentionPick = null;
             if (deletion.HostStoresLeft)
@@ -1100,6 +1138,7 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
         try
         {
             int removed;
+            var left = 0;
             MyDataPlan plan;
             if (principal is null)
             {
@@ -1118,8 +1157,8 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
             else
             {
                 var folder = FadenstackPaths.UserFolder(principal.UserId);
-                plan = MyDataApps.Plan(folder, AppName, Slug);
-                removed = MyDataApps.Remove(folder, AppName, plan);
+                plan = MyDataApps.Plan(folder, AppName, Slug, _settings.PersonFolders);
+                (removed, left) = MyDataApps.Remove(folder, AppName, plan);
             }
             Log.DataDeleted(Logger, removed);
             if (plan.OwnAgents.Contains(Slug, StringComparer.Ordinal))
@@ -1135,6 +1174,7 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
                 Scope = DataScope.ThisApp,
                 OtherApps = plan.OtherApps.Select(a => a.Name).ToList(),
                 AgentsKept = plan.KeptAgents,
+                PersonFoldersLeft = left,
             };
             if (deletion.HostStoresLeft)
             {
