@@ -28,7 +28,7 @@ public sealed class ToolInvocation
 
     internal ToolInvocation(AgentTool tool, FunctionCallContent call, AIFunctionArguments arguments, string sessionId, string turnId,
         FadenstackAgent? agent = null, Func<string, object, Task>? record = null, Func<Governance.GovernanceNotice, Task>? notice = null,
-        ChatSession? session = null)
+        ChatSession? session = null, string? argumentsSha256 = null)
     {
         Tool = tool;
         Call = call;
@@ -37,9 +37,19 @@ public sealed class ToolInvocation
         TurnId = turnId;
         Agent = agent;
         Session = session;
+        ArgumentsSha256 = argumentsSha256;
         _record = record;
         _notice = notice;
     }
+
+    /// <summary>
+    /// SHA-256, lowercase hex, of the call's arguments as the model sent them (sdk 0.3.1-rc.4): the same value the hooks get
+    /// (<see cref="ToolCallContext.ArgumentsSha256"/>, <see cref="ToolApprovalContext.ArgumentsSha256"/>), the approval card
+    /// (<see cref="ApprovalRequest.ArgumentsSha256"/>) and the record of tool calls, so a host ties what it looked at, what the person
+    /// approved and what runs by one value. Taken before any stage changes <see cref="Arguments"/>. Null for a call the SDK makes
+    /// itself (Copy). TS: <c>argumentsSha256</c>.
+    /// </summary>
+    public string? ArgumentsSha256 { get; }
 
     public AgentTool Tool { get; }
 

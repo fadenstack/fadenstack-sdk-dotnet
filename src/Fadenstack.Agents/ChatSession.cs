@@ -2051,7 +2051,9 @@ public sealed class ChatSession
                     _toolDenied = true;
                     // The reason is the person's own text (sdk/51 F08 §3): not fenced as untrusted data, but cut and cleaned.
                     var reason = ApprovalDecision.CleanReason(settled.Reason) is { } r ? $" Their reason: {r}" : "";
-                    return ($"The user declined to run '{tool.Name}'.{reason}", "denied", asking.Elapsed, Array.Empty<DataContent>(), null);
+                    // Scoped to this one call and binding (owner, 21 Nov 2026, after the lanes' runs: "The user declined to run 'x'." read
+                    // as "the tool is off" and ended the task); LangChain's proven form. Model-facing, English, byte-stable.
+                    return (Declined(tool.Name) + reason, "denied", asking.Elapsed, Array.Empty<DataContent>(), null);
                 }
                 approval = KindOf(settled.Scope, rule);
                 unanswered = settled.Scope == ApprovalScopes.Grant && settled.GrantId == BypassGrant;
@@ -2067,7 +2069,7 @@ public sealed class ChatSession
             try
             {
                 var invocation = new ToolInvocation(tool, call, new AIFunctionArguments(arguments) { Services = services }, _session.Id, _id,
-                    Agent, (type, data) => _session.AppendAsync(type, _id, data), NoticeAsync, _session);
+                    Agent, (type, data) => _session.AppendAsync(type, _id, data), NoticeAsync, _session, ArgumentsHash(call));
                 services.Bind(invocation);
                 if (BypassGrant is not null && unanswered)
                 {
@@ -2201,6 +2203,10 @@ public sealed class ChatSession
         /// a person's own command, the canonical command JSON the server's check also sees.
         /// </summary>
         private string ArgumentsHash(FunctionCallContent call) => AuditChain.ArgumentsSha256(_commandJson ?? ChatWire.ArgumentsText(call));
+
+        /// <summary>What the model is told when the person said no to one call (sdk 0.3.1-rc.4); the person's reason follows it.</summary>
+        internal static string Declined(string tool) =>
+            $"The person declined this call of '{tool}' and it was not run. Do not retry this call unless the person asks for it.";
 
         /// <summary>The audit scope of an approval's scope: <c>grant</c> is a grant for a time; a work or Bypass grant has none.</summary>
         private string? AuditScopeOf(string? scope, string? grantId) => scope switch

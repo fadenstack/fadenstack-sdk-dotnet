@@ -125,7 +125,7 @@ public class AgentLoopTests
         Assert.Empty(tools.Ran);
         Assert.Equal(ChatOutcome.ToolDenied, result.Outcome);
         var told = Messages(gateway.ChatRequests[1]).Last();
-        Assert.StartsWith("The user declined to run 'add_comment'", told.GetProperty("content").GetString());
+        Assert.StartsWith("The person declined this call of 'add_comment'", told.GetProperty("content").GetString());
         var decided = gateway.Reports.SelectMany(r => r.Json.GetProperty("events").EnumerateArray())
             .Single(e => e.GetProperty("type").GetString() == "approval.decided");
         Assert.Equal("denied", decided.GetProperty("decision").GetString());

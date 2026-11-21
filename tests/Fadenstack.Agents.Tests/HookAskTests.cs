@@ -196,7 +196,7 @@ public class HookAskTests
         Assert.Equal(ChatOutcome.ToolDenied, result.Outcome);
         Assert.Empty(tools.Ran);
         var told = gateway.ChatRequests[1].Json.GetProperty("messages").EnumerateArray().Last();
-        Assert.Equal("The user declined to run 'add_comment'. Their reason: Not this one.", told.GetProperty("content").GetString());
+        Assert.Equal("The person declined this call of 'add_comment' and it was not run. Do not retry this call unless the person asks for it. Their reason: Not this one.", told.GetProperty("content").GetString());
     }
 
     /// <summary>A hook that notes each point of a call (before, requested, decided, after) and asks about the calls <c>ask</c> picks.</summary>
@@ -594,10 +594,11 @@ public class HookAskTests
         // what the record of tool calls keeps (the hash of the arguments as the model sent them).
         var hook = new HashWatcher();
         var cards = new List<ApprovalRequest>();
+        var runs = new RunWatcher();
         var gateway = new Gateway(contract: NoteContract)
             .Calls(("call-1", "note", """{"text":"a"}""")).Says("Noted.")
             .Calls(("call-2", "note", """{"text":"b"}""")).Says("Noted.");
-        using var agent = gateway.Builder().AddTool(NoteTool(new List<string>())).AddHooks(hook).UseApprovals((r, _) =>
+        using var agent = gateway.Builder().AddTool(NoteTool(new List<string>())).AddHooks(hook).AddToolStage(StageOrder.Custom, runs).UseApprovals((r, _) =>
         {
             cards.Add(r);
             return Task.FromResult(ApprovalDecision.Approve());
@@ -612,7 +613,22 @@ public class HookAskTests
         Assert.Equal(hook.Before, hook.Requested);
         Assert.Equal(hook.Before, hook.Decided);
         Assert.Equal(hook.Before, cards.Select(c => c.ArgumentsSha256));
+        Assert.Equal(hook.Before, runs.Hashes.Select(h => h!)); // and the run itself (rc.4: the lanes' call_changed check)
         Assert.NotEqual(hook.Before[0], hook.Before[1]);
+    }
+
+    /// <summary>A stage that keeps the arguments' hash of each call it runs, then changes the arguments, which must not change the hash.</summary>
+    private sealed class RunWatcher : IToolStage
+    {
+        public List<string?> Hashes { get; } = new();
+
+        public Task<object?> InvokeAsync(ToolInvocation invocation, ToolInvoker next, CancellationToken cancellationToken)
+        {
+            Hashes.Add(invocation.ArgumentsSha256);
+            invocation.Arguments["text"] = "changed by a stage";
+            Assert.Equal(Hashes[Hashes.Count - 1], invocation.ArgumentsSha256);
+            return next(invocation, cancellationToken);
+        }
     }
 
     /// <summary>Asks about every call; told of the card, it says so and waits for the turn's stop. Keeps how the card ended.</summary>

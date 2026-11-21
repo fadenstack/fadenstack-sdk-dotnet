@@ -36,7 +36,7 @@ public sealed class F08ApprovalTests : IDisposable
         await session.SendAsync("Comment.");
 
         var told = McpRig.LastToolResult(gateway.ChatRequests[1]);
-        Assert.StartsWith("The user declined to run 'add_comment'. Their reason: Not on page 1.x", told);
+        Assert.StartsWith("The person declined this call of 'add_comment' and it was not run. Do not retry this call unless the person asks for it. Their reason: Not on page 1.x", told);
         Assert.DoesNotContain("\u202E", told, StringComparison.Ordinal);
         var kept = (await sessions.ReadAsync(Gateway.Slug, session.Id)).Single(e => e.Type == EntryTypes.ApprovalDecision);
         var stored = kept.Data.GetProperty("reason").GetString()!;
