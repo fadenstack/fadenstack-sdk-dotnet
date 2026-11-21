@@ -112,7 +112,9 @@ internal static class ReadResult
         {
             return null;
         }
-        var at = marks.All.FindIndex(m => string.Equals(m.Mark, words, StringComparison.OrdinalIgnoreCase));
+        // "[Page 10]", but also "page 10" or "Page 10" without the brackets (the Nextcloud kit's .nc3, 21 Nov: the model searched "page 10").
+        var asked = MarkAsked.Match(words) is { Success: true } m0 ? "[" + m0.Groups["word"].Value + " " + m0.Groups["n"].Value + "]" : words;
+        var at = marks.All.FindIndex(m => string.Equals(m.Mark, asked, StringComparison.OrdinalIgnoreCase));
         if (at < 0)
         {
             return null;
@@ -122,6 +124,10 @@ internal static class ReadResult
         var end = Math.Min(next, start + MaxLength);
         return (start, end, end == next);
     }
+
+    /// <summary>A part's mark as a model may ask for it: a word and a number, with or without the brackets.</summary>
+    private static readonly System.Text.RegularExpressions.Regex MarkAsked = new(
+        @"^\[?\s*(?<word>\p{L}{1,16})\s+(?<n>[0-9]{1,5})\s*\]?\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>Which of the text's part marks a slice spans, such as <c>, from "[Page 6]" to "[Page 8]"</c>; empty when it has none.</summary>
     private static string Spans(string text, int start, int end)

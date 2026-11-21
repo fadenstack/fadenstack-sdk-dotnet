@@ -391,6 +391,15 @@ public class CompactionTests
         Assert.DoesNotContain("[Page 4]", page3);
         Assert.DoesNotContain("[More from offset", page3);
         Assert.Contains("passage(s) for \"Text of page 3\"", ReadResult.Run(entries, "call-t1", null, null, "Text of page 3")); // words: passages, as before
+        // The mark without its brackets, in any case, gets the part too (the Nextcloud kit's .nc3: the model searched "page 10").
+        foreach (var asked in new[] { "page 10", "Page 10", "[ page 10 ]", "PAGE 10" })
+        {
+            var page10 = ReadResult.Run(entries, "call-t1", null, null, asked);
+            Assert.Contains("[Page 10] Text of page 10.", page10);
+            Assert.DoesNotContain("[Page 11]", page10);
+        }
+        Assert.Contains("is not in its", ReadResult.Run(entries, "call-t1", null, null, "page 99")); // no such mark: a plain find
+        Assert.Contains("is not in its", ReadResult.Run(entries, "call-t1", null, null, "section 3")); // another word: a plain find
 
         var anywhere = ReadResult.Run(entries, null, null, null, "40 EUR");
         Assert.Contains("turn 2, the result with id \"call-t2\"", anywhere);
