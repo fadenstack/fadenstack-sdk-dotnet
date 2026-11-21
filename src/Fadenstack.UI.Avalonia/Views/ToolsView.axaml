@@ -214,6 +214,7 @@
             <Setter Property="VerticalAlignment" Value="Top" />
             <Setter Property="Margin" Value="0,-6,-7,0" />
             <Setter Property="Padding" Value="3,0" />
+            <Setter Property="CornerRadius" Value="{DynamicResource Fadenstack.Radius.Chip}" /><!-- a chip (8), not the shared count's pill -->
             <Setter Property="Background" Value="{DynamicResource Fadenstack.InfoBackground}" />
             <Setter Property="TextElement.Foreground" Value="{DynamicResource Fadenstack.Foreground}" />
             <Setter Property="IsHitTestVisible" Value="False" />
