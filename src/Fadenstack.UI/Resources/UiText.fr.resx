@@ -146,7 +146,7 @@
     <value>Sort de l'organisation</value>
   </data>
   <data name="ApprovalOutsideWhy" xml:space="preserve">
-    <value>Il travaille avec un autre site : ce qu'il y envoie quitte votre organisation, et ce qui revient entre dans cette conversation.</value>
+    <value>Il échange avec un autre site : ce qu'il y envoie quitte votre organisation, et ce qui en revient arrive dans cette conversation.</value>
   </data>
   <data name="ApprovalArgumentsShortened" xml:space="preserve">
     <value>Les arguments sont abrégés.</value>

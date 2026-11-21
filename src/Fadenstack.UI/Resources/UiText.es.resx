@@ -146,7 +146,7 @@
     <value>Sale de la organización</value>
   </data>
   <data name="ApprovalOutsideWhy" xml:space="preserve">
-    <value>Trabaja con otro sitio: lo que envía allí sale de su organización, y lo que vuelve entra en este chat.</value>
+    <value>Trabaja con otro sitio: lo que envía allí sale de su organización y lo que vuelve llega a este chat.</value>
   </data>
   <data name="ApprovalArgumentsShortened" xml:space="preserve">
     <value>Los argumentos están acortados.</value>
