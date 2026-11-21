@@ -89,6 +89,9 @@ public sealed class Gateway
 
     public FakeServer Server { get; }
 
+    /// <summary>The model's window the profile names (core 0.7.2's <c>context_length</c>); null: not said, as an older server.</summary>
+    public int? ContextLength { get; set; }
+
     /// <summary>Whether the organisation has the agent turned off (<see cref="TurnOff"/>): the profile says <c>enabled: false</c>.</summary>
     public bool Off { get; private set; }
 
@@ -319,7 +322,8 @@ public sealed class Gateway
         var language = System.Text.Json.JsonSerializer.Serialize(UserLanguage);
         return $$"""
                 {"object":"agent.profile","id":"a-1","slug":"docs-assistant","name":"Docs","version":{{Version}},"draft":false,"enabled":{{(Off ? "false" : "true")}},
-                 "model":"qwen3-32b","vision":{{vision}},"images":{{(Images ? "true" : "false")}},"skills":{{skills}},"ui":{{ui}},
+                 "model":"qwen3-32b","vision":{{vision}},"context_length":{{(ContextLength is { } window ? window.ToString(System.Globalization.CultureInfo.InvariantCulture) : "null")}},
+                 "images":{{(Images ? "true" : "false")}},"skills":{{skills}},"ui":{{ui}},
                  "host_tool_contract":{{contract ?? Contract}},"local_mcp":{{localMcp}},
                  "tool_modes":{"default":{{DefaultLevel}},"ceiling":{{ceiling}},"max":{{MaxLevel}},"open_world_enforced":false},
                  "approvals":{{Approvals}},

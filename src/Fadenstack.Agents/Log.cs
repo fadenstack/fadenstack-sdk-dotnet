@@ -82,6 +82,14 @@ internal static partial class Log
         Message = "{Files} log files could not be removed: another process holds them open, or the system refused")]
     internal static partial void LogFilesLeft(ILogger logger, int files);
 
+    [LoggerMessage(EventId = 2095, Level = LogLevel.Information,
+        Message = "Turn {TurnId}, round {Round}: the model refused the request as longer than its window; built again at 75% of the history budget")]
+    internal static partial void ContextRetried(ILogger logger, string turnId, int round);
+
+    [LoggerMessage(EventId = 2096, Level = LogLevel.Warning,
+        Message = "The instructions and tool definitions take about {Tokens} tokens of the model's {Window}-token window, more than 30%: little is left for the chat")]
+    internal static partial void FixedPartsLarge(ILogger logger, int tokens, int window);
+
     [LoggerMessage(EventId = 2094, Level = LogLevel.Warning,
         Message = "{Folders} of the app's own person folders could not be removed: a file in them is in use")]
     internal static partial void PersonFoldersLeft(ILogger logger, int folders);

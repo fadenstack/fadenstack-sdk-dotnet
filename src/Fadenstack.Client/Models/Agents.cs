@@ -19,6 +19,12 @@ public sealed record AgentProfile
     /// <summary>Whether the agent's model sees pictures: true, false, or null when nobody said.</summary>
     public bool? Vision { get; init; }
 
+    /// <summary>
+    /// The model's context window in tokens (core 0.7.2's <c>context_length</c>, the smallest over its instances; in standalone mode the
+    /// endpoint check's), or null when nobody knows it. The history budget follows it (sdk 0.3.1-rc.4). TypeScript: <c>AgentProfile.contextLength</c>.
+    /// </summary>
+    public int? ContextLength { get; init; }
+
     /// <summary>Whether the server has an image model the agent's tools can use.</summary>
     public bool Images { get; init; }
 

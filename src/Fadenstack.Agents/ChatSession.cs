@@ -29,6 +29,33 @@ public sealed class ChatSession
     private readonly HashSet<(string Tool, string Source, string? Server)> _approvedForSession = new();
     private readonly SemaphoreSlim _turn = new(1, 1);
     private readonly ContextBuilder _context;
+
+    /// <summary>The share of the history budget this session uses: 1, or 0.75 once the model refused a request as too long (rc.4).</summary>
+    internal double _contextFactor = 1;
+
+    // What the history last left out (said once per change), and whether the fixed parts' size was warned about.
+    private (int Dropped, int Cut, bool Retried) _trimmed;
+    private bool _fixedPartsWarned;
+
+    /// <summary>
+    /// Tells the app what a request's history left out, when that changed (<see cref="ContextTrimmed"/>: counts only), and logs once
+    /// when the instructions and tool definitions take more than 30% of the window: then little is left for the chat.
+    /// </summary>
+    internal void Trimmed(ContextBuild built, ContextBudget budget, string turnId, Action<AgentEvent> emit)
+    {
+        if (budget.Window is { } window && !_fixedPartsWarned && budget.InstructionsTokens + (long)budget.ToolTokens > window * 0.3)
+        {
+            _fixedPartsWarned = true;
+            Log.FixedPartsLarge(Agent.Logger, budget.InstructionsTokens + budget.ToolTokens, window);
+        }
+        var now = (built.TurnsDropped, built.ResultsCut, budget.Factor < 1);
+        if (now == _trimmed)
+        {
+            return;
+        }
+        _trimmed = now;
+        emit(new ContextTrimmed(built.TurnsDropped, built.ResultsCut, now.Item3));
+    }
     private ReasoningLevel? _reasoning;
 
     internal ChatSession(FadenstackAgent agent, string id, List<TranscriptEntry> entries, ToolMode toolMode)
@@ -1226,6 +1253,74 @@ public sealed class ChatSession
             return IsAgentOff(e);
         }
 
+        /// <summary>The share of the history budget after the model refused a request as too long: once, then for the session (Roo Code's 25% cut).</summary>
+        internal const double ContextRetryShare = 0.75;
+
+        /// <summary>
+        /// This request's history within its budget (rc.4, compaction part A): the model's window from the profile, the answer's reserve,
+        /// the instructions and the tool definitions, and the session's share after a refusal. Says what it left out (<see cref="ContextTrimmed"/>)
+        /// when that changed, and warns once when the fixed parts take more than 30% of the window.
+        /// </summary>
+        private IList<ChatMessage> BuildHistory(ChatOptions options)
+        {
+            var thinks = _effort is { } effort && effort != ReasoningEffort.None;
+            var budget = new ContextBudget
+            {
+                Window = Agent.Profile.ContextLength is > 0 ? Agent.Profile.ContextLength : null,
+                ReplyReserve = options.MaxOutputTokens ?? (thinks ? 8_192 : 4_096),
+                InstructionsTokens = Agent.Settings.InstructionsTokens,
+                ToolTokens = ToolTokens(options.Tools),
+                Factor = _session._contextFactor,
+            };
+            var built = _session._context.Build(_session._entries, budget);
+            _session.Trimmed(built, budget, _id, Emit);
+            var history = built.Messages;
+            if (_bypassEnded)
+            {
+                // Before the person's newest message, every round of this turn: what the model may and may not do now.
+                var newest = history.Select((m, i) => (m, i)).LastOrDefault(x => x.m.Role == ChatRole.User).i;
+                history.Insert(Math.Max(0, newest), new ChatMessage(ChatRole.System, BypassEndedNote));
+            }
+            AttachNewestPicture(history);
+            return history;
+        }
+
+        /// <summary>About how many tokens the tool definitions take: each one's name, description and parameters' schema.</summary>
+        private static int ToolTokens(IList<AITool>? tools)
+        {
+            if (tools is null)
+            {
+                return 0;
+            }
+            long tokens = 0;
+            foreach (var tool in tools)
+            {
+                tokens += 8 + ContextBuilder.Tokens(tool.Name) + ContextBuilder.Tokens(tool.Description)
+                    + (tool is AIFunction function ? ContextBuilder.Tokens(function.JsonSchema.GetRawText()) : 0);
+            }
+            return (int)Math.Min(int.MaxValue, tokens);
+        }
+
+        /// <summary>
+        /// The model refused the request as longer than its window: the endpoint's own error (<see cref="Endpoints.EndpointContextLengthException"/>),
+        /// or a server's or a stream's <c>context_length_exceeded</c> (core 0.7.2), by its code, never its text.
+        /// </summary>
+        private static bool IsContextOverflow(Exception e)
+        {
+            var inner = e;
+            for (var depth = 0; inner is not null && depth < 8; inner = inner.InnerException, depth++)
+            {
+                switch (inner)
+                {
+                    case Endpoints.EndpointContextLengthException:
+                    case FadenstackApiException { Code: ErrorCodes.ContextLengthExceeded }:
+                    case FadenstackStreamException { Code: ErrorCodes.ContextLengthExceeded }:
+                        return true;
+                }
+            }
+            return false;
+        }
+
         /// <summary>One model call; returns the calls of the agent's own tools to run.</summary>
         private async Task<List<PlannedCall>> RequestAsync(int round, CancellationToken cancellationToken)
         {
@@ -1261,14 +1356,6 @@ public sealed class ChatSession
             {
                 options.Instructions = instructions;
             }
-            var history = _session._context.Build(_session._entries, Agent.Settings.InstructionsTokens);
-            if (_bypassEnded)
-            {
-                // Before the person's newest message, every round of this turn: what the model may and may not do now.
-                var newest = history.Select((m, i) => (m, i)).LastOrDefault(x => x.m.Role == ChatRole.User).i;
-                history.Insert(Math.Max(0, newest), new ChatMessage(ChatRole.System, BypassEndedNote));
-            }
-            AttachNewestPicture(history);
             var text = new StringBuilder();
             var calls = new List<FunctionCallContent>();
             var receipts = new List<ProvenanceReceiptContent>();
@@ -1279,60 +1366,76 @@ public sealed class ChatSession
             var hooks = Agent.Hooks;
             var modelCall = Stopwatch.StartNew();
             var toolCount = options.Tools?.Count ?? 0;
-            await hooks.BeforeModelAsync(new ModelCallContext(Agent.Slug, _session.Id, _id, round + 1, Agent.Profile.Model, history.Count, toolCount,
-                hooks.Content ? history.ToList() : null), cancellationToken).ConfigureAwait(false);
-            try
+            // At most two tries: when the model refuses the request as longer than its window before it said anything, the history is
+            // built again at 75% of its budget, once, and the session keeps that share (rc.4; Cline's and Roo's cut and retry).
+            for (var attempt = 0; ; attempt++)
             {
-                await foreach (var update in Agent.Settings.Chat.GetStreamingResponseAsync(history, options, cancellationToken)
-                    .ConfigureAwait(false))
+                var history = BuildHistory(options);
+                modelCall.Restart();
+                await hooks.BeforeModelAsync(new ModelCallContext(Agent.Slug, _session.Id, _id, round + 1, Agent.Profile.Model, history.Count, toolCount,
+                    hooks.Content ? history.ToList() : null), cancellationToken).ConfigureAwait(false);
+                try
                 {
-                    finish = update.FinishReason ?? finish;
-                    if (update.AdditionalProperties?.TryGetValue(FadenstackChatOptions.EndpointMarking, out var m) == true
-                        && m is Endpoints.EndpointMarking endpointMarking)
+                    await foreach (var update in Agent.Settings.Chat.GetStreamingResponseAsync(history, options, cancellationToken)
+                        .ConfigureAwait(false))
                     {
-                        marking = endpointMarking; // a person's own endpoint says what it did about its watermark (F10)
-                    }
-                    foreach (var content in update.Contents)
-                    {
-                        switch (content)
+                        finish = update.FinishReason ?? finish;
+                        if (update.AdditionalProperties?.TryGetValue(FadenstackChatOptions.EndpointMarking, out var m) == true
+                            && m is Endpoints.EndpointMarking endpointMarking)
                         {
-                            case ProvenanceReceiptContent p:
-                                receipts.Add(p);
-                                break;
-                            case TextContent t when !string.IsNullOrEmpty(t.Text):
-                                text.Append(t.Text);
-                                Emit(new TextDelta(t.Text));
-                                break;
-                            case TextReasoningContent r when !string.IsNullOrEmpty(r.Text):
-                                Emit(new ReasoningDelta(r.Text));
-                                break;
-                            case FunctionCallContent f when !f.InformationalOnly:
-                                calls.Add(f);
-                                break;
-                            case UsageContent u:
-                                AddUsage(u.Details);
-                                callUsage.Add(u.Details);
-                                break;
-                            case GovernanceNoticeContent g:
-                                _blocked = g.Notice;
-                                break;
-                            case FadenstackEventContent e:
-                                await OnGatewayEventAsync(e, cancellationToken).ConfigureAwait(false);
-                                break;
+                            marking = endpointMarking; // a person's own endpoint says what it did about its watermark (F10)
+                        }
+                        foreach (var content in update.Contents)
+                        {
+                            switch (content)
+                            {
+                                case ProvenanceReceiptContent p:
+                                    receipts.Add(p);
+                                    break;
+                                case TextContent t when !string.IsNullOrEmpty(t.Text):
+                                    text.Append(t.Text);
+                                    Emit(new TextDelta(t.Text));
+                                    break;
+                                case TextReasoningContent r when !string.IsNullOrEmpty(r.Text):
+                                    Emit(new ReasoningDelta(r.Text));
+                                    break;
+                                case FunctionCallContent f when !f.InformationalOnly:
+                                    calls.Add(f);
+                                    break;
+                                case UsageContent u:
+                                    AddUsage(u.Details);
+                                    callUsage.Add(u.Details);
+                                    break;
+                                case GovernanceNoticeContent g:
+                                    _blocked = g.Notice;
+                                    break;
+                                case FadenstackEventContent e:
+                                    await OnGatewayEventAsync(e, cancellationToken).ConfigureAwait(false);
+                                    break;
+                            }
+                        }
+                        if (update.FinishReason == ChatFinishReason.ContentFilter && _blocked is null)
+                        {
+                            _blocked = new GovernanceNotice { Outcome = "response_blocked", Stage = "output", Message = "The answer was stopped." };
                         }
                     }
-                    if (update.FinishReason == ChatFinishReason.ContentFilter && _blocked is null)
-                    {
-                        _blocked = new GovernanceNotice { Outcome = "response_blocked", Stage = "output", Message = "The answer was stopped." };
-                    }
+                    break;
                 }
-            }
-            catch (Exception e)
-            {
-                await hooks.AfterModelAsync(new ModelCallResult(Agent.Slug, _session.Id, _id, round + 1, Agent.Profile.Model,
-                    e is OperationCanceledException && cancellationToken.IsCancellationRequested ? HookOutcome.Cancelled : HookOutcome.Error,
-                    modelCall.Elapsed, callUsage.InputTokenCount, callUsage.OutputTokenCount, calls.Count, null), cancellationToken).ConfigureAwait(false);
-                throw;
+                catch (Exception e) when (attempt == 0 && text.Length == 0 && calls.Count == 0 && receipts.Count == 0
+                    && !cancellationToken.IsCancellationRequested && IsContextOverflow(e))
+                {
+                    await hooks.AfterModelAsync(new ModelCallResult(Agent.Slug, _session.Id, _id, round + 1, Agent.Profile.Model, HookOutcome.Error,
+                        modelCall.Elapsed, callUsage.InputTokenCount, callUsage.OutputTokenCount, 0, null), cancellationToken).ConfigureAwait(false);
+                    _session._contextFactor = ContextRetryShare;
+                    Log.ContextRetried(Agent.Logger, _id, round);
+                }
+                catch (Exception e)
+                {
+                    await hooks.AfterModelAsync(new ModelCallResult(Agent.Slug, _session.Id, _id, round + 1, Agent.Profile.Model,
+                        e is OperationCanceledException && cancellationToken.IsCancellationRequested ? HookOutcome.Cancelled : HookOutcome.Error,
+                        modelCall.Elapsed, callUsage.InputTokenCount, callUsage.OutputTokenCount, calls.Count, null), cancellationToken).ConfigureAwait(false);
+                    throw;
+                }
             }
             await hooks.AfterModelAsync(new ModelCallResult(Agent.Slug, _session.Id, _id, round + 1, Agent.Profile.Model,
                 _blocked is null ? HookOutcome.Ok : HookOutcome.Denied, modelCall.Elapsed, callUsage.InputTokenCount, callUsage.OutputTokenCount,

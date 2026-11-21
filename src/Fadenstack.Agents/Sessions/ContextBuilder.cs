@@ -1,9 +1,40 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Fadenstack.Chat;
 using Microsoft.Extensions.AI;
 
 namespace Fadenstack.Agents.Sessions;
+
+/// <summary>
+/// What one request's history may take (sdk 0.3.1-rc.4, compaction part A): the model's window when it is known (the endpoint check in
+/// standalone mode, the profile's <c>context_length</c> with a server), what the answer needs, and the fixed parts that go with every
+/// request. Unknown window: today's rule.
+/// </summary>
+public sealed record ContextBudget
+{
+    /// <summary>The model's context window in tokens; null when nobody knows it.</summary>
+    public int? Window { get; init; }
+
+    /// <summary>The tokens kept for the answer: the request's <c>max_tokens</c>, else 4,096 (8,192 when the model thinks).</summary>
+    public int ReplyReserve { get; init; } = 4_096;
+
+    /// <summary>The instructions' tokens (a standalone agent's; with a server the gateway adds its own).</summary>
+    public int InstructionsTokens { get; init; }
+
+    /// <summary>The tool definitions' tokens.</summary>
+    public int ToolTokens { get; init; }
+
+    /// <summary>The share of the budget to use: 1, or 0.75 once the model refused a request of this session as too long.</summary>
+    public double Factor { get; init; } = 1;
+}
+
+/// <summary>A request's history and what the budget did to it (<see cref="ContextBuilder.Build(IReadOnlyList{TranscriptEntry}, ContextBudget)"/>).</summary>
+/// <param name="Messages">The history.</param>
+/// <param name="TurnsDropped">How many of the oldest turns are left out (a marker line says so).</param>
+/// <param name="ResultsCut">How many tool results are cut to the per-result share.</param>
+/// <param name="HistoryTokens">The history budget H; null without a known window.</param>
+public sealed record ContextBuild(IList<ChatMessage> Messages, int TurnsDropped, int ResultsCut, long? HistoryTokens);
 
 /// <summary>
 /// Builds a request's history from the transcript, with the session rule applied on the device:
@@ -34,6 +65,175 @@ public sealed class ContextBuilder
     /// <summary>About this many tokens of history (4 characters a token); the newest turns are kept.</summary>
     public int TokenBudget { get; set; } = 24_000;
 
+    /// <summary>The share of the window a request may fill, the rest a margin for the estimate (Copilot's <c>* 0.9</c>).</summary>
+    public const double WindowShare = 0.9;
+
+    /// <summary>The most of the history budget one tool result takes on its own (CrewAI's 25%).</summary>
+    public const double ResultShare = 0.25;
+
+    /// <summary>When the history passes its budget, the oldest whole turns go until it is at or under this share (Open WebUI keeps 40%, summarizes 60%).</summary>
+    public const double LowWater = 0.6;
+
+    /// <summary>
+    /// The history for one request within <paramref name="budget"/> (sdk 0.3.1-rc.4, compaction part A; planning's design of 21 Nov from
+    /// Copilot, CrewAI, Open WebUI and Claude Code). With a known window: the history budget H = min(<see cref="TokenBudget"/>, P − tool
+    /// definitions) − instructions, where P = (window − reply reserve) × 0.9, times <see cref="ContextBudget.Factor"/> (lower after the
+    /// model refused a request as too long), so it can only be smaller than before; each tool result is cut to a quarter of H, with a
+    /// footer that names its tool and how to read on; and when the history passes H, the oldest whole turns go until it is at or under
+    /// 60% of H, a marker line in their place. The cut is found by replaying the history's growth from the first turn, so every build lands
+    /// on the same one and the prompt's start stays the same between two cuts. The newest turn always stays. Without a known window,
+    /// today's rule: the oldest turns go one by one.
+    /// </summary>
+    public ContextBuild Build(IReadOnlyList<TranscriptEntry> entries, ContextBudget budget)
+    {
+        if (budget is null)
+        {
+            throw new ArgumentNullException(nameof(budget));
+        }
+        if (budget.Window is not { } window || window <= 0)
+        {
+            var plain = Build(entries, Math.Max(0, budget.InstructionsTokens));
+            return new ContextBuild(plain, 0, 0, null);
+        }
+        var history = HistoryTokens(budget, window);
+        var (turns, tools) = Turns(entries);
+        var cap = Math.Max(MinimumResultTokens, (long)(history * ResultShare));
+        var cut = 0;
+        foreach (var turn in turns)
+        {
+            for (var m = 0; m < turn.Count; m++)
+            {
+                if (CutResults(turn[m], cap, tools) is { } shorter)
+                {
+                    turn[m] = shorter;
+                    cut++;
+                }
+            }
+        }
+        var dropped = DroppedTurns(turns.Select(t => t.Sum(Tokens)).ToList(), history);
+        var kept = turns.Skip(dropped).SelectMany(t => t).ToList();
+        if (dropped > 0)
+        {
+            kept.Insert(0, new ChatMessage(ChatRole.System, DroppedMarker(dropped)));
+        }
+        return new ContextBuild(Merge(kept), dropped, cut, history);
+    }
+
+    /// <summary>The fewest tokens a cut result keeps, whatever the budget: enough to say what it is.</summary>
+    private const long MinimumResultTokens = 256;
+
+    /// <summary>The history budget H for a known window, in tokens (never below a small floor: the newest turn goes anyway).</summary>
+    internal long HistoryTokens(ContextBudget budget, int window)
+    {
+        var prompt = (long)Math.Floor((window - (long)Math.Max(0, budget.ReplyReserve)) * WindowShare);
+        var history = Math.Min(TokenBudget, prompt - Math.Max(0, budget.ToolTokens)) - Math.Max(0, budget.InstructionsTokens);
+        var factor = budget.Factor is > 0 and <= 1 ? budget.Factor : 1;
+        return Math.Max(MinimumResultTokens * 2, (long)Math.Floor(history * factor));
+    }
+
+    /// <summary>
+    /// How many of the oldest turns go: replayed from the first turn, the cut moves forward only when the kept span passes
+    /// <paramref name="budget"/>, and then until it is at or under <see cref="LowWater"/> of it; the newest turn always stays.
+    /// </summary>
+    internal static int DroppedTurns(IReadOnlyList<long> sizes, long budget)
+    {
+        var low = (long)Math.Floor(budget * LowWater);
+        var cut = 0;
+        long span = 0;
+        for (var i = 0; i < sizes.Count; i++)
+        {
+            span += sizes[i];
+            if (span <= budget)
+            {
+                continue;
+            }
+            while (cut < i && span > low)
+            {
+                span -= sizes[cut];
+                cut++;
+            }
+        }
+        return cut;
+    }
+
+    /// <summary>The marker in place of dropped turns: for the model only, in English, the same text until the cut moves again.</summary>
+    internal static string DroppedMarker(int turns) => (turns == 1
+        ? "[The first turn of this conversation is not included here."
+        : $"[The first {turns.ToString(CultureInfo.InvariantCulture)} turns of this conversation are not included here.")
+        + " If the question needs them, read the source again or tell the person that you no longer have that part. Do not guess.]";
+
+    /// <summary>A tool result's text cut to <paramref name="tokens"/>, with the footer that says where and how to read on.</summary>
+    internal static string CutResult(string text, long tokens, string? tool)
+    {
+        var at = CutPoint(text, tokens);
+        var name = string.IsNullOrWhiteSpace(tool) ? "the tool that gave it" : tool;
+        return text.Substring(0, at) + "\n\n" + string.Format(CultureInfo.InvariantCulture,
+            "[Cut at {0:N0} of {1:N0} characters. For the part you need, call {2} again with a narrower range, or search in the source; do not answer details of the rest from memory.]",
+            at, text.Length, name);
+    }
+
+    // The first characters of the text that come to about this many tokens; never between the two halves of a surrogate pair.
+    private static int CutPoint(string text, long tokens)
+    {
+        double used = 0;
+        for (var i = 0; i < text.Length; i++)
+        {
+            used += text[i] < 0x80 ? 0.25 : 1;
+            if (used > tokens)
+            {
+                return i > 0 && char.IsLowSurrogate(text[i]) ? i - 1 : i;
+            }
+        }
+        return text.Length;
+    }
+
+    private static ChatMessage? CutResults(ChatMessage message, long cap, IReadOnlyDictionary<string, string> tools)
+    {
+        if (message.Role != ChatRole.Tool || !message.Contents.Any(c => c is FunctionResultContent r && Tokens(ChatWire.ResultText(r)) > cap))
+        {
+            return null;
+        }
+        var contents = message.Contents.Select(c => c is FunctionResultContent r && ChatWire.ResultText(r) is var text && Tokens(text) > cap
+            ? new FunctionResultContent(r.CallId, CutResult(text, cap, tools.TryGetValue(r.CallId, out var tool) ? tool : null))
+            : c).ToList();
+        return new ChatMessage(ChatRole.Tool, contents);
+    }
+
+    /// <summary>
+    /// About how many tokens a text is for a model's tokenizer, never fewer: a quarter for each ASCII character (English runs at four to
+    /// five a token), one for any other (a CJK character is about one token; an umlaut costs less, so this errs on the safe side).
+    /// </summary>
+    internal static long Tokens(string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return 0;
+        }
+        long ascii = 0;
+        long other = 0;
+        foreach (var c in text!)
+        {
+            if (c < 0x80)
+            {
+                ascii++;
+            }
+            else if (!char.IsLowSurrogate(c))
+            {
+                other++;
+            }
+        }
+        return (ascii + 3) / 4 + other;
+    }
+
+    private static long Tokens(ChatMessage message) => message.Contents.Sum(c => c switch
+    {
+        TextContent t => Tokens(t.Text),
+        DataContent d when d.HasTopLevelMediaType("image") => PictureCharacters / 4,
+        FunctionCallContent f => 8 + Tokens(JsonSerializer.Serialize(f.Arguments)),
+        FunctionResultContent r => Tokens(ChatWire.ResultText(r)),
+        _ => 0,
+    });
+
 
     public IList<ChatMessage> Build(IReadOnlyList<TranscriptEntry> entries) => Build(entries, 0);
 
@@ -41,7 +241,11 @@ public sealed class ContextBuilder
     /// The history, within <see cref="TokenBudget"/> less <paramref name="reservedTokens"/>: what goes with it on every request
     /// and is not in the transcript, such as a standalone agent's instructions (sdk/51 I03 commit 4a).
     /// </summary>
-    public IList<ChatMessage> Build(IReadOnlyList<TranscriptEntry> entries, int reservedTokens)
+    public IList<ChatMessage> Build(IReadOnlyList<TranscriptEntry> entries, int reservedTokens) =>
+        Merge(Trim(Turns(entries).Turns, Math.Max(0, reservedTokens)));
+
+    /// <summary>The included turns as messages, in order, and each tool call's name by its id (for a cut result's footer).</summary>
+    private static (List<List<ChatMessage>> Turns, Dictionary<string, string> Tools) Turns(IReadOnlyList<TranscriptEntry> entries)
     {
         var status = entries.Where(e => e.Type == EntryTypes.TurnEnd && e.TurnId is not null)
             .GroupBy(e => e.TurnId!).ToDictionary(g => g.Key, g => g.Last().Status ?? TurnStatus.Ok);
@@ -68,6 +272,7 @@ public sealed class ContextBuilder
         }
         var withPictures = NewestPictures(entries.Where(e => e.TurnId is not null && Included(e)).ToList());
         var turns = new List<List<ChatMessage>>();
+        var tools = new Dictionary<string, string>(StringComparer.Ordinal);
         string? currentTurn = null;
         foreach (var entry in entries)
         {
@@ -80,6 +285,10 @@ public sealed class ContextBuilder
             {
                 continue;
             }
+            foreach (var call in message.Contents.OfType<FunctionCallContent>())
+            {
+                tools[call.CallId] = call.Name;
+            }
             if (entry.TurnId != currentTurn)
             {
                 turns.Add(new List<ChatMessage>());
@@ -87,7 +296,7 @@ public sealed class ContextBuilder
             }
             turns[turns.Count - 1].Add(message);
         }
-        return Merge(Trim(turns, Math.Max(0, reservedTokens)));
+        return (turns, tools);
     }
 
     /// <summary>

@@ -44,6 +44,14 @@ public sealed record NoticeRaised(GovernanceNotice Notice) : AgentEvent;
 /// tool mode, and events this SDK does not know yet).</summary>
 public sealed record GatewayEvent(FadenstackEventContent Event) : AgentEvent;
 
+/// <summary>
+/// The model's requests leave part of the chat out to fit its window, or no longer do (sdk 0.3.1-rc.4, compaction): how many of the
+/// oldest turns go (a line tells the model so), how many tool results are cut to their share, and whether the session went down to 75%
+/// of its budget after the model refused a request as too long. Counts only, said when they change, never sent to a server; an app can
+/// tell the person. TypeScript: the <c>context_trimmed</c> event.
+/// </summary>
+public sealed record ContextTrimmed(int TurnsDropped, int ResultsCut, bool Retried) : AgentEvent;
+
 public sealed record TurnCompleted(AgentResult Result) : AgentEvent;
 
 /// <summary>How a turn ended. A refusal is a result, not an exception.</summary>

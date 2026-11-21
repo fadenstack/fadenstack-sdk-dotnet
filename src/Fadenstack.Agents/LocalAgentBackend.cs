@@ -126,6 +126,8 @@ internal sealed class LocalAgentBackend : IAgentBackend
             Version = null,
             Model = _endpoint?.Model is { Length: > 0 } model ? model : _report?.Model,
             Vision = _options.Vision ?? _report?.Vision,
+            // The window the check measured (the person's setting, else the server's running one): the history budget follows it (rc.4).
+            ContextLength = _report?.ContextLength is > 0 ? _report.ContextLength : null,
             Images = false, // pictures in standalone wait for D17 (owner, 14 Nov)
             Skills = false, // no server list; local skills come with F04
             InstructionsSha256 = Sha256(_definition.Instructions),
