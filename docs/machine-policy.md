@@ -43,9 +43,13 @@ policy.AppValue("some.list");                 // JsonElement?: the value as the 
 ```
 
 `AppAccess` reads `"allowed"` or `true` as allowed and anything else as forbidden (`"forbidden"`, `"off"`, `false`, a value it does
-not know, a value too large), and every key as forbidden when the file could not be read (`MachinePolicy.Unreadable`,
-`policy.AppClosed`), so a mistake beside a lock never lifts it. `policy.Locked` names `app` when the file sets it; the SDK's own
-panels lock nothing for it, the app locks its own controls.
+not know, a value too large, a key given twice). Every key reads as forbidden when the file could not be read
+(`MachinePolicy.Unreadable`), and when `app` is not an object or holds more than 64 keys (`policy.AppClosed`, with a warning). So a
+mistake beside a lock never lifts it. `policy.Locked` names `app` when the file sets it; the SDK's own panels lock nothing for it,
+the app locks its own controls.
+
+`policy.Warnings` reports what is wrong with the section's form, never a value. The SDK does not know the app's key names, so it
+cannot report a mistyped one: `policy.App.Keys` lists the names the file gives, for the app to report one it does not know.
 
 The desktop app's keys (one per lane, by the lane's id; a later lane has its key by its id):
 

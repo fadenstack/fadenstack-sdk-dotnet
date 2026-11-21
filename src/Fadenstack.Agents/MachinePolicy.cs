@@ -134,12 +134,17 @@ public sealed record MachinePolicy
     /// The app's own keys (<c>app</c>, sdk 0.3.1-rc.4; the owner, 21 Nov: an organisation holds the desktop's browser lane and screen
     /// reading off in a way the person cannot lift): an object in the same admin-only policy file, whose keys the app defines and reads
     /// with <see cref="AppAccess"/> or <see cref="AppValue"/>. The SDK checks the form only: names of 1 to 64 of <c>A-Z a-z 0-9 _ . -</c>
-    /// (others are reported and ignored), at most 64 keys, each value at most 16 KB (a larger one counts as unreadable). It holds against
-    /// the person's settings, a server's empty tool list and no server at all, as every key of the file does.
+    /// (others are reported and ignored), at most 64 keys, each value at most 16 KB (a larger one counts as unreadable). A mistake next to a
+    /// lock never lifts it: a key given twice counts as forbidden, and an <c>app</c> that is not an object, or holds more than 64 keys, closes
+    /// the whole section (<see cref="AppClosed"/>). It holds against the person's settings, a server's empty tool list and no server at all,
+    /// as every key of the file does. The app can list the names with <c>App.Keys</c>, to report one it does not know.
     /// </summary>
     public IReadOnlyDictionary<string, JsonElement> App { get; init; } = new Dictionary<string, JsonElement>();
 
-    /// <summary>The policy file could not be read: every app key reads as forbidden (<see cref="Unreadable"/>, a file that is not JSON).</summary>
+    /// <summary>
+    /// Every app key reads as forbidden: the policy file could not be read (<see cref="Unreadable"/>, a file that is not JSON), or its
+    /// <c>app</c> is not an object or holds more than 64 keys (lanes session, 21 Nov: such a mistake must not lift a lock).
+    /// </summary>
     public bool AppClosed { get; init; }
 
     /// <summary>
@@ -306,6 +311,7 @@ public sealed record MachinePolicy
         // R3-8: with a server, what the person could add on their own is forbidden unless the policy says otherwise.
         var byDefault = server is null ? PolicyAccess.Allowed : PolicyAccess.Forbidden;
         var byDefaultRule = server is null ? PolicyRule.Allowed : PolicyRule.Forbidden;
+        (Dictionary<string, JsonElement> Keys, bool Closed) app = values.TryGetValue("app", out var section) ? AppKeys(section, warnings) : (new Dictionary<string, JsonElement>(), false);
         return new MachinePolicy
         {
             Server = server,
@@ -320,7 +326,8 @@ public sealed record MachinePolicy
             ContentLogging = Access(values, "contentLogging", PolicyAccess.Allowed, warnings),
             AuditRetentionDays = values.TryGetValue("auditRetentionDays", out var audit) ? AuditDays(audit, warnings) : null,
             SupportEmail = values.TryGetValue("supportEmail", out var support) ? SupportMail(support, warnings) : null,
-            App = values.TryGetValue("app", out var app) ? AppKeys(app, warnings) : new Dictionary<string, JsonElement>(),
+            App = app.Keys,
+            AppClosed = app.Closed,
             Locked = locked,
             Warnings = warnings,
         };
@@ -336,17 +343,19 @@ public sealed record MachinePolicy
     internal const int MaxAppValueChars = 16 * 1024;
 
     /// <summary>
-    /// The app's own section, checked for its form: a name the app cannot mean is reported and ignored; a value too large is kept as
-    /// unreadable (it reads as forbidden), so a lock is never lifted by a mistake next to it. Never a value in a warning.
+    /// The app's own section, checked for its form: a name the app cannot mean is reported and ignored; a value too large, or a key given
+    /// twice, is kept as unreadable (it reads as forbidden); a section that is not an object, or holds more than <see cref="MaxAppKeys"/>
+    /// keys, is closed whole (every key forbidden). So a lock is never lifted by a mistake next to it. Never a value in a warning.
     /// </summary>
-    private static Dictionary<string, JsonElement> AppKeys(JsonElement section, List<string> warnings)
+    private static (Dictionary<string, JsonElement> Keys, bool Closed) AppKeys(JsonElement section, List<string> warnings)
     {
         var keys = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         if (section.ValueKind != JsonValueKind.Object)
         {
-            warnings.Add("'app' is not an object: ignored.");
-            return keys;
+            warnings.Add("'app' is not an object: every app key reads as forbidden.");
+            return (keys, true);
         }
+        var twice = new HashSet<string>(StringComparer.Ordinal);
         foreach (var property in section.EnumerateObject())
         {
             if (!AppKeyName.IsMatch(property.Name))
@@ -354,21 +363,35 @@ public sealed record MachinePolicy
                 warnings.Add("An 'app' key with a name of other characters, or longer than 64, ignored.");
                 continue;
             }
-            if (keys.Count >= MaxAppKeys && !keys.ContainsKey(property.Name))
+            if (keys.ContainsKey(property.Name))
             {
-                warnings.Add($"'app' holds more than {MaxAppKeys} keys: the rest ignored.");
-                break;
+                if (twice.Add(property.Name))
+                {
+                    warnings.Add($"'app.{property.Name}' is given more than once: it counts as forbidden.");
+                }
+                keys[property.Name] = Unreadable();
+                continue;
+            }
+            if (keys.Count >= MaxAppKeys)
+            {
+                warnings.Add($"'app' holds more than {MaxAppKeys} keys: every app key reads as forbidden.");
+                return (new Dictionary<string, JsonElement>(StringComparer.Ordinal), true);
             }
             if (property.Value.GetRawText().Length > MaxAppValueChars)
             {
                 warnings.Add($"'app.{property.Name}' is larger than the SDK reads: it counts as forbidden.");
-                using var unreadable = JsonDocument.Parse("\"unreadable\"");
-                keys[property.Name] = unreadable.RootElement.Clone();
+                keys[property.Name] = Unreadable();
                 continue;
             }
             keys[property.Name] = property.Value.Clone();
         }
-        return keys;
+        return (keys, false);
+
+        static JsonElement Unreadable()
+        {
+            using var unreadable = JsonDocument.Parse("\"unreadable\"");
+            return unreadable.RootElement.Clone();
+        }
     }
 
     /// <summary>One plain address; anything else is refused and reported (never the value), as if the key were absent.</summary>

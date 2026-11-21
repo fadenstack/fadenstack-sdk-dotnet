@@ -74,6 +74,54 @@ public class MachinePolicyTests
         Assert.Null(MachinePolicy.Unreadable.AppValue("lanes.sites"));
         Assert.Null(MachinePolicy.None.AppAccess("lanes.browser"));
         Assert.Contains(MachinePolicy.FromJson("""{"app":["x"]}""").Warnings, w => w.Contains("'app' is not an object"));
+        Assert.Equal(new[] { "flag", "huge", "lanes.browser", "lanes.sites", "odd", "off", "screenReading" }, policy.App.Keys.OrderBy(k => k, StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("""{"app":"forbidden"}""", "'app' is not an object")]
+    [InlineData("""{"app":["lanes.browser"]}""", "'app' is not an object")]
+    [InlineData("""{"app":null}""", "'app' is not an object")]
+    [InlineData("""{"app":false}""", "'app' is not an object")]
+    public void An_app_section_that_is_not_an_object_closes_every_app_key(string json, string warning)
+    {
+        // The lanes session, 21 Nov: an administrator's mistake next to a lock must not lift it.
+        var policy = MachinePolicy.FromJson(json);
+
+        Assert.True(policy.AppClosed);
+        Assert.Equal(PolicyAccess.Forbidden, policy.AppAccess("lanes.browser"));
+        Assert.Equal(PolicyAccess.Forbidden, policy.AppAccess("work.alongside"));
+        Assert.Null(policy.AppValue("lanes.browser"));
+        Assert.Contains(policy.Warnings, w => w.Contains(warning) && w.Contains("forbidden"));
+        // Only the app's own section closes; the SDK's keys read as the file says.
+        Assert.Equal(PolicyAccess.Allowed, policy.Standalone);
+    }
+
+    [Fact]
+    public void An_app_section_of_more_than_64_keys_closes_every_app_key()
+    {
+        var keys = string.Join(",", Enumerable.Range(0, MachinePolicy.MaxAppKeys).Select(i => $"\"k{i}\":\"allowed\""));
+        var full = MachinePolicy.FromJson("{\"app\":{" + keys + "}}");
+        var over = MachinePolicy.FromJson("{\"app\":{" + keys + ",\"lanes.browser\":\"forbidden\"}}");
+
+        Assert.False(full.AppClosed);
+        Assert.Equal(PolicyAccess.Allowed, full.AppAccess("k63"));
+        Assert.True(over.AppClosed); // the 65th, a lock, is never dropped in silence
+        Assert.Equal(PolicyAccess.Forbidden, over.AppAccess("lanes.browser"));
+        Assert.Equal(PolicyAccess.Forbidden, over.AppAccess("k0"));
+        Assert.Empty(over.App);
+        Assert.Contains(over.Warnings, w => w.Contains("more than 64 keys") && w.Contains("forbidden"));
+    }
+
+    [Fact]
+    public void An_app_key_given_twice_counts_as_forbidden()
+    {
+        var policy = MachinePolicy.FromJson("""{"app":{"lanes.browser":"forbidden","screenReading":"allowed","lanes.browser":"allowed"}}""");
+
+        Assert.False(policy.AppClosed);
+        Assert.Equal(PolicyAccess.Forbidden, policy.AppAccess("lanes.browser")); // never the later "allowed"
+        Assert.Equal(PolicyAccess.Allowed, policy.AppAccess("screenReading"));
+        Assert.Single(policy.Warnings, w => w.Contains("'app.lanes.browser' is given more than once"));
+        Assert.Equal(PolicyAccess.Forbidden, MachinePolicy.FromJson("""{"app":{"a":"allowed","a":"allowed","a":true}}""").AppAccess("a"));
     }
 
     [Fact]
