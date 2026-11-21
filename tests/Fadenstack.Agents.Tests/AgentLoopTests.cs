@@ -1,5 +1,6 @@
 using System.Net;
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Json;
 using Fadenstack.Agents.Sessions;
 using Fadenstack.Client.Tests;
@@ -774,6 +775,98 @@ public class EmptyAnswerTests
             Assert.Equal("response_blocked", Assert.Single((await (await agent.StartSessionAsync()).SendAsync("Page 7?")).Notices).Outcome);
         }
         Assert.Equal(2, refused.ChatRequests.Count);
+    }
+
+    [Fact]
+    public async Task A_tools_arguments_written_as_text_are_no_answer_and_the_round_is_asked_once_more()
+    {
+        // The .lb3 demo (gpt-oss in Ollama, 21 Nov): the model wrote its next call's arguments as its answer; the person saw them as text.
+        var gateway = new Gateway()
+            .Calls(("call-1", "read_page", """{"page":7}"""))
+            .Then(Gateway.Text("""{"page":"""), Gateway.Text(""" 8}"""), Gateway.Finish("stop"), FakeServer.Done)
+            .Says("Page 7 has a table.");
+        using var agent = gateway.Builder().AddTools(new PageTools()).Build();
+        var session = await agent.StartSessionAsync();
+        var shown = new StringBuilder();
+
+        AgentResult? result = null;
+        await foreach (var e in session.StreamAsync("What is on page 7?"))
+        {
+            if (e is TextDelta d)
+            {
+                shown.Append(d.Text);
+            }
+            result = (e as TurnCompleted)?.Result ?? result;
+        }
+
+        Assert.Equal("Page 7 has a table.", result!.Text);
+        Assert.Empty(result.Notices);
+        Assert.Equal("Page 7 has a table.", shown.ToString()); // the held-back arguments never reached the screen
+        Assert.Equal(3, gateway.ChatRequests.Count);
+        var sent = gateway.ChatRequests[^1].Json.GetProperty("messages").EnumerateArray().ToList();
+        Assert.Equal(("assistant", """{"page": 8}"""), (sent[^2].GetProperty("role").GetString(), sent[^2].GetProperty("content").GetString()));
+        Assert.Equal("[Note from the app, not from the person: your last reply was the arguments for a tool written as text, not a call. " // read_page and delete_page both fit
+            + "To use the tool, call it; to answer, write your answer for the person.]", sent[^1].GetProperty("content").GetString());
+        Assert.DoesNotContain(session.Transcript, e => e.Data.GetRawText().Contains("\\u0022page\\u0022: 8") || e.Data.GetRawText().Contains("\"page\": 8"));
+    }
+
+    [Fact]
+    public async Task Arguments_written_as_text_twice_tell_the_person_no_answer_came_back()
+    {
+        var gateway = new Gateway()
+            .Then(Gateway.Text("""{"name":"read_page","arguments":{"page":7}}"""), Gateway.Finish("stop"), FakeServer.Done)
+            .Then(Gateway.Text("""{"page":7}"""), Gateway.Finish("stop"), FakeServer.Done)
+            .Says("Not reached.");
+        using var agent = gateway.Builder().AddTools(new PageTools()).Build();
+        var session = await agent.StartSessionAsync();
+
+        var result = await session.SendAsync("What is on page 7?");
+
+        var notice = Assert.Single(result.Notices);
+        Assert.Equal(("empty_answer", "text_call"), (notice.Outcome, notice.Category));
+        Assert.Equal("", result.Text);
+        Assert.Equal(2, gateway.ChatRequests.Count); // in the first round too, and asked once only
+        Assert.DoesNotContain(session.Transcript, e => e.Type == EntryTypes.AssistantMessage);
+    }
+
+    [Fact]
+    public async Task An_answer_that_is_json_but_no_tools_arguments_is_shown_whole_at_its_end()
+    {
+        var gateway = new Gateway().Then(Gateway.Text("""{"pages": 12,"""), Gateway.Text(""" "tables": 3}"""), Gateway.Finish("stop"), FakeServer.Done);
+        using var agent = gateway.Builder().AddTools(new PageTools()).Build();
+        var session = await agent.StartSessionAsync();
+        var deltas = new List<string>();
+
+        await foreach (var e in session.StreamAsync("Give me the counts as JSON."))
+        {
+            if (e is TextDelta d)
+            {
+                deltas.Add(d.Text);
+            }
+        }
+
+        Assert.Equal(new[] { """{"pages": 12, "tables": 3}""" }, deltas); // held back, then shown at once
+        Assert.Single(gateway.ChatRequests);
+    }
+
+    [Theory]
+    [InlineData("""{"page":7}""", "read_page")]
+    [InlineData("""  {"page":7}  """, "read_page")]
+    [InlineData("""{"page":7,"text":"ok"}""", "add_comment")]
+    [InlineData("""{"name":"add_comment","arguments":{"page":1,"text":"x"}}""", "add_comment")]
+    [InlineData("""{"text":"ok"}""", null)] // add_comment needs its page
+    [InlineData("""{"page":7,"colour":"red"}""", null)] // a key no tool has
+    [InlineData("""{}""", null)]
+    [InlineData("""The page is {"page":7}""", null)]
+    [InlineData("""[{"page":7}]""", null)]
+    [InlineData("""{"page":7""", null)]
+    public void A_tool_call_written_as_text_is_recognised_by_the_offered_tools_parameters(string text, string? tool)
+    {
+        var tools = AIFunctionFactory.Create((int page) => "", "read_page") is var read
+            ? new List<AITool> { read, AIFunctionFactory.Create((int page, string text) => "", "add_comment") }
+            : throw new InvalidOperationException();
+
+        Assert.Equal(tool, TextCalls.Find(text, tools));
     }
 
     public static TheoryData<string> Answers => new() { "answer", "tool call", "cut off", "answer refused", "prompt refused" };

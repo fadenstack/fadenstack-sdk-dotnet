@@ -1276,6 +1276,19 @@ public sealed class ChatSession
             round > 0 && calls.Count == 0 && receipts == 0 && string.IsNullOrWhiteSpace(text.ToString())
             && finish != ChatFinishReason.Length && finish != ChatFinishReason.ContentFilter;
 
+        /// <summary>The first character of the text that is not white space; null when there is none yet.</summary>
+        private static char? FirstVisible(StringBuilder text)
+        {
+            for (var i = 0; i < text.Length; i++)
+            {
+                if (!char.IsWhiteSpace(text[i]))
+                {
+                    return text[i];
+                }
+            }
+            return null;
+        }
+
         /// <summary>
         /// This request's history within its budget (rc.4, compaction part A): the model's window from the profile, the answer's reserve,
         /// the instructions and the tool definitions, and the session's share after a refusal. Says what it left out (<see cref="ContextTrimmed"/>)
@@ -1392,14 +1405,25 @@ public sealed class ChatSession
             // At most two tries: when the model refuses the request as longer than its window before it said anything, the history is
             // built again at 75% of its budget, once, and the session keeps that share (rc.4; Cline's and Roo's cut and retry). And once,
             // when a round after tool results ends with a normal stop and nothing written, it is asked again with a note (Nudged).
+            // A reply that is a tool's arguments written as text is no answer either: it is held back while it streams, and asked again once
+            // with what it wrote and a note of its own (TextCall; the .lb3 demo, gpt-oss).
             var nudged = false;
+            bool? holding = null; // the round's text: held back (it begins with "{"), streamed, or not decided yet
+            string? textCall = null; // the tool whose arguments the round wrote as text, "" when unsure
+            string? nudgeText = null, nudgeNote = null;
             for (var attempt = 0; ; attempt++)
             {
                 var history = BuildHistory(options);
                 if (nudged)
                 {
-                    history.Add(new ChatMessage(ChatRole.User, NudgeNote));
+                    if (nudgeText is not null)
+                    {
+                        history.Add(new ChatMessage(ChatRole.Assistant, nudgeText)); // what it wrote, so the note speaks of it
+                    }
+                    history.Add(new ChatMessage(ChatRole.User, nudgeNote ?? NudgeNote));
                 }
+                holding = null;
+                textCall = null;
                 modelCall.Restart();
                 await hooks.BeforeModelAsync(new ModelCallContext(Agent.Slug, _session.Id, _id, round + 1, Agent.Profile.Model, history.Count, toolCount,
                     hooks.Content ? history.ToList() : null), cancellationToken).ConfigureAwait(false);
@@ -1424,7 +1448,19 @@ public sealed class ChatSession
                                     break;
                                 case TextContent t when !string.IsNullOrEmpty(t.Text):
                                     text.Append(t.Text);
-                                    Emit(new TextDelta(t.Text));
+                                    // A reply that begins with "{" is held back until it ends: it may be a tool's arguments written as text.
+                                    if (holding is null && FirstVisible(text) is { } first)
+                                    {
+                                        holding = first == '{';
+                                        if (holding == false)
+                                        {
+                                            Emit(new TextDelta(text.ToString()));
+                                        }
+                                    }
+                                    else if (holding == false)
+                                    {
+                                        Emit(new TextDelta(t.Text));
+                                    }
                                     break;
                                 case TextReasoningContent r when !string.IsNullOrEmpty(r.Text):
                                     Emit(new ReasoningDelta(r.Text));
@@ -1449,14 +1485,36 @@ public sealed class ChatSession
                             _blocked = new GovernanceNotice { Outcome = "response_blocked", Stage = "output", Message = "The answer was stopped." };
                         }
                     }
-                    if (!nudged && _blocked is null && Nudges(round, text, calls, receipts.Count, finish) && !cancellationToken.IsCancellationRequested)
+                    if (holding == true)
                     {
-                        // The demo of 21 Nov (gpt-oss in Ollama): after a tool result the model stopped with nothing, though it had room.
+                        // A held reply: a tool's arguments written as text (no real call came), or an answer that begins with JSON, shown now.
+                        textCall = calls.Count == 0 && _blocked is null ? Sessions.TextCalls.Find(text.ToString(), options.Tools) : null;
+                        if (textCall is null)
+                        {
+                            Emit(new TextDelta(text.ToString()));
+                        }
+                    }
+                    if (!nudged && _blocked is null && !cancellationToken.IsCancellationRequested
+                        && (textCall is not null || Nudges(round, text, calls, receipts.Count, finish)))
+                    {
+                        // The demo of 21 Nov (gpt-oss in Ollama): after a tool result the model stopped with nothing, though it had room; or it
+                        // wrote its next call's arguments as its answer.
                         await hooks.AfterModelAsync(new ModelCallResult(Agent.Slug, _session.Id, _id, round + 1, Agent.Profile.Model, HookOutcome.Ok,
                             modelCall.Elapsed, callUsage.InputTokenCount, callUsage.OutputTokenCount, 0, hooks.Content ? "" : null), cancellationToken).ConfigureAwait(false);
                         nudged = true;
                         finish = null;
-                        Log.Nudged(Agent.Logger, _id, round);
+                        if (textCall is not null)
+                        {
+                            nudgeText = text.ToString().Trim();
+                            nudgeNote = Sessions.TextCalls.Note(textCall);
+                            Log.TextCall(Agent.Logger, _id, round);
+                        }
+                        else
+                        {
+                            Log.Nudged(Agent.Logger, _id, round);
+                        }
+                        text.Clear();
+                        receipts.Clear(); // what marked the discarded reply
                         continue;
                     }
                     break;
@@ -1492,6 +1550,11 @@ public sealed class ChatSession
             {
                 calls.Clear(); // a refused answer's tool calls never run
             }
+            if (textCall is not null)
+            {
+                text.Clear(); // asked again and a call written as text again: no answer, never kept as one
+                receipts.Clear();
+            }
             var planned = Plan(calls, round);
             _text.Append(text);
             _receipts.AddRange(receipts);
@@ -1522,8 +1585,11 @@ public sealed class ChatSession
             else if (calls.Count == 0 && string.IsNullOrWhiteSpace(text.ToString()) && !cancellationToken.IsCancellationRequested)
             {
                 // A model that thought and then wrote nothing would leave the user with nothing at all on screen. Counts only in the log.
-                Log.EmptyAnswer(Agent.Logger, _id, round, finish?.Value ?? "none", callUsage.InputTokenCount ?? 0, callUsage.OutputTokenCount ?? 0, nudged);
-                await NoticeAsync(EmptyAnswer(finish)).ConfigureAwait(false);
+                Log.EmptyAnswer(Agent.Logger, _id, round, textCall is not null ? "text_call" : finish?.Value ?? "none",
+                    callUsage.InputTokenCount ?? 0, callUsage.OutputTokenCount ?? 0, nudged);
+                await NoticeAsync(textCall is not null
+                    ? new GovernanceNotice { Outcome = "empty_answer", Stage = "output", Category = "text_call", Message = "The model wrote a tool's arguments as text instead of an answer." }
+                    : EmptyAnswer(finish)).ConfigureAwait(false);
             }
             activity?.SetTag("fadenstack.tool_calls", planned.Count);
             Log.ModelRequest(Agent.Logger, _id, round, planned.Count, requested.ElapsedMilliseconds);

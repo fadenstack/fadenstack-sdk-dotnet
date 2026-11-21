@@ -98,6 +98,10 @@ internal static partial class Log
         Message = "Turn {TurnId}, round {Round}: the model stopped without an answer after tool results; it is asked once more")]
     internal static partial void Nudged(ILogger logger, string turnId, int round);
 
+    [LoggerMessage(EventId = 2100, Level = LogLevel.Information,
+        Message = "Turn {TurnId}, round {Round}: the model wrote a tool's arguments as text, not as a call; it is asked once more")]
+    internal static partial void TextCall(ILogger logger, string turnId, int round);
+
     [LoggerMessage(EventId = 2099, Level = LogLevel.Information,
         Message = "Turn {TurnId}, round {Round} ended without an answer: finish {Finish}, {PromptTokens} prompt and {CompletionTokens} completion tokens, asked again {Nudged}")]
     internal static partial void EmptyAnswer(ILogger logger, string turnId, int round, string finish, long promptTokens, long completionTokens, bool nudged);
