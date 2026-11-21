@@ -33,6 +33,9 @@ public sealed class ChatSession
     /// <summary>The share of the history budget this session uses: 1, or 0.75 once the model refused a request as too long (rc.4).</summary>
     internal double _contextFactor = 1;
 
+    /// <summary>The server's governance took <c>read_result</c> out of a request of this session (<c>faden.tool_denied</c>): no read-back texts from then on.</summary>
+    internal bool _readBackDenied;
+
     // What the history last left out (said once per change), and whether the fixed parts' size was warned about.
     private (int Dropped, int Cut, int Stubbed, bool Retried) _trimmed;
     private bool _fixedPartsWarned;
@@ -1271,7 +1274,7 @@ public sealed class ChatSession
                 InstructionsTokens = Agent.Settings.InstructionsTokens,
                 ToolTokens = ToolTokens(options.Tools),
                 Factor = _session._contextFactor,
-                ReadBack = Agent.ReadsBack,
+                ReadBack = Agent.ReadsBack && !_session._readBackDenied,
             };
             var built = _session._context.Build(_session._entries, budget);
             _session.Trimmed(built, budget, _id, Emit);
@@ -1594,6 +1597,12 @@ public sealed class ChatSession
                     Agent.Grants.Replace(value, _grantsSince);
                     break;
                 case "faden.tool_denied":
+                    if (ChatWire.Str(value, "toolCallName") == Sessions.ReadResult.Name)
+                    {
+                        // The server's governance took read_result out of the request (core 0.7.2: an admin's rule, a class rule): from
+                        // the next request on, the history does not point the model to it (rc.4).
+                        _session._readBackDenied = true;
+                    }
                     _toolDenied = true;
                     _denials.Add(Aim.From(value));
                     await NoticeAsync(new GovernanceNotice

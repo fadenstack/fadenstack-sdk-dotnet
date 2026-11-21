@@ -1364,7 +1364,8 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
     {
         var pictures = ImagesAvailable;
         return _tools.Where(t => (pictures || !t.MakesPictures) && (t.Scope is null || t.Scope.Offers(t, session))
-                && ToolModes.Decide(mode, t.Class) != ToolModeDecision.Hidden)
+                && ToolModes.Decide(mode, t.Class) != ToolModeDecision.Hidden
+                && !(session._readBackDenied && t.Name == Sessions.ReadResult.Name)) // the server's governance took it out (rc.4)
             .Select(t => (AITool)t.Function).ToList();
     }
 

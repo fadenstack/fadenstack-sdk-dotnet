@@ -441,6 +441,39 @@ public class CompactionTests
     }
 
     [Fact]
+    public async Task When_the_servers_governance_takes_read_result_out_the_session_stops_pointing_to_it()
+    {
+        // Core 0.7.2 rc2: an admin's rule can take read_result out of the request, and the gateway says so (faden.tool_denied).
+        var gateway = new Gateway(contract: ReadContract) { ContextLength = 32_768 };
+        gateway.Calls(("c-a", "nc_read_file", """{"path":"a.pdf"}""")).Says("Read a.");
+        gateway.Then(Gateway.Custom("faden.tool_denied", new { toolCallName = "read_result", message = "read_result is not allowed here." }),
+            Gateway.Text("Noted."), Gateway.Finish("stop"), FakeServer.Done); // the turn the server took it out in
+        foreach (var file in new[] { "b", "c", "d" })
+        {
+            gateway.Calls(($"c-{file}", "nc_read_file", $$"""{"path":"{{file}}.pdf"}""")).Says($"Read {file}.");
+        }
+        gateway.Says("Fine.");
+        using var agent = gateway.Builder().AddTools(new Files()).Build();
+        var session = await agent.StartSessionAsync();
+        await session.SendAsync("Read a.pdf.");
+        await session.SendAsync("Anything else?");
+        foreach (var file in new[] { "b", "c", "d" })
+        {
+            await session.SendAsync($"Read {file}.pdf.");
+        }
+
+        await session.SendAsync("What did page 1 of the first say?");
+
+        Assert.Contains("read_result", ToolNamesOf(gateway.ChatRequests[0])); // offered at first
+        var last = gateway.ChatRequests[^1];
+        Assert.DoesNotContain("read_result", last.Body); // neither offered nor named once the server took it out
+        var sent = Messages(last);
+        Assert.Contains(sent, m => m.GetProperty("role").GetString() == "tool" && m.GetProperty("content").GetString()!.Contains("call nc_read_file again with a narrower range"));
+        // Without previews the reads pass the budget, so the oldest turns go, and part A's marker says so.
+        Assert.Contains(sent, m => m.GetProperty("role").GetString() == "system" && m.GetProperty("content").GetString()!.Contains("read the source again or tell the person"));
+    }
+
+    [Fact]
     public void The_marker_without_read_back_is_part_As()
     {
         var messages = new List<ChatMessage> { new(ChatRole.System, ContextBuilder.DroppedMarkerReadBack(3)), new(ChatRole.User, "Hi.") };
