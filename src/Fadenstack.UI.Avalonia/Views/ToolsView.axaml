@@ -207,26 +207,24 @@
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
-        <!-- A place toggle of the bar: an icon only, its count a small badge at the corner. -->
-        <Style Selector="ToggleButton.tools-place">
-            <Setter Property="Width" Value="40" />
-        </Style>
+        <!-- A place toggle of the bar: a square icon button (as every .icon one), its count a small badge in its top corner, in the
+             info fill with the text colour (not the warning count's), on the surface once the toggle is on (as WPF's). -->
         <Style Selector="ToggleButton.tools-place Border.count">
             <Setter Property="HorizontalAlignment" Value="Right" />
             <Setter Property="VerticalAlignment" Value="Top" />
-            <Setter Property="Margin" Value="0,-8,-10,0" />
-            <Setter Property="MinWidth" Value="16" />
-            <Setter Property="Height" Value="16" />
+            <Setter Property="Margin" Value="0,-6,-7,0" />
             <Setter Property="Padding" Value="3,0" />
-            <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Background" Value="{DynamicResource Fadenstack.Tint}" />
+            <Setter Property="Background" Value="{DynamicResource Fadenstack.InfoBackground}" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource Fadenstack.Foreground}" />
             <Setter Property="IsHitTestVisible" Value="False" />
         </Style>
-        <Style Selector="ToggleButton.tools-place Border.count TextBlock">
-            <Setter Property="FontSize" Value="10" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="HorizontalAlignment" Value="Center" />
-            <Setter Property="VerticalAlignment" Value="Center" />
+        <Style Selector="ToggleButton.tools-place:checked Border.count">
+            <Setter Property="Background" Value="{DynamicResource Fadenstack.Surface}" />
+        </Style>
+        <!-- The place shown has an edge (the accent, 3:1 on the page), as the chosen segment does: its tint alone is no edge (WCAG 1.4.11). -->
+        <Style Selector="ToggleButton.tools-place:checked /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="BorderBrush" Value="{DynamicResource Fadenstack.Accent}" />
+            <Setter Property="BorderThickness" Value="1" />
         </Style>
 
         <!-- A state chip of a cloud tool: for this assistant (success), not for it (outlined), switched off (muted). -->
