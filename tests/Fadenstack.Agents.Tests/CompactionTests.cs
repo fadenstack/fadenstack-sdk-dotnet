@@ -390,6 +390,70 @@ public class CompactionTests
         Assert.Contains("passage(s) for \"[Page 1]\"", readBack);
     }
 
+    /// <summary>An app's stage that keeps only its own tools (the Nextcloud app's scope policy did this): read_result goes.</summary>
+    private sealed class OnlyAppTools(IChatClient inner) : DelegatingChatClient(inner)
+    {
+        private static ChatOptions? Narrow(ChatOptions? options)
+        {
+            if (options?.Tools is { } tools)
+            {
+                options.Tools = tools.Where(t => t.Name != "read_result").ToList();
+            }
+            return options;
+        }
+
+        public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+            base.GetResponseAsync(messages, Narrow(options), cancellationToken);
+
+        public override IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+            base.GetStreamingResponseAsync(messages, Narrow(options), cancellationToken);
+    }
+
+    [Fact]
+    public async Task When_an_apps_stage_drops_read_result_the_history_never_points_the_model_to_it()
+    {
+        // The Nextcloud kit, 21 Nov: the app's own stage narrowed the tools, and the footer and the preview still named read_result.
+        var gateway = new Gateway(contract: ReadContract) { ContextLength = 32_768 };
+        foreach (var file in new[] { "a", "b", "c", "d" })
+        {
+            gateway.Calls(($"c-{file}", "nc_read_file", $$"""{"path":"{{file}}.pdf"}""")).Says($"Read {file}.");
+        }
+        gateway.Says("I can read the first file again for that page.");
+        using var agent = gateway.Builder().AddTools(new Files()).AddChatStage(StageOrder.Custom, inner => new OnlyAppTools(inner)).Build();
+        var session = await agent.StartSessionAsync();
+        foreach (var file in new[] { "a", "b", "c", "d" })
+        {
+            await session.SendAsync($"Read {file}.pdf.");
+        }
+
+        await session.SendAsync("What did page 1 of the first say?");
+
+        var last = gateway.ChatRequests[^1];
+        Assert.DoesNotContain("read_result", ToolNamesOf(last));
+        Assert.DoesNotContain("read_result", last.Body);
+        var first = Messages(last).Where(m => m.GetProperty("role").GetString() == "tool")
+            .Single(m => m.GetProperty("tool_call_id").GetString() == "c-a").GetProperty("content").GetString()!;
+        Assert.StartsWith("[Earlier result, not repeated here: nc_read_file, 50,000 characters.", first);
+        Assert.EndsWith("To quote or check anything in it, call nc_read_file again and read only the part you need. Do not answer details of it from memory.]", first);
+        var cut = Messages(last).Where(m => m.GetProperty("role").GetString() == "tool")
+            .Single(m => m.GetProperty("tool_call_id").GetString() == "c-d").GetProperty("content").GetString()!;
+        Assert.Contains("call nc_read_file again with a narrower range", cut);
+    }
+
+    [Fact]
+    public void The_marker_without_read_back_is_part_As()
+    {
+        var messages = new List<ChatMessage> { new(ChatRole.System, ContextBuilder.DroppedMarkerReadBack(3)), new(ChatRole.User, "Hi.") };
+
+        var shown = ContextBuilder.WithoutReadBack(messages, out var changed);
+
+        Assert.True(changed);
+        Assert.Equal(ContextBuilder.DroppedMarker(3), shown[0].Text);
+        var plain = new List<ChatMessage> { new(ChatRole.User, "Hi.") };
+        Assert.Same(plain, ContextBuilder.WithoutReadBack(plain, out var unchanged));
+        Assert.False(unchanged);
+    }
+
     private static List<string> ToolNamesOf(Recorded request) =>
         request.Json.TryGetProperty("tools", out var tools)
             ? tools.EnumerateArray().Select(t => t.GetProperty("function").GetProperty("name").GetString()!).ToList()

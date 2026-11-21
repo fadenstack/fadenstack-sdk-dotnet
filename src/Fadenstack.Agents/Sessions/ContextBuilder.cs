@@ -53,7 +53,7 @@ public sealed record ContextBuild(IList<ChatMessage> Messages, int TurnsDropped,
 /// turns go when the history passes the budget.
 /// Pictures the user attached go with the newest messages only (<see cref="MaxHistoryPictures"/>).
 /// </summary>
-public sealed class ContextBuilder
+public sealed partial class ContextBuilder
 {
     /// <summary>
     /// Pictures the history carries at most, the newest: each costs the model about as much as a page of text, and the

@@ -90,6 +90,10 @@ internal static partial class Log
         Message = "The instructions and tool definitions take about {Tokens} tokens of the model's {Window}-token window, more than 30%: little is left for the chat")]
     internal static partial void FixedPartsLarge(ILogger logger, int tokens, int window);
 
+    [LoggerMessage(EventId = 2097, Level = LogLevel.Warning,
+        Message = "A chat stage of the app removed read_result from the request: the history's read-back texts were turned into texts without it. A stage that narrows the tools should keep the SDK's reserved tools")]
+    internal static partial void ReadBackRemovedByStage(ILogger logger);
+
     [LoggerMessage(EventId = 2094, Level = LogLevel.Warning,
         Message = "{Folders} of the app's own person folders could not be removed: a file in them is in use")]
     internal static partial void PersonFoldersLeft(ILogger logger, int folders);

@@ -649,6 +649,9 @@ public sealed class AgentBuilder
             chat = new ContentFollowingChatClient(
                 new OpenTelemetryChatClient(chat, sourceName: telemetry.ModelSourceName) { EnableSensitiveData = false }, contentLogging);
         }
+        // Under every host stage: when a stage narrowed the tools so that read_result is gone, the history's read-back texts are
+        // turned into texts without it, so the model is never pointed at a tool it does not have (rc.4, found by the Nextcloud kit).
+        chat = new Sessions.ReadBackGuardChatClient(chat, logs.CreateLogger(Log.Category));
         var hooks = _hooks.Select((h, i) => (h.Order, Index: i, h.Hooks)).ToList();
         if (_openTelemetry is { } traced)
         {
