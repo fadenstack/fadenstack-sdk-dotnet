@@ -2261,6 +2261,34 @@
   <data name="ToolsReasonUnknown" xml:space="preserve">
     <value>no reason given</value>
   </data>
+  <data name="ToolsFailure_Other" xml:space="preserve">
+    <value>it could not be attached</value>
+    <comment>A failed MCP server's reason, after 'Can't start: ' (sdk 0.3.1-rc.4); the English detail stays for Copy details</comment>
+  </data>
+  <data name="ToolsFailure_NoAnswer" xml:space="preserve">
+    <value>no answer in time</value>
+    <comment>A failed MCP server's reason: it did not answer in time</comment>
+  </data>
+  <data name="ToolsFailure_ProgramNotFound" xml:space="preserve">
+    <value>program not found</value>
+    <comment>A failed MCP server's reason: its program was not found</comment>
+  </data>
+  <data name="ToolsFailure_SignInRefused" xml:space="preserve">
+    <value>sign-in refused (check its key or token)</value>
+    <comment>A failed MCP server's reason: it refused the sign-in (401, 403)</comment>
+  </data>
+  <data name="ToolsFailure_Unreachable" xml:space="preserve">
+    <value>address not reachable</value>
+    <comment>A failed MCP server's reason: its address could not be reached</comment>
+  </data>
+  <data name="ToolsFailure_KeptStopping" xml:space="preserve">
+    <value>it kept stopping</value>
+    <comment>A failed MCP server's reason: it kept stopping and was not started again</comment>
+  </data>
+  <data name="ToolsFailure_Stopped" xml:space="preserve">
+    <value>stopped</value>
+    <comment>A failed MCP server's reason: the person or the app stopped it</comment>
+  </data>
   <data name="ToolsCountOne" xml:space="preserve">
     <value>1 tool</value>
   </data>

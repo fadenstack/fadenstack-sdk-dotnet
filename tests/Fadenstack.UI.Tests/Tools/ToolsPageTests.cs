@@ -168,6 +168,28 @@ public class ToolsPageTests
         Assert.Equal("Running · 1 tool", Server(page, "one").StatusText); // no folder is allowed: the line does not say "told"
     }
 
+    [Theory]
+    [InlineData(LocalServerFailure.NoAnswer, "en", "Can’t start: no answer in time")]
+    [InlineData(LocalServerFailure.ProgramNotFound, "de", "Startet nicht: Programm nicht gefunden")]
+    [InlineData(LocalServerFailure.SignInRefused, "de", "Startet nicht: Anmeldung abgelehnt (Schlüssel oder Token prüfen)")]
+    [InlineData(LocalServerFailure.Other, "fr", "Ne démarre pas : impossible de le connecter")]
+    public void A_failed_servers_reason_is_in_the_panels_language_and_the_modules_english_stays_out(LocalServerFailure failure, string language, string text)
+    {
+        // rc.4 (the headless screenshots of 21 Nov): a German panel read "Startet nicht: The MCP server 'wiki' could not be attached: ...".
+        var s = UiStrings.For(new System.Globalization.CultureInfo(language));
+        var catalog = new FakeLocalToolsCatalog();
+        catalog.Roots.Clear();
+        catalog.Servers.Add(new LocalServerInfo
+        {
+            Label = "wiki", Where = "node", IsProgram = true, Enabled = true, State = LocalServerState.Failed, Failure = failure,
+            Detail = "Could not attach: The MCP server 'wiki' did not answer in time.",
+        });
+
+        Assert.Equal(text, s.ToolsStateFailed(s.FailedServerReason(failure)));
+        using var page = Page(catalog);
+        Assert.DoesNotContain("Could not attach", Server(page, "wiki").StatusText);
+    }
+
     [Fact]
     public void A_card_opens_its_drawer_and_the_fix_opens_the_edit_sheet()
     {

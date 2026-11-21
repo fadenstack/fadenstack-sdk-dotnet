@@ -237,6 +237,7 @@ public sealed class McpToolsCatalog : ILocalToolsCatalog, IDisposable
                 _ => LocalServerState.Off,
             },
             Detail = row.Status?.Detail,
+            Failure = row.Status?.Failure is { } failure ? (LocalServerFailure)(int)failure : null, // the same values in the same order
             ToolsChanged = row.Status?.ToolsChanged == true,
             Origin = entry.Origin,
             Trusted = marks.Trusted,

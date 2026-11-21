@@ -511,6 +511,7 @@ public sealed class LocalMcpModule : IFadenstackModule, IChangingToolSource, ICo
         PlainHttp = e.PlainHttp,
         StartRefusal = e.StartRefusal,
         ProgramChange = e.State == McpServerState.ProgramChanged ? e.ProgramChange : null,
+        Failure = e.State == McpServerState.Failed ? e.Failure ?? McpFailure.Other : null,
         Instructions = e.Instructions,
         ProtocolVersion = e.ProtocolVersion,
         Tools = e.Tools.Select(t => t.Info).ToList(),
@@ -635,6 +636,7 @@ public sealed class LocalMcpModule : IFadenstackModule, IChangingToolSource, ICo
             {
                 entry.State = McpServerState.Failed;
                 entry.Detail = entry.Stop.IsCancellationRequested ? "Stopped." : $"Could not attach: {McpText.OneLine(e.Message, 300)}";
+                entry.Failure = entry.Stop.IsCancellationRequested ? McpFailure.Stopped : McpFailures.Of(e);
                 entry.Error = e; // the agent runs without it
             }
             Log.AttachFailed(log, server.Label, server.Transport, e.GetType().Name);
@@ -806,6 +808,7 @@ public sealed class LocalMcpModule : IFadenstackModule, IChangingToolSource, ICo
                             entry.Detail = entry.Stop.IsCancellationRequested
                                 ? "Stopped."
                                 : $"Stopped after {entry.Reconnects} restarts. {entry.Detail}".Trim();
+                            entry.Failure = entry.Stop.IsCancellationRequested ? McpFailure.Stopped : McpFailure.KeptStopping;
                         }
                         break;
                     }
@@ -1629,6 +1632,9 @@ public sealed class LocalMcpModule : IFadenstackModule, IChangingToolSource, ICo
         public string? Detail { get; set; }
 
         public Exception? Error { get; set; }
+
+        /// <summary>The kind of the last failure, for a panel's own words.</summary>
+        public McpFailure? Failure { get; set; }
 
         public string? Instructions { get; set; }
 

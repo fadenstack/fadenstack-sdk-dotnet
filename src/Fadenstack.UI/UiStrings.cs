@@ -1632,6 +1632,9 @@ public sealed class UiStrings
     /// <summary>"Can’t start: {0}"</summary>
     public string ToolsStateFailed(string reason) => Fill(reason);
 
+    /// <summary>A failed server's reason after "Can't start: " (sdk 0.3.1-rc.4).</summary>
+    public string FailedServerReason(Fadenstack.LocalTools.LocalServerFailure failure) => this["ToolsFailure_" + failure];
+
     /// <summary>"Not allowed"</summary>
     public string ToolsStateNotAllowed => Text();
 

@@ -43,6 +43,18 @@ public enum ToolsPolicy
     DeveloperMode,
 }
 
+/// <summary>Why a local server failed (<see cref="LocalServerInfo.Failure"/>; the MCP module's <c>McpFailure</c>).</summary>
+public enum LocalServerFailure
+{
+    Other,
+    NoAnswer,
+    ProgramNotFound,
+    SignInRefused,
+    Unreachable,
+    KeptStopping,
+    Stopped,
+}
+
 /// <summary>Where a local server stands.</summary>
 public enum LocalServerState
 {
@@ -176,8 +188,11 @@ public sealed class LocalServerInfo
 
     public LocalServerState State { get; set; }
 
-    /// <summary>The last error (Failed) or the policy's reason (NotAllowed).</summary>
+    /// <summary>The last error (Failed) or the policy's reason (NotAllowed), in English: for "Copy details", not for the card.</summary>
     public string? Detail { get; set; }
+
+    /// <summary>What kind of failure it was (Failed; sdk 0.3.1-rc.4): the card names it in the panel's language. Null otherwise.</summary>
+    public LocalServerFailure? Failure { get; set; }
 
     /// <summary>The server changed its tools after it was attached.</summary>
     public bool ToolsChanged { get; set; }

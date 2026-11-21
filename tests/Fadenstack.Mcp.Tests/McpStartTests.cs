@@ -165,6 +165,26 @@ public sealed class McpStartTests : IDisposable
         }
     }
 
+    // ---- the kind of a failure, for the panel's own words (rc.4) ---------------------------------------------------------------
+
+    public static TheoryData<Exception, McpFailure> Failures => new()
+    {
+        { new TimeoutException("x"), McpFailure.NoAnswer },
+        { new IOException("Failed to connect transport.", new OperationCanceledException()), McpFailure.NoAnswer },
+        { new FileNotFoundException("The program was not found: check the command and the PATH."), McpFailure.ProgramNotFound },
+        { new System.ComponentModel.Win32Exception(2), McpFailure.ProgramNotFound },
+        { new HttpRequestException("Response status code does not indicate success: 401 (Unauthorized)."), McpFailure.SignInRefused },
+        { new IOException("x", new HttpRequestException("Response status code does not indicate success: 403 (Forbidden).")), McpFailure.SignInRefused },
+        { new HttpRequestException("No connection could be made", new System.Net.Sockets.SocketException(10061)), McpFailure.Unreachable },
+        { new HttpRequestException("Response status code does not indicate success: 500 (Internal Server Error)."), McpFailure.Other },
+        { new InvalidOperationException(@"C:\Users\someone\server.js crashed"), McpFailure.Other },
+    };
+
+    [Theory]
+    [MemberData(nameof(Failures))]
+    public void A_failures_kind_comes_from_the_error_and_what_caused_it(Exception error, McpFailure kind) =>
+        Assert.Equal(kind, McpFailures.Of(error));
+
     // ---- the policy judges the file that starts -------------------------------------------------------------------------------
 
     [Fact]

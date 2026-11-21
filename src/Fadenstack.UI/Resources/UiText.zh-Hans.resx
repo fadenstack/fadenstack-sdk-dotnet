@@ -1978,6 +1978,27 @@
   <data name="ToolsReasonUnknown" xml:space="preserve">
     <value>未说明原因</value>
   </data>
+  <data name="ToolsFailure_Other" xml:space="preserve">
+    <value>无法连接</value>
+  </data>
+  <data name="ToolsFailure_NoAnswer" xml:space="preserve">
+    <value>未及时响应</value>
+  </data>
+  <data name="ToolsFailure_ProgramNotFound" xml:space="preserve">
+    <value>找不到程序</value>
+  </data>
+  <data name="ToolsFailure_SignInRefused" xml:space="preserve">
+    <value>登录被拒绝（请检查其密钥或令牌）</value>
+  </data>
+  <data name="ToolsFailure_Unreachable" xml:space="preserve">
+    <value>地址无法访问</value>
+  </data>
+  <data name="ToolsFailure_KeptStopping" xml:space="preserve">
+    <value>反复停止</value>
+  </data>
+  <data name="ToolsFailure_Stopped" xml:space="preserve">
+    <value>已停止</value>
+  </data>
   <data name="ToolsCountOne" xml:space="preserve">
     <value>1 个工具</value>
   </data>

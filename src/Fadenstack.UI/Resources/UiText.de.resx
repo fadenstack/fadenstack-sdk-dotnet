@@ -1978,6 +1978,27 @@
   <data name="ToolsReasonUnknown" xml:space="preserve">
     <value>ohne Angabe von Gründen</value>
   </data>
+  <data name="ToolsFailure_Other" xml:space="preserve">
+    <value>konnte nicht verbunden werden</value>
+  </data>
+  <data name="ToolsFailure_NoAnswer" xml:space="preserve">
+    <value>keine rechtzeitige Antwort</value>
+  </data>
+  <data name="ToolsFailure_ProgramNotFound" xml:space="preserve">
+    <value>Programm nicht gefunden</value>
+  </data>
+  <data name="ToolsFailure_SignInRefused" xml:space="preserve">
+    <value>Anmeldung abgelehnt (Schlüssel oder Token prüfen)</value>
+  </data>
+  <data name="ToolsFailure_Unreachable" xml:space="preserve">
+    <value>Adresse nicht erreichbar</value>
+  </data>
+  <data name="ToolsFailure_KeptStopping" xml:space="preserve">
+    <value>wurde immer wieder beendet</value>
+  </data>
+  <data name="ToolsFailure_Stopped" xml:space="preserve">
+    <value>angehalten</value>
+  </data>
   <data name="ToolsCountOne" xml:space="preserve">
     <value>1 Werkzeug</value>
   </data>

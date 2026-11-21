@@ -53,6 +53,18 @@ public sealed class McpPolicyTests : IDisposable
     }
 
     [Fact]
+    public async Task A_server_whose_program_is_not_found_fails_with_that_kind_for_the_panels_words()
+    {
+        var module = new LocalMcpModule([LocalMcpServer.Stdio("gone", "faden-no-such-program-" + Guid.NewGuid().ToString("N"))]);
+        using var agent = new ScriptedGateway(localMcp: """{"mode":"allow","developer_mode":false}""").Builder().AddLocalMcp(module).Build();
+
+        await agent.StartAsync();
+
+        var status = module.GetStatus("gone")!;
+        Assert.Equal((McpServerState.Failed, (McpFailure?)McpFailure.ProgramNotFound), (status.State, status.Failure));
+    }
+
+    [Fact]
     public async Task Governed_the_machine_policy_can_only_narrow_what_the_profile_allows()
     {
         var module = new LocalMcpModule([LocalMcpServer.Stdio("alpha", "not-listed-program")]);

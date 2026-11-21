@@ -216,7 +216,9 @@ public sealed partial class LocalServerViewModel : ObservableObject, IToolsTexts
                         (StatusText, StatusKind) = (s.ToolsStateMissingValue(info.MissingValues[0]), ServerStatusKind.Problem);
                         break;
                     case LocalServerState.Failed:
-                        (StatusText, StatusKind) = (s.ToolsStateFailed(string.IsNullOrWhiteSpace(info.Detail) ? s.ToolsReasonUnknown : info.Detail!), ServerStatusKind.Problem);
+                        // The reason in the panel's language (rc.4); the module's English stays in Detail, for "Copy details".
+                        (StatusText, StatusKind) = (s.ToolsStateFailed(info.Failure is { } failure ? s.FailedServerReason(failure)
+                            : string.IsNullOrWhiteSpace(info.Detail) ? s.ToolsReasonUnknown : info.Detail!), ServerStatusKind.Problem);
                         break;
                     case LocalServerState.ProgramChanged:
                         (StatusText, StatusKind) = (s.ToolsStateProgramChanged(Label), ServerStatusKind.Warning);

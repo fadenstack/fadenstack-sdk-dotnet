@@ -76,6 +76,85 @@ public sealed record McpServerStatus(string Label, McpServerState State)
 
     /// <summary>What differs about the program, with <see cref="McpServerState.ProgramChanged"/>; null otherwise.</summary>
     public McpProgramChange? ProgramChange { get; init; }
+
+    /// <summary>
+    /// What kind of failure it was, with <see cref="McpServerState.Failed"/> (sdk 0.3.1-rc.4): a panel names it in its own language,
+    /// and <see cref="Detail"/> keeps the English for "Copy details". Null otherwise.
+    /// </summary>
+    public McpFailure? Failure { get; init; }
+}
+
+/// <summary>The kind of a failure to attach, from the error and the errors it was caused by.</summary>
+internal static class McpFailures
+{
+    private static readonly System.Text.RegularExpressions.Regex StatusInMessage =
+        new(@"\b([1-5][0-9]{2})\b", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    internal static McpFailure Of(Exception error)
+    {
+        var e = error;
+        for (var depth = 0; e is not null && depth < 8; e = e.InnerException, depth++)
+        {
+            switch (e)
+            {
+                case TimeoutException:
+                case OperationCanceledException: // a time limit: the caller's own cancellation is a stop, not a failure
+                    return McpFailure.NoAnswer;
+                case FileNotFoundException:
+                case DirectoryNotFoundException:
+                case System.ComponentModel.Win32Exception { NativeErrorCode: 2 or 3 }:
+                    return McpFailure.ProgramNotFound;
+                case System.Net.Http.HttpRequestException http:
+                    return StatusOf(http) switch
+                    {
+                        401 or 403 => McpFailure.SignInRefused,
+                        null => McpFailure.Unreachable, // no answer at all: refused, not found, TLS
+                        _ => McpFailure.Other,
+                    };
+                case System.Net.Sockets.SocketException:
+                    return McpFailure.Unreachable;
+            }
+        }
+        return McpFailure.Other;
+    }
+
+    private static int? StatusOf(System.Net.Http.HttpRequestException http)
+    {
+#if NET5_0_OR_GREATER
+        if (http.StatusCode is { } status)
+        {
+            return (int)status;
+        }
+#endif
+        // .NET Framework: EnsureSuccessStatusCode says "Response status code does not indicate success: 401 (Unauthorized)."
+        var match = StatusInMessage.Match(http.Message);
+        return match.Success && http.Message.IndexOf("status code", StringComparison.OrdinalIgnoreCase) >= 0 ? int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : null;
+    }
+}
+
+/// <summary>Why a server failed (<see cref="McpServerStatus.Failure"/>).</summary>
+public enum McpFailure
+{
+    /// <summary>Something else went wrong; <see cref="McpServerStatus.Detail"/> says what, in English.</summary>
+    Other,
+
+    /// <summary>It did not answer in time.</summary>
+    NoAnswer,
+
+    /// <summary>Its program was not found (the command and the path).</summary>
+    ProgramNotFound,
+
+    /// <summary>It refused the sign-in: its key or token is wrong or missing (401, 403).</summary>
+    SignInRefused,
+
+    /// <summary>Its address could not be reached.</summary>
+    Unreachable,
+
+    /// <summary>It kept stopping, and was not started again.</summary>
+    KeptStopping,
+
+    /// <summary>The person or the app stopped it.</summary>
+    Stopped,
 }
 
 /// <summary>Raised when a server's status changed, or it was added or removed.</summary>

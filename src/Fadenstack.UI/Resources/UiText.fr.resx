@@ -1978,6 +1978,27 @@
   <data name="ToolsReasonUnknown" xml:space="preserve">
     <value>aucune raison indiquée</value>
   </data>
+  <data name="ToolsFailure_Other" xml:space="preserve">
+    <value>impossible de le connecter</value>
+  </data>
+  <data name="ToolsFailure_NoAnswer" xml:space="preserve">
+    <value>pas de réponse à temps</value>
+  </data>
+  <data name="ToolsFailure_ProgramNotFound" xml:space="preserve">
+    <value>programme introuvable</value>
+  </data>
+  <data name="ToolsFailure_SignInRefused" xml:space="preserve">
+    <value>connexion refusée (vérifiez sa clé ou son jeton)</value>
+  </data>
+  <data name="ToolsFailure_Unreachable" xml:space="preserve">
+    <value>adresse injoignable</value>
+  </data>
+  <data name="ToolsFailure_KeptStopping" xml:space="preserve">
+    <value>il s’arrêtait sans cesse</value>
+  </data>
+  <data name="ToolsFailure_Stopped" xml:space="preserve">
+    <value>arrêté</value>
+  </data>
   <data name="ToolsCountOne" xml:space="preserve">
     <value>1 outil</value>
   </data>
