@@ -125,10 +125,14 @@ public static class FadenstackPaths
     /// The user id of a person a governed server named, as the SDK keeps it. The standalone folder is <c>users/standalone/</c>; a server
     /// that names a user <c>standalone</c> (any case: Windows and macOS do not tell them apart) would get it and the person's own
     /// AI's chats, keys and skills with it, and could delete them with "Remove my data". Such an id gets <see cref="GovernedMarker"/>
-    /// in front, so its folder is <c>users/governed.standalone/</c> (see <see cref="UserSegment"/>). Any other id stays as it is.
+    /// in front, so its folder is <c>users/governed.standalone/</c> (see <see cref="UserSegment"/>). So does an id that already starts
+    /// with the marker (sdk 0.3.1-rc.4; the lanes session's review, 21 Nov): a server id that is literally <c>governed:standalone</c>
+    /// would otherwise get that same folder; it gets <c>users/governed.governed_standalone/</c>. Any other id stays as it is.
     /// </summary>
     internal static string GovernedUserId(string userId) =>
-        string.Equals(SafeName(userId), StandaloneUserId, StringComparison.OrdinalIgnoreCase) ? GovernedMarker + userId : userId;
+        string.Equals(SafeName(userId), StandaloneUserId, StringComparison.OrdinalIgnoreCase) || userId.StartsWith(GovernedMarker, StringComparison.Ordinal)
+            ? GovernedMarker + userId
+            : userId;
 
     /// <summary>
     /// The folder name of a user below <c>users/</c>: the safe name, but for an id that starts with <see cref="GovernedMarker"/> a

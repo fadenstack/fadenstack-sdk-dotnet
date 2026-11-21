@@ -65,6 +65,19 @@ public class StandaloneFolderTests : IDisposable
     }
 
     [Fact]
+    public void A_server_id_that_starts_with_the_marker_never_gets_the_governed_standalone_folder()
+    {
+        // The lanes session's review, 21 Nov: a server id literally "governed:standalone" got users/governed.standalone/, the folder of
+        // the governed person named "standalone". It gets the marker once more, so its folder is its own.
+        var literal = Governed("governed:standalone").UserId;
+        Assert.Equal("governed:governed:standalone", literal);
+        Assert.Equal(Users("governed.governed_standalone"), FadenstackPaths.UserFolder(literal));
+        Assert.NotEqual(FadenstackPaths.UserFolder(Governed("standalone").UserId), FadenstackPaths.UserFolder(literal));
+        Assert.Equal(Users("governed.standalone"), FadenstackPaths.UserFolder(Governed("standalone").UserId)); // unchanged
+        Assert.Equal(Users("Governed_x"), FadenstackPaths.UserFolder(Governed("Governed:x").UserId)); // another case: no marker, as before
+    }
+
+    [Fact]
     public void No_safe_name_can_equal_the_governed_folder()
     {
         // SafeName turns every dot into an underscore, so a folder name with a dot comes from no id's safe name.
