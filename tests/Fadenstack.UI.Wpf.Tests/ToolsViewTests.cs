@@ -304,7 +304,10 @@ public class ToolsViewTests
         using (var host = new ToolsHost("app"))
         {
             Assert.True(host.Has("ServerTab"));
-            Assert.Contains(host.Page.ServerTabText, host.Texts());
+            // An icon toggle since rc.3 (owner, 21 Nov 2026): its words are its name and tooltip, its count the badge.
+            var tab = host.Find<ToggleButton>("ServerTab");
+            Assert.Equal(host.Page.ServerTabText, System.Windows.Automation.AutomationProperties.GetName(tab));
+            Assert.Equal(host.Page.ServerTabText, tab.ToolTip);
         }
         using (var host = new ToolsHost("app-standalone"))
         {
