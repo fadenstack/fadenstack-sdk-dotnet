@@ -31,9 +31,10 @@ internal static class ReadResult
 
     private const string Description =
         "Reads again an earlier tool result of this conversation, or part of it: the ones the history shows only as a preview or cut. "
-        + "Give the earlier call's id with an offset and a length in characters, or with find and a few words to get up to three passages "
-        + "around them. Without an id, find searches the whole conversation, the turns left out of the history included. Read only the part "
-        + "you need.";
+        + "Give the earlier call's id with find: a few words get up to three passages around them, and a part's mark such as \"[Page 10]\" "
+        + "gets that part whole. Or give the id with an offset and a length in characters, to read on from where a cut or an earlier read "
+        + "ended; an offset is not a page number. Without an id, find searches the whole conversation, the turns left out of the history "
+        + "included. Read only the part you need.";
 
     /// <summary>The tool, for an agent whose model's window is known (the history then shortens earlier results).</summary>
     public static AgentTool Tool() => new(AIFunctionFactory.Create(
@@ -71,6 +72,12 @@ internal static class ReadResult
         {
             return $"No earlier result of this conversation has the id \"{Safe(call)}\".";
         }
+        if (words is not null && Part(text, words) is { } part)
+        {
+            return $"[read_result {Safe(call)}: the part \"{Safe(words)}\", characters {part.Start.ToString("N0", CultureInfo.InvariantCulture)} to {part.End.ToString("N0", CultureInfo.InvariantCulture)} of {text.Length.ToString("N0", CultureInfo.InvariantCulture)}]\n"
+                + text.Substring(part.Start, part.End - part.Start)
+                + (part.Whole ? "" : $"\n[More from offset {part.End.ToString(CultureInfo.InvariantCulture)}.]");
+        }
         if (words is not null)
         {
             var passages = Passages(text, words);
@@ -85,12 +92,51 @@ internal static class ReadResult
         var builder = new StringBuilder()
             .Append("[read_result ").Append(Safe(call)).Append(": characters ").Append(start.ToString("N0", CultureInfo.InvariantCulture))
             .Append(" to ").Append(end.ToString("N0", CultureInfo.InvariantCulture)).Append(" of ").Append(text.Length.ToString("N0", CultureInfo.InvariantCulture))
+            .Append(Spans(text, start, end))
             .Append("]\n").Append(text, start, end - start);
         if (end < text.Length)
         {
             builder.Append("\n[More from offset ").Append(end.ToString(CultureInfo.InvariantCulture)).Append(".]");
         }
         return builder.ToString();
+    }
+
+    /// <summary>
+    /// The part a mark such as "[Page 10]" starts, when <paramref name="words"/> is one of the text's own part marks
+    /// (<see cref="ContextBuilder.PartMarks"/>): from the mark to the next one, at most <see cref="MaxLength"/> characters. Whole when the
+    /// next mark, or the text's end, ends it.
+    /// </summary>
+    private static (int Start, int End, bool Whole)? Part(string text, string words)
+    {
+        if (ContextBuilder.PartMarks(text) is not { } marks)
+        {
+            return null;
+        }
+        var at = marks.All.FindIndex(m => string.Equals(m.Mark, words, StringComparison.OrdinalIgnoreCase));
+        if (at < 0)
+        {
+            return null;
+        }
+        var start = marks.All[at].At;
+        var next = at + 1 < marks.All.Count ? marks.All[at + 1].At : text.Length;
+        var end = Math.Min(next, start + MaxLength);
+        return (start, end, end == next);
+    }
+
+    /// <summary>Which of the text's part marks a slice spans, such as <c>, from "[Page 6]" to "[Page 8]"</c>; empty when it has none.</summary>
+    private static string Spans(string text, int start, int end)
+    {
+        if (end <= start || ContextBuilder.PartMarks(text) is not { } marks)
+        {
+            return "";
+        }
+        var from = marks.All.LastOrDefault(m => m.At <= start).Mark ?? marks.All.FirstOrDefault(m => m.At < end).Mark;
+        var to = marks.All.LastOrDefault(m => m.At < end).Mark;
+        if (from is null || to is null)
+        {
+            return "";
+        }
+        return from == to ? $", within \"{from}\"" : $", from \"{from}\" to \"{to}\"";
     }
 
     /// <summary>Up to three passages of the whole conversation around <paramref name="words"/>: the questions, the answers and the tool results.</summary>

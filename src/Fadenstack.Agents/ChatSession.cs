@@ -36,6 +36,12 @@ public sealed class ChatSession
     /// <summary>The server's governance took <c>read_result</c> out of a request of this session (<c>faden.tool_denied</c>): no read-back texts from then on.</summary>
     internal bool _readBackDenied;
 
+    /// <summary>
+    /// The last request of this session that reached the transport carried <c>read_result</c> past every stage (rc.4, the Nextcloud kit's
+    /// finding): only then does the history shorten earlier results to previews and point to it. False until one did.
+    /// </summary>
+    internal bool _readBackReached;
+
     // What the history last left out (said once per change), and whether the fixed parts' size was warned about.
     private (int Dropped, int Cut, int Stubbed, bool Retried) _trimmed;
     private bool _fixedPartsWarned;
@@ -1274,7 +1280,8 @@ public sealed class ChatSession
                 InstructionsTokens = Agent.Settings.InstructionsTokens,
                 ToolTokens = ToolTokens(options.Tools),
                 Factor = _session._contextFactor,
-                ReadBack = Agent.ReadsBack && !_session._readBackDenied,
+                // Offered in this request (not denied, not hidden by the tool mode) and carried past the stages before.
+                ReadBack = _session._readBackReached && options.Tools?.Any(t => t.Name == Sessions.ReadResult.Name) == true,
             };
             var built = _session._context.Build(_session._entries, budget);
             _session.Trimmed(built, budget, _id, Emit);
@@ -1378,6 +1385,7 @@ public sealed class ChatSession
                 modelCall.Restart();
                 await hooks.BeforeModelAsync(new ModelCallContext(Agent.Slug, _session.Id, _id, round + 1, Agent.Profile.Model, history.Count, toolCount,
                     hooks.Content ? history.ToList() : null), cancellationToken).ConfigureAwait(false);
+                var probe = Sessions.ReadBackGuardChatClient.Watch(options.Tools?.Any(t => t.Name == Sessions.ReadResult.Name) == true);
                 try
                 {
                     await foreach (var update in Agent.Settings.Chat.GetStreamingResponseAsync(history, options, cancellationToken)
@@ -1439,6 +1447,14 @@ public sealed class ChatSession
                         e is OperationCanceledException && cancellationToken.IsCancellationRequested ? HookOutcome.Cancelled : HookOutcome.Error,
                         modelCall.Elapsed, callUsage.InputTokenCount, callUsage.OutputTokenCount, calls.Count, null), cancellationToken).ConfigureAwait(false);
                     throw;
+                }
+                finally
+                {
+                    Sessions.ReadBackGuardChatClient.Unwatch();
+                    if (probe.Reached is { } reached)
+                    {
+                        _session._readBackReached = reached; // what the next request may point to
+                    }
                 }
             }
             await hooks.AfterModelAsync(new ModelCallResult(Agent.Slug, _session.Id, _id, round + 1, Agent.Profile.Model,

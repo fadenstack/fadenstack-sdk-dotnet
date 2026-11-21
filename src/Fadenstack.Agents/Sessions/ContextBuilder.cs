@@ -99,9 +99,9 @@ public sealed partial class ContextBuilder
     /// definitions) − instructions, where P = (window − reply reserve) × 0.9, times <see cref="ContextBudget.Factor"/> (lower after the
     /// model refused a request as too long), so it can only be smaller than before; each tool result is cut to a quarter of H, with a
     /// footer that names its tool and how to read on; and when the history passes H, the oldest whole turns go until it is at or under
-    /// 60% of H, a marker line in their place. The cut is found by replaying the history's growth from the first turn, so every build lands
-    /// on the same one and the prompt's start stays the same between two cuts. The newest turn always stays. Without a known window,
-    /// today's rule: the oldest turns go one by one.
+    /// 60% of H, and a note at the end of the newest message of the person says so (<see cref="DroppedMarker"/>). The cut is found by
+    /// replaying the history's growth from the first turn, so every build lands on the same one and the prompt's start stays the same
+    /// between two cuts. The newest turn always stays. Without a known window, today's rule: the oldest turns go one by one.
     /// </summary>
     public ContextBuild Build(IReadOnlyList<TranscriptEntry> entries, ContextBudget budget)
     {
@@ -131,13 +131,37 @@ public sealed partial class ContextBuilder
             }
         }
         var dropped = DroppedTurns(turns.Select(t => t.Sum(Tokens)).ToList(), history);
-        var kept = turns.Skip(dropped).SelectMany(t => t).ToList();
+        var kept = Merge(turns.Skip(dropped).SelectMany(t => t).ToList());
         if (dropped > 0)
         {
-            kept.Insert(0, new ChatMessage(ChatRole.System, budget.ReadBack ? DroppedMarkerReadBack(dropped) : DroppedMarker(dropped)));
+            WithNote(kept, budget.ReadBack ? DroppedMarkerReadBack(dropped) : DroppedMarker(dropped));
         }
-        return new ContextBuild(Merge(kept), dropped, cut, history) { ResultsStubbed = stubbed };
+        return new ContextBuild(kept, dropped, cut, history) { ResultsStubbed = stubbed };
     }
+
+    /// <summary>
+    /// The note about dropped turns at the end of the person's newest message (the Nextcloud kit, 21 Nov: a 14B model passed over it as a
+    /// system line at the start, and a gateway merges every system message into the first for a template that takes only one). For the
+    /// model only: the transcript keeps the message as the person wrote it. A blank line apart, as a text of its own.
+    /// </summary>
+    private static void WithNote(IList<ChatMessage> messages, string note)
+    {
+        for (var i = messages.Count - 1; i >= 0; i--)
+        {
+            if (messages[i].Role != ChatRole.User)
+            {
+                continue;
+            }
+            var contents = messages[i].Contents.ToList();
+            contents.Add(new TextContent(NoteBreak + note));
+            messages[i] = new ChatMessage(ChatRole.User, contents) { AuthorName = messages[i].AuthorName };
+            return;
+        }
+        messages.Insert(0, new ChatMessage(ChatRole.User, note)); // no message of the person kept: cannot happen, the newest turn stays
+    }
+
+    /// <summary>What sets the note apart from the person's own words.</summary>
+    internal const string NoteBreak = "\n\n";
 
     /// <summary>
     /// Replaces each older large result with its preview and id (part B): every result of an ended turn longer than
@@ -189,15 +213,67 @@ public sealed partial class ContextBuilder
             first = first.Substring(0, first.Length - 1);
         }
         return string.Format(CultureInfo.InvariantCulture,
-            "[Earlier result, not repeated here: {0}, {1:N0} characters. It begins: \"{2}\" To quote or check anything in it, call read_result with id \"{3}\" and an offset and length, or with find; read only the part you need. Do not answer details of it from memory.]",
-            string.IsNullOrWhiteSpace(tool) ? "a tool" : tool, text.Length, Contained(first), callId);
+            "[Earlier result, not repeated here: {0}, {1:N0} characters. It begins: \"{2}\"",
+            string.IsNullOrWhiteSpace(tool) ? "a tool" : tool, text.Length, Contained(first)) + PreviewTail(callId) + MarksSentence(text) + PreviewEnd;
     }
 
-    /// <summary>The marker when the dropped turns can be searched (part B; planning's design of 21 Nov, layer 4a).</summary>
+    /// <summary>The start of a preview's read-back sentence, for the call <paramref name="callId"/> (the guard finds it by this).</summary>
+    internal static string PreviewTail(string callId) => string.Format(CultureInfo.InvariantCulture,
+        " To quote or check anything in it, call read_result with id \"{0}\": find goes to a page, a heading or a term, and an offset and length read a known part; read only the part you need.",
+        callId);
+
+    /// <summary>A preview's last sentence.</summary>
+    internal const string PreviewEnd = " Do not answer details of it from memory.]";
+
+    /// <summary>The note when the dropped turns can be searched (part B; planning's design of 21 Nov, layer 4a).</summary>
     internal static string DroppedMarkerReadBack(int turns) => (turns == 1
-        ? "[The first turn of this conversation is not included here. It is kept: search it with read_result (find) if the question needs it."
-        : $"[The first {turns.ToString(CultureInfo.InvariantCulture)} turns of this conversation are not included here. They are kept: search them with read_result (find) if the question needs them.")
-        + " Do not answer from memory.]";
+        ? "[Note from the app, not from the person: the first turn of this conversation is not included here, but it is kept. If this question needs it, search it with read_result and find, without an id."
+        : $"[Note from the app, not from the person: the first {turns.ToString(CultureInfo.InvariantCulture)} turns of this conversation are not included here, but they are kept. If this question needs them, search them with read_result and find, without an id.")
+        + " Do not answer from memory, and do not say that something was never given.]";
+
+    /// <summary>A part mark in a text, such as "[Page 3]" or "[Seite 3]": a word of letters, a space, a number, in brackets.</summary>
+    private static readonly Regex PartMark = new(@"\[(?<word>\p{L}{1,16}) (?<n>[0-9]{1,5})\]", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// The text's own part marks (the Nextcloud kit, 21 Nov: the model guessed offsets for "page 10" and never used find): the first word
+    /// that marks at least two parts with different numbers, and where each of its marks is. Null when there is none.
+    /// </summary>
+    internal static (string First, string Second, List<(int At, string Mark)> All)? PartMarks(string text)
+    {
+        // Per word, its marks in order; the word with the most marks wins (a page mark beats a few references), the earlier on a tie.
+        var words = new Dictionary<string, List<(int At, string Mark, string N)>>(StringComparer.Ordinal);
+        var order = new List<string>();
+        foreach (Match m in PartMark.Matches(text))
+        {
+            var w = m.Groups["word"].Value;
+            if (!words.TryGetValue(w, out var marks))
+            {
+                words[w] = marks = new List<(int At, string Mark, string N)>();
+                order.Add(w);
+            }
+            marks.Add((m.Index, m.Value, m.Groups["n"].Value));
+        }
+        List<(int At, string Mark, string N)>? best = null;
+        foreach (var w in order)
+        {
+            var marks = words[w];
+            if (marks.Select(x => x.N).Distinct(StringComparer.Ordinal).Skip(1).Any() && (best is null || marks.Count > best.Count))
+            {
+                best = marks;
+            }
+        }
+        if (best is null)
+        {
+            return null;
+        }
+        var second = best.First(x => x.N != best[0].N);
+        return (best[0].Mark, second.Mark, best.Select(x => (x.At, x.Mark)).ToList());
+    }
+
+    /// <summary>The sentence that names the text's part marks, so the model finds a part by its mark; empty when it has none.</summary>
+    internal static string MarksSentence(string text) => PartMarks(text) is { } marks
+        ? $" It marks its parts \"{marks.First}\", \"{marks.Second}\" and so on: to go to one, find its mark."
+        : "";
 
     /// <summary>The fewest tokens a cut result keeps, whatever the budget: enough to say what it is.</summary>
     private const long MinimumResultTokens = 256;
@@ -236,19 +312,19 @@ public sealed partial class ContextBuilder
         return cut;
     }
 
-    /// <summary>The marker in place of dropped turns: for the model only, in English, the same text until the cut moves again.</summary>
+    /// <summary>The note about dropped turns, at the end of the person's newest message: for the model only, in English, the same text until the cut moves again.</summary>
     internal static string DroppedMarker(int turns) => (turns == 1
-        ? "[The first turn of this conversation is not included here."
-        : $"[The first {turns.ToString(CultureInfo.InvariantCulture)} turns of this conversation are not included here.")
-        + " If the question needs them, read the source again or tell the person that you no longer have that part. Do not guess.]";
+        ? "[Note from the app, not from the person: the first turn of this conversation is not included here."
+        : $"[Note from the app, not from the person: the first {turns.ToString(CultureInfo.InvariantCulture)} turns of this conversation are not included here.")
+        + " If this question needs them, read the source again or tell the person that you no longer have that part. Do not guess, and do not say that something was never given.]";
 
     /// <summary>A tool result's text cut to <paramref name="tokens"/>, with the footer that says where and how to read on with read_result (part B).</summary>
     internal static string CutResultReadBack(string text, long tokens, string callId)
     {
         var at = CutPoint(text, tokens);
         return text.Substring(0, at) + "\n\n" + string.Format(CultureInfo.InvariantCulture,
-            "[Cut at {0:N0} of {1:N0} characters. For the rest, call read_result with id \"{2}\" and offset {3}, or use find.]",
-            at, text.Length, callId, at);
+            "[Cut at {0:N0} of {1:N0} characters. To read on, call read_result with id \"{2}\" and offset {3}; to go to a page, a heading or a term, use find, not a guessed offset.{4}]",
+            at, text.Length, callId, at, MarksSentence(text));
     }
 
     /// <summary>A tool result's text cut to <paramref name="tokens"/>, with the footer that says where and how to read on.</summary>

@@ -133,11 +133,14 @@ public class CompactionTests
         var built = builder.Build(entries, Qwen32k);
 
         Assert.True(built.TurnsDropped > 0);
-        var first = built.Messages[0];
-        Assert.Equal(ChatRole.System, first.Role);
-        Assert.Equal($"[The first {built.TurnsDropped} turns of this conversation are not included here. If the question needs them, read the source again "
-            + "or tell the person that you no longer have that part. Do not guess.]", first.Text);
-        Assert.Contains(built.Messages, m => m.Text == "Question 12."); // the newest turn always stays
+        Assert.DoesNotContain(built.Messages, m => m.Role == ChatRole.System); // a gateway merges system lines into the first: the note goes last
+        // The note ends the person's newest message (the Nextcloud kit, 21 Nov: a 14B model passed over it at the start).
+        var newest = built.Messages.Last(m => m.Role == ChatRole.User);
+        Assert.Equal($"Question 12.\n\n[Note from the app, not from the person: the first {built.TurnsDropped} turns of this conversation are not included here. "
+            + "If this question needs them, read the source again or tell the person that you no longer have that part. Do not guess, and do not say "
+            + "that something was never given.]", newest.Text);
+        Assert.Equal(2, newest.Contents.Count); // the person's words stay a text of their own
+        Assert.Single(built.Messages, m => m.Text.Contains("[Note from the app")); // only the newest message carries it
         Assert.DoesNotContain(built.Messages, m => m.Text == "Question 1.");
     }
 
@@ -152,7 +155,10 @@ public class CompactionTests
         var after = builder.Build(entries.Concat(Turn("t13", "A short one?")).ToList(), Qwen32k);
 
         Assert.Equal(before.TurnsDropped, after.TurnsDropped);
-        Assert.Equal(Texts(before.Messages), Texts(after.Messages).Take(before.Messages.Count));
+        // The same up to the question the note was on: the note moves to the newest question, so only the last turn is read again.
+        var noted = before.Messages.Select((m, i) => (m, i)).Last(x => x.m.Role == ChatRole.User).i;
+        Assert.Equal(Texts(before.Messages).Take(noted), Texts(after.Messages).Take(noted));
+        Assert.Equal("Question 12.", after.Messages[noted].Text);
     }
 
     [Theory]
@@ -168,7 +174,7 @@ public class CompactionTests
 
     [Fact]
     public void One_dropped_turn_is_named_in_the_singular() =>
-        Assert.StartsWith("[The first turn of this conversation is not included here.", ContextBuilder.DroppedMarker(1));
+        Assert.StartsWith("[Note from the app, not from the person: the first turn of this conversation is not included here.", ContextBuilder.DroppedMarker(1));
 
     // ---- in the session: the window from the profile, the retry ---------------------------------------------------------------------
 
@@ -204,7 +210,8 @@ public class CompactionTests
         Assert.Equal(32_768, agent.Profile.ContextLength);
         var sent = Messages(gateway.ChatRequests[1]).Single(m => m.GetProperty("role").GetString() == "tool").GetProperty("content").GetString()!;
         Assert.True(sent.Length < 30_000);
-        Assert.Contains("For the rest, call read_result with id \"call-1\" and offset", sent); // part B: the window is known, so read_result is offered
+        // Part B: the window is known, so read_result is offered, and the turn's first request carried it past the stages.
+        Assert.Contains("To read on, call read_result with id \"call-1\" and offset", sent);
         var trimmed = Assert.Single(events.OfType<ContextTrimmed>());
         Assert.Equal((0, 1, false), (trimmed.TurnsDropped, trimmed.ResultsCut, trimmed.Retried));
         // The transcript keeps the whole result: only the request is cut.
@@ -289,8 +296,8 @@ public class CompactionTests
         Assert.Equal(2, built.ResultsStubbed);
         var first = ResultOf(built.Messages, "call-t1");
         Assert.StartsWith("[Earlier result, not repeated here: nc_read_file, 9,000 characters. It begins: \"[Page 1] Wiring", first);
-        Assert.EndsWith("To quote or check anything in it, call read_result with id \"call-t1\" and an offset and length, or with find; "
-            + "read only the part you need. Do not answer details of it from memory.]", first);
+        Assert.EndsWith("To quote or check anything in it, call read_result with id \"call-t1\": find goes to a page, a heading or a term, and an "
+            + "offset and length read a known part; read only the part you need. Do not answer details of it from memory.]", first);
         Assert.True(first.Length < 1_200);
         Assert.Equal(9_000, ResultOf(built.Messages, "call-t3").Length); // the three newest stay whole
         Assert.Equal(9_000, ResultOf(built.Messages, "call-t5").Length);
@@ -313,10 +320,30 @@ public class CompactionTests
     [Fact]
     public void With_read_back_the_cut_footer_and_the_marker_point_to_read_result()
     {
-        Assert.EndsWith("[Cut at 8 of 100 characters. For the rest, call read_result with id \"c1\" and offset 8, or use find.]",
-            ContextBuilder.CutResultReadBack(new string('a', 100), 2, "c1"));
-        Assert.Equal("[The first 4 turns of this conversation are not included here. They are kept: search them with read_result (find) if the "
-            + "question needs them. Do not answer from memory.]", ContextBuilder.DroppedMarkerReadBack(4));
+        Assert.EndsWith("[Cut at 8 of 100 characters. To read on, call read_result with id \"c1\" and offset 8; to go to a page, a heading or a term, "
+            + "use find, not a guessed offset.]", ContextBuilder.CutResultReadBack(new string('a', 100), 2, "c1"));
+        Assert.Equal("[Note from the app, not from the person: the first 4 turns of this conversation are not included here, but they are kept. "
+            + "If this question needs them, search them with read_result and find, without an id. Do not answer from memory, and do not say that "
+            + "something was never given.]", ContextBuilder.DroppedMarkerReadBack(4));
+    }
+
+    [Fact]
+    public void A_text_with_part_marks_names_them_so_the_model_finds_a_page_by_its_mark()
+    {
+        // The Nextcloud kit, 21 Nov: asked for page 10, the model guessed offsets three times and never used find.
+        var pdf = string.Concat(Enumerable.Range(1, 40).Select(p => $"[Page {p}] Text of page {p}. " + new string('x', 500) + " "));
+
+        Assert.EndsWith("use find, not a guessed offset. It marks its parts \"[Page 1]\", \"[Page 2]\" and so on: to go to one, find its mark.]",
+            ContextBuilder.CutResultReadBack(pdf, 1_000, "c1"));
+        var preview = ContextBuilder.Preview(pdf, "nc_read_file", "c1");
+        Assert.EndsWith("read only the part you need. It marks its parts \"[Page 1]\", \"[Page 2]\" and so on: to go to one, find its mark. "
+            + "Do not answer details of it from memory.]", preview);
+        // A mark must come twice with different numbers, of one word: a lone "[Ref 4]" or a repeated "[Page 1]" is no part mark;
+        // the word with the most marks wins over a few references.
+        Assert.Equal("", ContextBuilder.MarksSentence("[Ref 4] text [Page 1] text [Page 1]"));
+        Assert.Equal(" It marks its parts \"[Seite 1]\", \"[Seite 2]\" and so on: to go to one, find its mark.",
+            ContextBuilder.MarksSentence("[Ref 4] Vorwort [Ref 9] [Seite 1] Text [Seite 2] Text [Seite 3]"));
+        Assert.Equal("", ContextBuilder.MarksSentence(new string('a', 100)));
     }
 
     [Fact]
@@ -325,13 +352,21 @@ public class CompactionTests
         var pdf = string.Concat(Enumerable.Range(1, 40).Select(p => $"[Page {p}] Text of page {p}. " + new string('x', 500) + " "));
         var entries = Turn("t1", "Read the plan.", pdf).Concat(Turn("t2", "And the price list?", "Price list: X1 costs 40 EUR.")).ToList();
 
+        var length = pdf.Length.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
         var part = ReadResult.Run(entries, "call-t1", 100, 50, null);
-        Assert.StartsWith("[read_result call-t1: characters 100 to 150 of " + pdf.Length.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + "]", part);
+        Assert.StartsWith("[read_result call-t1: characters 100 to 150 of " + length + ", within \"[Page 1]\"]", part);
         Assert.Contains("[More from offset 150.]", part);
+        // An offset read says which pages its slice spans, so a guessed offset shows where it landed.
+        Assert.StartsWith("[read_result call-t1: characters 2,000 to 4,000 of " + length + ", from \"[Page 4]\" to \"[Page 8]\"]",
+            ReadResult.Run(entries, "call-t1", 2_000, 2_000, null));
 
-        var page3 = ReadResult.Run(entries, "call-t1", null, null, "[Page 3]");
-        Assert.Contains("1 passage(s) for \"[Page 3]\"", page3);
-        Assert.Contains("Text of page 3.", page3);
+        // A part's mark gets that part whole: from its mark to the next.
+        var page3 = ReadResult.Run(entries, "call-t1", null, null, "[page 3]");
+        Assert.StartsWith("[read_result call-t1: the part \"[page 3]\", characters ", page3);
+        Assert.Contains("[Page 3] Text of page 3.", page3);
+        Assert.DoesNotContain("[Page 4]", page3);
+        Assert.DoesNotContain("[More from offset", page3);
+        Assert.Contains("passage(s) for \"Text of page 3\"", ReadResult.Run(entries, "call-t1", null, null, "Text of page 3")); // words: passages, as before
 
         var anywhere = ReadResult.Run(entries, null, null, null, "40 EUR");
         Assert.Contains("turn 2, the result with id \"call-t2\"", anywhere);
@@ -390,12 +425,14 @@ public class CompactionTests
         Assert.Contains("passage(s) for \"[Page 1]\"", readBack);
     }
 
-    /// <summary>An app's stage that keeps only its own tools (the Nextcloud app's scope policy did this): read_result goes.</summary>
+    /// <summary>An app's stage that keeps only its own tools (the Nextcloud app's scope policy did this): read_result goes, from <see cref="From"/> on.</summary>
     private sealed class OnlyAppTools(IChatClient inner) : DelegatingChatClient(inner)
     {
+        public static bool On { get; set; } = true;
+
         private static ChatOptions? Narrow(ChatOptions? options)
         {
-            if (options?.Tools is { } tools)
+            if (On && options?.Tools is { } tools)
             {
                 options.Tools = tools.Where(t => t.Name != "read_result").ToList();
             }
@@ -410,9 +447,11 @@ public class CompactionTests
     }
 
     [Fact]
-    public async Task When_an_apps_stage_drops_read_result_the_history_never_points_the_model_to_it()
+    public async Task When_an_apps_stage_drops_read_result_the_results_stay_whole_or_cut_and_never_become_previews()
     {
-        // The Nextcloud kit, 21 Nov: the app's own stage narrowed the tools, and the footer and the preview still named read_result.
+        // The Nextcloud kit, 21 Nov: the app's own stage narrowed the tools, the older reads became previews the model could not open,
+        // and a 14B model answered one file's question from another's. Without read_result at the transport, part A only, as rc.1 and A did.
+        OnlyAppTools.On = true;
         var gateway = new Gateway(contract: ReadContract) { ContextLength = 32_768 };
         foreach (var file in new[] { "a", "b", "c", "d" })
         {
@@ -428,16 +467,52 @@ public class CompactionTests
 
         await session.SendAsync("What did page 1 of the first say?");
 
-        var last = gateway.ChatRequests[^1];
-        Assert.DoesNotContain("read_result", ToolNamesOf(last));
-        Assert.DoesNotContain("read_result", last.Body);
-        var first = Messages(last).Where(m => m.GetProperty("role").GetString() == "tool")
-            .Single(m => m.GetProperty("tool_call_id").GetString() == "c-a").GetProperty("content").GetString()!;
-        Assert.StartsWith("[Earlier result, not repeated here: nc_read_file, 50,000 characters.", first);
-        Assert.EndsWith("To quote or check anything in it, call nc_read_file again and read only the part you need. Do not answer details of it from memory.]", first);
-        var cut = Messages(last).Where(m => m.GetProperty("role").GetString() == "tool")
-            .Single(m => m.GetProperty("tool_call_id").GetString() == "c-d").GetProperty("content").GetString()!;
-        Assert.Contains("call nc_read_file again with a narrower range", cut);
+        Assert.All(gateway.ChatRequests, r => Assert.DoesNotContain("read_result", r.Body));
+        var last = Messages(gateway.ChatRequests[^1]);
+        var results = last.Where(m => m.GetProperty("role").GetString() == "tool").Select(m => m.GetProperty("content").GetString()!).ToList();
+        Assert.DoesNotContain(results, r => r.StartsWith("[Earlier result", StringComparison.Ordinal));
+        Assert.All(results, r => Assert.Contains("call nc_read_file again with a narrower range", r));
+    }
+
+    [Fact]
+    public async Task When_a_stage_takes_read_result_out_later_the_guard_turns_the_read_back_texts()
+    {
+        // The session saw read_result reach the transport, so the history has previews; then a stage takes it out: the guard rewords
+        // the texts of that request, and the session builds the next one without them.
+        OnlyAppTools.On = false;
+        var gateway = new Gateway(contract: ReadContract) { ContextLength = 32_768 };
+        foreach (var file in new[] { "a", "b", "c", "d" })
+        {
+            gateway.Calls(($"c-{file}", "nc_read_file", $$"""{"path":"{{file}}.pdf"}""")).Says($"Read {file}.");
+        }
+        gateway.Says("I can read the first file again for that page.").Says("Fine.");
+        try
+        {
+            using var agent = gateway.Builder().AddTools(new Files()).AddChatStage(StageOrder.Custom, inner => new OnlyAppTools(inner)).Build();
+            var session = await agent.StartSessionAsync();
+            foreach (var file in new[] { "a", "b", "c", "d" })
+            {
+                await session.SendAsync($"Read {file}.pdf.");
+            }
+            OnlyAppTools.On = true;
+
+            await session.SendAsync("What did page 1 of the first say?");
+
+            var asked = gateway.ChatRequests[^1];
+            Assert.DoesNotContain("read_result", asked.Body);
+            var first = Messages(asked).Where(m => m.GetProperty("role").GetString() == "tool")
+                .Single(m => m.GetProperty("tool_call_id").GetString() == "c-a").GetProperty("content").GetString()!;
+            Assert.StartsWith("[Earlier result, not repeated here: nc_read_file, 50,000 characters.", first);
+            Assert.EndsWith("To quote or check anything in it, call nc_read_file again and read only the part you need. Do not answer details of it from memory.]", first);
+
+            await session.SendAsync("And page 2?");
+            Assert.DoesNotContain(Messages(gateway.ChatRequests[^1]), m => m.GetProperty("role").GetString() == "tool"
+                && m.GetProperty("content").GetString()!.StartsWith("[Earlier result", StringComparison.Ordinal)); // part A from then on
+        }
+        finally
+        {
+            OnlyAppTools.On = true;
+        }
     }
 
     [Fact]
@@ -469,19 +544,29 @@ public class CompactionTests
         Assert.DoesNotContain("read_result", last.Body); // neither offered nor named once the server took it out
         var sent = Messages(last);
         Assert.Contains(sent, m => m.GetProperty("role").GetString() == "tool" && m.GetProperty("content").GetString()!.Contains("call nc_read_file again with a narrower range"));
-        // Without previews the reads pass the budget, so the oldest turns go, and part A's marker says so.
-        Assert.Contains(sent, m => m.GetProperty("role").GetString() == "system" && m.GetProperty("content").GetString()!.Contains("read the source again or tell the person"));
+        // Without previews the reads pass the budget, so the oldest turns go, and part A's note says so at the end of the question.
+        var question = sent.Last(m => m.GetProperty("role").GetString() == "user").GetProperty("content").GetString()!;
+        Assert.StartsWith("What did page 1 of the first say?\n\n[Note from the app", question);
+        Assert.Contains("read the source again or tell the person", question);
     }
 
     [Fact]
-    public void The_marker_without_read_back_is_part_As()
+    public void The_note_without_read_back_is_part_As()
     {
-        var messages = new List<ChatMessage> { new(ChatRole.System, ContextBuilder.DroppedMarkerReadBack(3)), new(ChatRole.User, "Hi.") };
+        var messages = new List<ChatMessage>
+        {
+            new(ChatRole.User, "Earlier."),
+            new(ChatRole.User, [new TextContent("Hi."), new TextContent(ContextBuilder.NoteBreak + ContextBuilder.DroppedMarkerReadBack(3))]),
+        };
 
         var shown = ContextBuilder.WithoutReadBack(messages, out var changed);
 
         Assert.True(changed);
-        Assert.Equal(ContextBuilder.DroppedMarker(3), shown[0].Text);
+        Assert.Equal("Hi." + ContextBuilder.NoteBreak + ContextBuilder.DroppedMarker(3), shown[1].Text);
+        Assert.Same(messages[0], shown[0]);
+        // The person's own words are never taken for a note, even when they look like one.
+        var typed = new List<ChatMessage> { new(ChatRole.User, ContextBuilder.NoteBreak + ContextBuilder.DroppedMarkerReadBack(3) + " Really?") };
+        Assert.Same(typed, ContextBuilder.WithoutReadBack(typed, out _));
         var plain = new List<ChatMessage> { new(ChatRole.User, "Hi.") };
         Assert.Same(plain, ContextBuilder.WithoutReadBack(plain, out var unchanged));
         Assert.False(unchanged);

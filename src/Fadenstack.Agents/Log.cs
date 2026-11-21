@@ -91,7 +91,7 @@ internal static partial class Log
     internal static partial void FixedPartsLarge(ILogger logger, int tokens, int window);
 
     [LoggerMessage(EventId = 2097, Level = LogLevel.Warning,
-        Message = "read_result was not in the request (a chat stage of the app narrowed the tools, or the tool mode hides them): the history's read-back texts were turned into texts without it. A stage that narrows the tools should keep read_result, which reads only this chat's own transcript; the SDK's other tools are the app's call")]
+        Message = "A chat stage of the app took read_result out of the request: the history keeps earlier results whole or cut and does not point to it. A stage that narrows the tools should keep read_result, which reads only this chat's own transcript; the SDK's other tools are the app's call")]
     internal static partial void ReadBackRemovedByStage(ILogger logger);
 
     [LoggerMessage(EventId = 2094, Level = LogLevel.Warning,
