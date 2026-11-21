@@ -25,7 +25,8 @@ public class MachinePolicyTests
         var policy = MachinePolicy.FromJson("""
             {"server":"https://ai.example.test","standalone":"allowed","endpoints":["http://localhost:11434","https://llm.example.test/v1"],
              "plainHttp":"forbidden","mcp":["notes-db"],"skills":"allowed","webSearch":"forbidden","timestamping":"off",
-             "chatRetention":{"autoDelete":false,"maxAgeDays":30,"maxSessions":100},"contentLogging":"forbidden","auditRetentionDays":90,"supportEmail":"it-help@example.org"}
+             "chatRetention":{"autoDelete":false,"maxAgeDays":30,"maxSessions":100},"contentLogging":"forbidden","auditRetentionDays":90,"supportEmail":"it-help@example.org",
+             "app":{"lanes.browser":"forbidden"}}
             """);
 
         Assert.Equal(PolicyAccess.Forbidden, policy.ContentLogging);
@@ -44,6 +45,35 @@ public class MachinePolicyTests
         Assert.Equal(new ChatRetentionChoice(false, 30, 100), policy.ChatRetention);
         Assert.Equal(MachinePolicy.Keys.OrderBy(k => k), policy.Locked.OrderBy(k => k));
         Assert.Empty(policy.Warnings);
+    }
+
+    [Fact]
+    public void The_apps_own_keys_hold_as_the_file_says_and_fail_closed()
+    {
+        // The owner, 21 Nov: an organisation holds the desktop's browser lane and screen reading off where the person cannot lift it.
+        var policy = MachinePolicy.FromJson("""
+            {"app":{"lanes.browser":"forbidden","screenReading":"allowed","lanes.sites":["intranet.example"],"flag":true,"off":false,
+                    "odd":"maybe","bad name!":"forbidden","huge":"<HUGE>"}}
+            """.Replace("<HUGE>", new string('x', MachinePolicy.MaxAppValueChars + 1)));
+
+        Assert.Equal(PolicyAccess.Forbidden, policy.AppAccess("lanes.browser"));
+        Assert.Equal(PolicyAccess.Allowed, policy.AppAccess("screenReading"));
+        Assert.Equal(PolicyAccess.Allowed, policy.AppAccess("flag"));
+        Assert.Equal(PolicyAccess.Forbidden, policy.AppAccess("off"));
+        Assert.Equal(PolicyAccess.Forbidden, policy.AppAccess("odd")); // a value it does not know narrows
+        Assert.Equal(PolicyAccess.Forbidden, policy.AppAccess("huge")); // too large: unreadable, so forbidden, never lifted
+        Assert.Null(policy.AppAccess("absent")); // not set: the app's own default, and the person decides
+        Assert.Equal(new[] { "intranet.example" }, policy.AppValue("lanes.sites")!.Value.EnumerateArray().Select(e => e.GetString()));
+        Assert.False(policy.App.ContainsKey("bad name!"));
+        Assert.Contains(policy.Warnings, w => w.Contains("other characters"));
+        Assert.DoesNotContain(policy.Warnings, w => w.Contains("xxxx")); // never a value in a warning
+        Assert.Contains("app", policy.Locked);
+
+        // A file that could not be read: every app key is forbidden, so the lane stays off.
+        Assert.Equal(PolicyAccess.Forbidden, MachinePolicy.Unreadable.AppAccess("lanes.browser"));
+        Assert.Null(MachinePolicy.Unreadable.AppValue("lanes.sites"));
+        Assert.Null(MachinePolicy.None.AppAccess("lanes.browser"));
+        Assert.Contains(MachinePolicy.FromJson("""{"app":["x"]}""").Warnings, w => w.Contains("'app' is not an object"));
     }
 
     [Fact]

@@ -64,7 +64,7 @@ public sealed record MachinePolicy
 {
     /// <summary>The known keys, as a policy file names them (declared first: the policies below read it).</summary>
     public static IReadOnlyList<string> Keys { get; } =
-        ["server", "standalone", "endpoints", "plainHttp", "mcp", "skills", "webSearch", "timestamping", "chatRetention", "contentLogging", "auditRetentionDays", "supportEmail"];
+        ["server", "standalone", "endpoints", "plainHttp", "mcp", "skills", "webSearch", "timestamping", "chatRetention", "contentLogging", "auditRetentionDays", "supportEmail", "app"];
 
     /// <summary>No policy at all: everything the person may choose stays theirs.</summary>
     public static MachinePolicy None { get; } = new();
@@ -129,6 +129,44 @@ public sealed record MachinePolicy
     /// host's address and then the SDK's own. TS: <c>supportEmail</c>.
     /// </summary>
     public string? SupportEmail { get; init; }
+
+    /// <summary>
+    /// The app's own keys (<c>app</c>, sdk 0.3.1-rc.4; the owner, 21 Nov: an organisation holds the desktop's browser lane and screen
+    /// reading off in a way the person cannot lift): an object in the same admin-only policy file, whose keys the app defines and reads
+    /// with <see cref="AppAccess"/> or <see cref="AppValue"/>. The SDK checks the form only: names of 1 to 64 of <c>A-Z a-z 0-9 _ . -</c>
+    /// (others are reported and ignored), at most 64 keys, each value at most 16 KB (a larger one counts as unreadable). It holds against
+    /// the person's settings, a server's empty tool list and no server at all, as every key of the file does.
+    /// </summary>
+    public IReadOnlyDictionary<string, JsonElement> App { get; init; } = new Dictionary<string, JsonElement>();
+
+    /// <summary>The policy file could not be read: every app key reads as forbidden (<see cref="Unreadable"/>, a file that is not JSON).</summary>
+    public bool AppClosed { get; init; }
+
+    /// <summary>
+    /// One of the app's own keys as allowed or forbidden (<see cref="App"/>): null when the policy does not set it (the app's own default
+    /// and the person decide); <c>"allowed"</c> or <c>true</c> is allowed; <c>"forbidden"</c>, <c>"off"</c> or <c>false</c> is forbidden, and
+    /// so is any other value (fail closed, as for the SDK's own keys), and every key when the file could not be read.
+    /// </summary>
+    public PolicyAccess? AppAccess(string key)
+    {
+        if (AppClosed)
+        {
+            return PolicyAccess.Forbidden;
+        }
+        if (!App.TryGetValue(key, out var value))
+        {
+            return null;
+        }
+        return value.ValueKind switch
+        {
+            JsonValueKind.True => PolicyAccess.Allowed,
+            JsonValueKind.String when string.Equals(value.GetString(), "allowed", StringComparison.Ordinal) => PolicyAccess.Allowed,
+            _ => PolicyAccess.Forbidden,
+        };
+    }
+
+    /// <summary>One of the app's own keys as the policy file gives it (<see cref="App"/>); null when not set or when the file could not be read.</summary>
+    public JsonElement? AppValue(string key) => !AppClosed && App.TryGetValue(key, out var value) ? value : null;
 
     /// <summary>The keys the policy set itself (the app locks them in its UI and never writes them into the person's settings).</summary>
     public IReadOnlyCollection<string> Locked { get; init; } = Array.Empty<string>();
@@ -226,6 +264,7 @@ public sealed record MachinePolicy
         ContentLogging = PolicyAccess.Forbidden,
         ChatRetention = ChatRetentionChoice.Default, // old chats are deleted as by default; the person cannot turn it off
         AuditRetentionDays = Audit.AuditRetention.DefaultDays,
+        AppClosed = true, // the app's own keys read as forbidden: its browser lane and screen reading stay off
         Locked = Keys.Where(k => k != "server").ToList(),
         Warnings = [why + ": standalone, local MCP, local skills, web search and plain http are forbidden; time-stamps are off."],
     };
@@ -281,9 +320,55 @@ public sealed record MachinePolicy
             ContentLogging = Access(values, "contentLogging", PolicyAccess.Allowed, warnings),
             AuditRetentionDays = values.TryGetValue("auditRetentionDays", out var audit) ? AuditDays(audit, warnings) : null,
             SupportEmail = values.TryGetValue("supportEmail", out var support) ? SupportMail(support, warnings) : null,
+            App = values.TryGetValue("app", out var app) ? AppKeys(app, warnings) : new Dictionary<string, JsonElement>(),
             Locked = locked,
             Warnings = warnings,
         };
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex AppKeyName =
+        new(@"^[A-Za-z0-9_.-]{1,64}\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>The most keys of the app's own section.</summary>
+    internal const int MaxAppKeys = 64;
+
+    /// <summary>The largest value of one app key, as JSON text.</summary>
+    internal const int MaxAppValueChars = 16 * 1024;
+
+    /// <summary>
+    /// The app's own section, checked for its form: a name the app cannot mean is reported and ignored; a value too large is kept as
+    /// unreadable (it reads as forbidden), so a lock is never lifted by a mistake next to it. Never a value in a warning.
+    /// </summary>
+    private static Dictionary<string, JsonElement> AppKeys(JsonElement section, List<string> warnings)
+    {
+        var keys = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        if (section.ValueKind != JsonValueKind.Object)
+        {
+            warnings.Add("'app' is not an object: ignored.");
+            return keys;
+        }
+        foreach (var property in section.EnumerateObject())
+        {
+            if (!AppKeyName.IsMatch(property.Name))
+            {
+                warnings.Add("An 'app' key with a name of other characters, or longer than 64, ignored.");
+                continue;
+            }
+            if (keys.Count >= MaxAppKeys && !keys.ContainsKey(property.Name))
+            {
+                warnings.Add($"'app' holds more than {MaxAppKeys} keys: the rest ignored.");
+                break;
+            }
+            if (property.Value.GetRawText().Length > MaxAppValueChars)
+            {
+                warnings.Add($"'app.{property.Name}' is larger than the SDK reads: it counts as forbidden.");
+                using var unreadable = JsonDocument.Parse("\"unreadable\"");
+                keys[property.Name] = unreadable.RootElement.Clone();
+                continue;
+            }
+            keys[property.Name] = property.Value.Clone();
+        }
+        return keys;
     }
 
     /// <summary>One plain address; anything else is refused and reported (never the value), as if the key were absent.</summary>
