@@ -279,7 +279,7 @@
             <StackPanel Classes="step" Spacing="8" IsVisible="{Binding Step, Converter={x:Static b:WizardIs.In}, ConverterParameter='OwnAccept'}">
                 <TextBlock Classes="title" Text="{v:Text WizardOwnTitle}" TextWrapping="Wrap" />
                 <TextBlock Text="{v:Text WizardOwnDataFlow}" TextWrapping="Wrap" />
-                <TextBlock Name="TimestampLine" Text="{Binding TimestampText}" TextWrapping="Wrap"
+                <TextBlock Text="{Binding TimestampText}" TextWrapping="Wrap"
                            IsVisible="{Binding TimestampText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                 <TextBlock Text="{v:Text WizardOwnProviderTerms}" TextWrapping="Wrap" />
                 <Border Classes="card">

@@ -230,6 +230,22 @@ public class CompactionTests
     }
 
     [Fact]
+    public async Task The_gateways_refusal_inside_a_stream_is_retried_the_same_way()
+    {
+        // Core 0.7.2 rc2: a streamed request gets a 200 stream whose model event is the error, then [DONE]; Faden events may come first.
+        const string inStream = "data: " + """{"error":{"type":"invalid_request_error","code":"context_length_exceeded","message":"The conversation is longer than the model's context window. Try again with less of it, or start a new chat.","param":null}}""" + "\n\n";
+        var gateway = new Gateway(contract: ReadContract) { ContextLength = 32_768 }
+            .Then(Gateway.Custom("faden.pii", new { entities = new { } }), inStream, FakeServer.Done).Says("Fine.");
+        using var agent = gateway.Builder().Build();
+        var session = await agent.StartSessionAsync();
+
+        var result = await session.SendAsync("Hello.");
+
+        Assert.Equal("Fine.", result.Text);
+        Assert.Equal(2, gateway.ChatRequests.Count);
+    }
+
+    [Fact]
     public async Task A_second_refusal_ends_the_turn_as_today()
     {
         var gateway = new Gateway(contract: ReadContract) { ContextLength = 32_768 }.Then(Overflow).Then(Overflow);
