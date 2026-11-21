@@ -9,6 +9,20 @@ public class FadenstackException : Exception
     public FadenstackException(string message, Exception? inner = null) : base(message, inner)
     {
     }
+
+    /// <summary>
+    /// The error came from the person's own AI endpoint (standalone mode), not from a Fadenstack server (sdk 0.3.1-rc.4). Its
+    /// <see cref="Exception.Message"/> is then the SDK's own sentence with the status and a checked code only.
+    /// </summary>
+    public bool FromEndpoint { get; internal set; }
+
+    /// <summary>
+    /// What the endpoint itself said about the error (cut to 300 characters, control characters removed), or null. It can echo what
+    /// was sent -- the model's raw arguments, what the person wrote (Ollama's <c>error parsing tool call: raw='…'</c>) -- so it is kept
+    /// out of <see cref="Exception.Message"/>, the SDK never logs or shows it, and a host that logs it decides that itself (OWASP
+    /// ASVS 5.0 V16.2, V16.5.1).
+    /// </summary>
+    public string? EndpointMessage { get; internal set; }
 }
 
 /// <summary>The server answered with an error: its status, and the OpenAI-shaped error's fields.</summary>
@@ -55,7 +69,9 @@ public class FadenstackApiException : FadenstackException
     /// The gateway refused a picture part (core 0.7.1 rc23): a 400 whose code is <see cref="ErrorCodes.PictureTypeNotAllowed"/>,
     /// <see cref="ErrorCodes.PictureMissing"/> or <see cref="ErrorCodes.EmbedsNotAllowed"/>; null for any other error. TypeScript: <c>pictureRefusalOf(error)</c>.
     /// </summary>
-    public PictureRefusal? PictureRefusal => (int)Status != 400 ? null
+    public PictureRefusal? PictureRefusal =>
+        (int)Status == 403 && string.Equals(Code, ErrorCodes.PiiPicturesRefused, StringComparison.Ordinal) ? Fadenstack.PictureRefusal.NotChecked
+        : (int)Status != 400 ? null
         : string.Equals(Code, ErrorCodes.PictureTypeNotAllowed, StringComparison.Ordinal) ? Fadenstack.PictureRefusal.Type
         : string.Equals(Code, ErrorCodes.PictureMissing, StringComparison.Ordinal) ? Fadenstack.PictureRefusal.Missing
         : string.Equals(Code, ErrorCodes.EmbedsNotAllowed, StringComparison.Ordinal) ? Fadenstack.PictureRefusal.Embeds
@@ -86,6 +102,12 @@ public enum PictureRefusal
 
     /// <summary><c>embeds_not_allowed</c>: an <c>image_embeds</c> or <c>audio_embeds</c> part.</summary>
     Embeds,
+
+    /// <summary>
+    /// <c>pii_pictures_refused</c> (403, core 0.7.2): pictures are not checked for personal data, and the organisation does not send them
+    /// unchecked. The message goes without the picture (sdk 0.3.1-rc.4).
+    /// </summary>
+    NotChecked,
 }
 
 /// <summary>Error codes the server sends that an app may act on (<see cref="FadenstackApiException.Code"/>).</summary>
@@ -115,6 +137,18 @@ public static class ErrorCodes
 
     /// <summary>400 (core 0.7.1 rc23): an <c>image_embeds</c> or <c>audio_embeds</c> part. TypeScript: <c>ErrorCodes.embedsNotAllowed</c>.</summary>
     public const string EmbedsNotAllowed = "embeds_not_allowed";
+
+    /// <summary>
+    /// 403 (core 0.7.2): with personal-data checks on, the organisation refuses pictures, which are not checked (an administrator's
+    /// setting); nothing was sent. TypeScript: <c>ErrorCodes.piiPicturesRefused</c>.
+    /// </summary>
+    public const string PiiPicturesRefused = "pii_pictures_refused";
+
+    /// <summary>
+    /// 400 (core 0.7.2, and OpenAI's own code): the request is longer than the model's context. The SDK builds the request again
+    /// smaller once. TypeScript: <c>ErrorCodes.contextLengthExceeded</c>.
+    /// </summary>
+    public const string ContextLengthExceeded = "context_length_exceeded";
 }
 
 /// <summary>401: no or a bad token. For an agent: sign in again.</summary>

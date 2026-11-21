@@ -82,13 +82,13 @@ internal sealed class StreamAssembler
         {
             // OpenAI's {"error": {...}}; Ollama's {"error": "..."}
             throw error.ValueKind == JsonValueKind.String
-                ? new FadenstackStreamException(error.GetString() is { Length: > 0 } m ? m : "The answer broke off.", null)
-                : new FadenstackStreamException(ChatWire.Str(error, "message") ?? "The answer broke off.", ChatWire.CodeText(error));
+                ? StreamError(error.GetString(), null)
+                : StreamError(ChatWire.Str(error, "message"), ChatWire.CodeText(error));
         }
         if (!_gateway && ChatWire.Str(root, "object") == "error" && !hasChoices)
         {
             // vLLM's and SGLang's {"object": "error", "message": ...}
-            throw new FadenstackStreamException(ChatWire.Str(root, "message") ?? "The answer broke off.", ChatWire.Str(root, "type"));
+            throw StreamError(ChatWire.Str(root, "message"), ChatWire.Str(root, "type"));
         }
         _responseId ??= ChatWire.Str(root, "id");
         _model ??= ChatWire.Str(root, "model");
@@ -180,6 +180,24 @@ internal sealed class StreamAssembler
 
     private static FadenstackStreamException NotAnAnswer() =>
         new("The answer broke off: the server sent something that is not part of an answer.", "invalid_stream");
+
+    /// <summary>
+    /// An error inside the stream. The gateway's words are the server's own, as before. An endpoint's are kept out of the message
+    /// (sdk 0.3.1-rc.4; ASVS 5.0 V16): they can echo what was sent, so they go to <see cref="FadenstackException.EndpointMessage"/>.
+    /// </summary>
+    private FadenstackStreamException StreamError(string? text, string? code)
+    {
+        if (_gateway)
+        {
+            return new FadenstackStreamException(text is { Length: > 0 } ? text : "The answer broke off.", code);
+        }
+        var safe = Endpoints.EndpointTransport.SafeCode(code);
+        return new FadenstackStreamException("The endpoint's answer broke off" + (safe is null ? "." : ": " + safe), safe)
+        {
+            FromEndpoint = true,
+            EndpointMessage = Endpoints.EndpointTransport.CleanText(text),
+        };
+    }
 
     /// <summary>
     /// Adds a tool call's chunk. A chunk names its call by <c>index</c> (the gateway always does); one without an index belongs

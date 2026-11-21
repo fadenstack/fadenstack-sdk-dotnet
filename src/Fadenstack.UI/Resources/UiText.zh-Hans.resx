@@ -601,6 +601,30 @@
   <data name="EmbedsNotAllowed" xml:space="preserve">
     <value>服务器不接受这种形式的图片。</value>
   </data>
+  <data name="PicturesRefusedUnchecked" xml:space="preserve">
+    <value>图片不会检查个人数据，您的组织不会发送未经检查的图片。请移除图片后重新发送。</value>
+  </data>
+  <data name="PicturesUncheckedOne" xml:space="preserve">
+    <value>图片不会检查个人数据，因此该图片已按原样发送给模型。</value>
+  </data>
+  <data name="PicturesUncheckedNamed" xml:space="preserve">
+    <value>图片不会检查个人数据，因此 {0} 已按原样发送给模型。</value>
+  </data>
+  <data name="PicturesUncheckedMany" xml:space="preserve">
+    <value>图片不会检查个人数据，因此 {0} 张图片已按原样发送给模型。</value>
+  </data>
+  <data name="FailureTooLong" xml:space="preserve">
+    <value>此聊天对模型来说太长。请开始新的聊天，或发送更短的消息。</value>
+  </data>
+  <data name="FailureServerError" xml:space="preserve">
+    <value>AI 服务器无法回答（错误 {0}）。请重试。</value>
+  </data>
+  <data name="FailureBrokeOff" xml:space="preserve">
+    <value>回答中断了。请重试。</value>
+  </data>
+  <data name="FailureGeneric" xml:space="preserve">
+    <value>出了点问题。请重试。</value>
+  </data>
   <data name="About" xml:space="preserve">
     <value>关于</value>
   </data>
@@ -1215,6 +1239,12 @@
   </data>
   <data name="WizardOwnDataFlow" xml:space="preserve">
     <value>您写的内容会发送到您选择的 AI 服务器，它的回答也来自那里。不会向 Fadenstack 发送任何内容。</value>
+  </data>
+  <data name="WizardOwnTimestamp" xml:space="preserve">
+    <value>为给其标记的记录注明日期，代理会将每条记录的指纹（哈希值）而非其内容发送到 DigiCert 的时间戳服务，该服务也会看到您的 IP 地址；您组织的策略可以指定其他服务或关闭时间戳。</value>
+  </data>
+  <data name="WizardOwnTimestampOther" xml:space="preserve">
+    <value>为给其标记的记录注明日期，代理会将每条记录的指纹（哈希值）而非其内容发送到您组织设定的时间戳服务（{0}），该服务也会看到您的 IP 地址。</value>
   </data>
   <data name="WizardOwnProviderTerms" xml:space="preserve">
     <value>提供商的条款由您与提供商之间约定。</value>

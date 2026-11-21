@@ -219,8 +219,9 @@ public class EndpointClientTests
     [InlineData("data: {\"error\":{\"message\":\"model crashed\",\"code\":\"internal\"}}\n\n", "model crashed")]
     [InlineData("data: {\"error\":\"out of memory\"}\n\n", "out of memory")]
     [InlineData("data: {\"object\":\"error\",\"message\":\"bad input\",\"type\":\"BadRequestError\"}\n\n", "bad input")]
-    public async Task An_error_inside_the_stream_breaks_it_off_with_the_servers_words(string sse, string message)
+    public async Task An_error_inside_the_stream_breaks_it_off_and_keeps_the_endpoints_words_out_of_the_message(string sse, string message)
     {
+        // rc.4 (ASVS 5.0 V16): an endpoint's words can echo what was sent; only EndpointMessage holds them.
         var (client, fake) = Make();
         fake.Intercept = _ => new HttpResponseMessage(HttpStatusCode.OK)
         {
@@ -228,7 +229,29 @@ public class EndpointClientTests
         };
 
         var e = await Assert.ThrowsAsync<FadenstackStreamException>(() => StreamAsync(client));
-        Assert.Equal(message, e.Message);
+        Assert.StartsWith("The endpoint's answer broke off", e.Message);
+        Assert.DoesNotContain(message, e.Message);
+        Assert.Equal((true, message), (e.FromEndpoint, e.EndpointMessage));
+    }
+
+    [Theory]
+    [InlineData(500, "{\"error\":\"error parsing tool call: raw='{\\\"iban\\\":\\\"DE02120300000000202051\\\"}', err=x\"}")]
+    [InlineData(400, "{\"error\":{\"message\":\"Invalid 'messages[3].content': Herr Mustermann\",\"type\":\"invalid_request_error\",\"code\":\"bad value: Herr Mustermann\"}}")]
+    [InlineData(502, "<html>upstream for Herr Mustermann DE02120300000000202051</html>")]
+    public async Task An_endpoints_error_text_stays_out_of_the_message_and_its_code_only_when_it_is_a_plain_token(int status, string body)
+    {
+        var (client, fake) = Make();
+        fake.Intercept = _ => OpenAiFake.Error(status, body);
+
+        var e = await Assert.ThrowsAnyAsync<FadenstackApiException>(() => StreamAsync(client));
+
+        Assert.DoesNotContain("Mustermann", e.Message);
+        Assert.DoesNotContain("DE0212", e.Message);
+        Assert.True(e.FromEndpoint);
+        Assert.NotNull(e.EndpointMessage);
+        Assert.True(e.EndpointMessage!.Length <= 303 && !e.EndpointMessage.Any(char.IsControl));
+        Assert.True(e.Code is null or "invalid_request_error"); // "bad value: Herr Mustermann" is no code
+        Assert.Contains(((int)status).ToString(System.Globalization.CultureInfo.InvariantCulture), e.Message);
     }
 
     [Theory]

@@ -601,6 +601,30 @@
   <data name="EmbedsNotAllowed" xml:space="preserve">
     <value>Der Server nimmt Bilder in dieser Form nicht an.</value>
   </data>
+  <data name="PicturesRefusedUnchecked" xml:space="preserve">
+    <value>Bilder werden nicht auf personenbezogene Daten geprüft, und Ihre Organisation sendet sie nicht ungeprüft. Entfernen Sie das Bild und senden Sie erneut.</value>
+  </data>
+  <data name="PicturesUncheckedOne" xml:space="preserve">
+    <value>Bilder werden nicht auf personenbezogene Daten geprüft; das Bild ging deshalb unverändert an das Modell.</value>
+  </data>
+  <data name="PicturesUncheckedNamed" xml:space="preserve">
+    <value>Bilder werden nicht auf personenbezogene Daten geprüft; {0} ging deshalb unverändert an das Modell.</value>
+  </data>
+  <data name="PicturesUncheckedMany" xml:space="preserve">
+    <value>Bilder werden nicht auf personenbezogene Daten geprüft; {0} Bilder gingen deshalb unverändert an das Modell.</value>
+  </data>
+  <data name="FailureTooLong" xml:space="preserve">
+    <value>Dieser Chat ist für das Modell zu lang. Beginnen Sie einen neuen Chat oder senden Sie eine kürzere Nachricht.</value>
+  </data>
+  <data name="FailureServerError" xml:space="preserve">
+    <value>Der KI-Server konnte nicht antworten (Fehler {0}). Versuchen Sie es erneut.</value>
+  </data>
+  <data name="FailureBrokeOff" xml:space="preserve">
+    <value>Die Antwort brach ab. Versuchen Sie es erneut.</value>
+  </data>
+  <data name="FailureGeneric" xml:space="preserve">
+    <value>Etwas ist schiefgelaufen. Versuchen Sie es erneut.</value>
+  </data>
   <data name="About" xml:space="preserve">
     <value>Info</value>
   </data>
@@ -1215,6 +1239,12 @@
   </data>
   <data name="WizardOwnDataFlow" xml:space="preserve">
     <value>Was Sie schreiben, geht an den KI-Server, den Sie wählen, und seine Antworten kommen von dort. Nichts geht an Fadenstack.</value>
+  </data>
+  <data name="WizardOwnTimestamp" xml:space="preserve">
+    <value>Um die Nachweise seiner Kennzeichnungen zu datieren, sendet der Agent einen Fingerabdruck (Hashwert) jedes Nachweises, nicht seinen Inhalt, an den Zeitstempeldienst von DigiCert, der dabei auch Ihre IP-Adresse sieht; die Richtlinie Ihrer Organisation kann einen anderen Dienst festlegen oder die Zeitstempel abschalten.</value>
+  </data>
+  <data name="WizardOwnTimestampOther" xml:space="preserve">
+    <value>Um die Nachweise seiner Kennzeichnungen zu datieren, sendet der Agent einen Fingerabdruck (Hashwert) jedes Nachweises, nicht seinen Inhalt, an den von Ihrer Organisation festgelegten Zeitstempeldienst ({0}), der dabei auch Ihre IP-Adresse sieht.</value>
   </data>
   <data name="WizardOwnProviderTerms" xml:space="preserve">
     <value>Die Bedingungen des Anbieters gelten zwischen Ihnen und dem Anbieter.</value>

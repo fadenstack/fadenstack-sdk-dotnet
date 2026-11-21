@@ -582,7 +582,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
             }
             if (unsaid is not null)
             {
-                Error = unsaid.Message;
+                Error = ErrorText(unsaid);
             }
             return false;
         }
@@ -592,7 +592,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         }
         catch (Exception e)
         {
-            Error = e.Message;
+            Error = ErrorText(e);
             return false;
         }
         finally
@@ -835,11 +835,11 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         catch (FadenstackSignInRequiredException e)
         {
             SignInRequired = true;
-            Error = e.Message;
+            Error = ErrorText(e);
         }
         catch (Exception e)
         {
-            Error = e.Message;
+            Error = ErrorText(e);
         }
     }
 
@@ -874,7 +874,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
                 {
                     if (!stop.IsCancellationRequested)
                     {
-                        Error = e.Message;
+                        Error = HostErrorText(e);
                     }
                     return;
                 }
@@ -917,7 +917,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
                 }
                 catch (Exception e)
                 {
-                    started.Fail(e.Message, _options.Clock());
+                    started.Fail(HostErrorText(e), _options.Clock());
                     return;
                 }
                 finally
@@ -984,7 +984,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
                 {
                     if (!stop.IsCancellationRequested)
                     {
-                        Error = e.Message;
+                        Error = HostErrorText(e);
                     }
                     return null;
                 }
@@ -1025,7 +1025,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         }
         catch (Exception e)
         {
-            Error = e.Message;
+            Error = HostErrorText(e);
         }
     }
 
@@ -1041,7 +1041,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         }
         catch (Exception e)
         {
-            Error = e.Message;
+            Error = HostErrorText(e);
         }
     }
 
@@ -1172,7 +1172,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         }
         catch (Exception e)
         {
-            Error = e.Message;
+            Error = ErrorText(e);
         }
     }
 
@@ -1239,14 +1239,18 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
     /// <summary>The sentence for a refused picture, in the panel's language.</summary>
     private string PictureSentence(PictureProblem problem) => problem == PictureProblem.Missing ? Strings.PictureMissing : Strings.PictureTypeNotAllowed;
 
-    /// <summary>What a failed turn says: a picture the gateway refused in plain words, in the panel's language; otherwise the error's own message.</summary>
-    private string ErrorText(Exception e) => FadenstackApiException.PictureRefusalOf(e) switch
-    {
-        PictureRefusal.Type => Strings.PictureTypeNotAllowed,
-        PictureRefusal.Missing => Strings.PictureMissing,
-        PictureRefusal.Embeds => Strings.EmbedsNotAllowed,
-        _ => e.Message,
-    };
+    /// <summary>
+    /// What a failed turn says, in the panel's language (<see cref="UiStrings.FailureText"/>, sdk 0.3.1-rc.4): never an endpoint's raw words
+    /// or an exception's message, which can echo what was sent; a Fadenstack server's refusal keeps the server's own words.
+    /// </summary>
+    private string ErrorText(Exception e) => Strings.FailureText(e);
+
+    /// <summary>
+    /// What a host's own hook says when it throws (before a send or a command, the turn's gate, a context provider): its message, as
+    /// the host wrote it for the person, as before. An SDK error that comes up through the hook gets <see cref="UiStrings.FailureText"/>.
+    /// </summary>
+    private string HostErrorText(Exception e) =>
+        e is FadenstackException || e.InnerException is FadenstackException || string.IsNullOrWhiteSpace(e.Message) ? Strings.FailureText(e) : e.Message;
 
     private static readonly System.Text.RegularExpressions.Regex CodePattern =
         new(@"^[A-Za-z0-9_.:-]{1,64}\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
@@ -1374,7 +1378,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         catch (Exception e)
         {
             // Not told: the grant runs on at the server until its time; the chat's next turn ends it first.
-            Error = e.Message;
+            Error = ErrorText(e);
         }
     }
 
@@ -1702,7 +1706,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         }
         catch (Exception e)
         {
-            Error = e.Message;
+            Error = ErrorText(e);
         }
     }
 
@@ -1763,7 +1767,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
                     var title = a.Title;
-                    _batcher.Enqueue(() => turn.AddPart(Parts.NoticePart.Localized(Strings, Parts.NoticeSeverity.Warning, s => (s.NotAttached(title), e.Message, null))));
+                    _batcher.Enqueue(() => turn.AddPart(Parts.NoticePart.Localized(Strings, Parts.NoticeSeverity.Warning, s => (s.NotAttached(title), HostErrorText(e), null))));
                 }
             }
             if (_session is null)
@@ -1792,7 +1796,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
             _batcher.Enqueue(() =>
             {
                 SignInRequired = true;
-                turn.Fail(e.Message, _options.Clock(), ErrorCodeOf(e));
+                turn.Fail(ErrorText(e), _options.Clock(), ErrorCodeOf(e));
             });
         }
         catch (Exception e)
@@ -1832,7 +1836,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
             _batcher.Enqueue(() =>
             {
                 SignInRequired = true;
-                turn.Fail(e.Message, _options.Clock(), ErrorCodeOf(e));
+                turn.Fail(ErrorText(e), _options.Clock(), ErrorCodeOf(e));
             });
         }
         catch (Exception e)

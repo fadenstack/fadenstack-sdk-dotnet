@@ -933,6 +933,108 @@ public sealed class UiStrings
     /// <summary>The gateway does not take pictures given as embeddings (<c>embeds_not_allowed</c>).</summary>
     public string EmbedsNotAllowed => Text();
 
+    /// <summary>The organisation refuses pictures, which are not checked for personal data (<c>pii_pictures_refused</c>, core 0.7.2).</summary>
+    public string PicturesRefusedUnchecked => Text();
+
+    /// <summary>The note under an answer: one picture went to the model unchecked for personal data (core 0.7.2), no name.</summary>
+    public string PicturesUncheckedOne => Text();
+
+    /// <summary>The same note for one picture with its name.</summary>
+    public string PicturesUncheckedNamed(string name) => Fill(name);
+
+    /// <summary>The same note for several pictures.</summary>
+    public string PicturesUncheckedMany(int count) => Fill(count);
+
+    /// <summary>The note for <paramref name="count"/> unchecked pictures, named when there is one and its name is known.</summary>
+    public string PicturesUnchecked(int count, string? name = null) =>
+        count > 1 ? PicturesUncheckedMany(count) : string.IsNullOrWhiteSpace(name) ? PicturesUncheckedOne : PicturesUncheckedNamed(name!.Trim());
+
+    /// <summary>"This chat is too long for the model. Start a new chat, or send a shorter message."</summary>
+    public string FailureTooLong => Text();
+
+    /// <summary>"The AI server could not answer (error {0}). Try again." (the person's own AI)</summary>
+    public string FailureServerError(int status) => Fill(status);
+
+    /// <summary>"The answer broke off. Try again." (the person's own AI)</summary>
+    public string FailureBrokeOff => Text();
+
+    /// <summary>"Something went wrong. Try again."</summary>
+    public string FailureGeneric => Text();
+
+    /// <summary>
+    /// What a person is told about a failure, in the panel's language (sdk 0.3.1-rc.4; OWASP ASVS 5.0 V16.5.1): one sentence per kind
+    /// the SDK knows -- a key or an origin refused, too many requests, a chat too long for the model, a model or an API not there, a
+    /// server not reachable or not trusted, a sign-in that ended, a picture refused -- and the status alone for another error of the
+    /// person's own AI. A Fadenstack server's refusal keeps the server's own words, written for the person. Anything else, an app's
+    /// own exceptions included, gets <see cref="FailureGeneric"/>: the exception's message is never shown, since it can hold a path,
+    /// a name or what the person wrote. The chat uses it for a failed turn; an app can use it for its own error lines. TS: <c>failureText(strings, error)</c>.
+    /// </summary>
+    public string FailureText(Exception? error)
+    {
+        var known = FirstOfSdk(error);
+        switch (known)
+        {
+            case null:
+                return FailureGeneric;
+            case FadenstackApiException { PictureRefusal: { } refusal }:
+                return refusal switch
+                {
+                    PictureRefusal.Type => PictureTypeNotAllowed,
+                    PictureRefusal.Missing => PictureMissing,
+                    PictureRefusal.Embeds => EmbedsNotAllowed,
+                    _ => PicturesRefusedUnchecked,
+                };
+            case FadenstackApiException { IsImagesDisabled: true }:
+                return ImagesDisabled;
+            case Endpoints.EndpointKeyRejectedException:
+                return WizardProblem(Endpoints.EndpointProblem.KeyRejected);
+            case Endpoints.EndpointOriginRefusedException:
+                return WizardProblem(Endpoints.EndpointProblem.OriginRefused);
+            case Endpoints.EndpointModelNotFoundException:
+                return WizardProblem(Endpoints.EndpointProblem.ModelNotFound);
+            case Endpoints.EndpointNotCompatibleException:
+                return WizardProblem(Endpoints.EndpointProblem.NotCompatible);
+            case Endpoints.EndpointContextLengthException:
+                return FailureTooLong;
+            case FadenstackApiException { FromEndpoint: true, Code: ErrorCodes.ContextLengthExceeded }:
+                return FailureTooLong;
+            case FadenstackRateLimitedException { FromEndpoint: true }: // the server's own 429 (a budget used up) keeps its words
+                return WizardProblem(Endpoints.EndpointProblem.RateLimited);
+            case Endpoints.EndpointPlainHttpRefusedException:
+                return WizardProblem(Endpoints.EndpointProblem.PlainHttpRefused);
+            case ServerCertificateException:
+                return WizardProblem(Endpoints.EndpointProblem.CertificateNotTrusted);
+            case FadenstackUnreachableException:
+                return WizardProblem(Endpoints.EndpointProblem.Unreachable);
+            case FadenstackSignInRequiredException:
+                return WizardSignInEnded;
+            case FadenstackStreamException { FromEndpoint: true, Code: ErrorCodes.ContextLengthExceeded }:
+                return FailureTooLong;
+            case FadenstackStreamException { FromEndpoint: true }:
+                return FailureBrokeOff;
+            case FadenstackApiException { FromEndpoint: true } endpoint:
+                return FailureServerError((int)endpoint.Status);
+            case FadenstackApiException or FadenstackStreamException when !string.IsNullOrWhiteSpace(known.Message):
+                return known.Message; // the Fadenstack server's own words for the person (a refusal names its cause)
+            default:
+                return FailureGeneric;
+        }
+    }
+
+    // The first of the SDK's own errors in the chain (an app's wrapper, an AggregateException), or null.
+    private static FadenstackException? FirstOfSdk(Exception? error)
+    {
+        for (var depth = 0; error is not null && depth < 8; depth++)
+        {
+            if (error is FadenstackException sdk)
+            {
+                return sdk;
+            }
+            error = error is AggregateException { InnerExceptions.Count: 1 } one ? one.InnerExceptions[0] : error.InnerException;
+        }
+        return null;
+    }
+
     // -- About (the settings' last item) --------------------------------------------------------------
 
     /// <summary>The settings' last item, and the heading of what it opens.</summary>

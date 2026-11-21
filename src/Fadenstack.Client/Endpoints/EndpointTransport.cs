@@ -313,10 +313,22 @@ internal sealed class EndpointTransport : IDisposable
     /// <summary>The typed error for an error answer (review R2: the 429 stays a <see cref="FadenstackRateLimitedException"/>).</summary>
     internal static FadenstackException ToException(HttpResponseMessage response, string body, bool keySent)
     {
+        var error = Classify(response, body, keySent, out var endpointText);
+        error.FromEndpoint = true;
+        error.EndpointMessage = endpointText;
+        return error;
+    }
+
+    // The endpoint's own words decide the kind (a context or model error), but never go into the message: they can echo what was
+    // sent (Ollama's "error parsing tool call: raw='{…}'"), and a message reaches logs and screens (sdk 0.3.1-rc.4; ASVS 5.0 V16).
+    private static FadenstackException Classify(HttpResponseMessage response, string body, bool keySent, out string? endpointText)
+    {
         var status = response.StatusCode;
-        var (message, code) = Parse(body, $"{(int)status} {response.ReasonPhrase}");
-        var said = (message + " " + code).ToLowerInvariant();
-        var detail = string.IsNullOrWhiteSpace(message) ? "" : ": " + message;
+        var (message, rawCode) = Parse(body, "");
+        endpointText = CleanText(message);
+        var code = SafeCode(rawCode);
+        var said = (message + " " + rawCode).ToLowerInvariant();
+        var detail = code is null ? "" : ": " + code;
         switch ((int)status)
         {
             case 401:
@@ -332,11 +344,11 @@ internal sealed class EndpointTransport : IDisposable
         }
         if (IsContextLength(said))
         {
-            return new EndpointContextLengthException(status, "The request is longer than the model's context" + detail, code);
+            return new EndpointContextLengthException(status, $"The request is longer than the model's context ({(int)status})" + detail, code);
         }
-        if (IsModelNotFound(said, code))
+        if (IsModelNotFound(said, rawCode))
         {
-            return new EndpointModelNotFoundException(status, "The endpoint does not have that model" + detail, code);
+            return new EndpointModelNotFoundException(status, $"The endpoint does not have that model ({(int)status})" + detail, code);
         }
         if ((int)status is 404 or 405)
         {
@@ -344,6 +356,23 @@ internal sealed class EndpointTransport : IDisposable
                 $"No OpenAI-compatible chat API at this address ({(int)status}): check the base, which includes /v1" + detail, code);
         }
         return new FadenstackApiException(status, $"The endpoint answered {(int)status}" + detail, code);
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex CodePattern =
+        new(@"^[A-Za-z0-9_.:-]{1,64}\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>An endpoint's error code when it is a plain token (<c>A-Za-z0-9_.:-</c>, at most 64 characters), else null: a code can be any text.</summary>
+    internal static string? SafeCode(string? code) => code is not null && CodePattern.IsMatch(code) ? code : null;
+
+    /// <summary>The endpoint's text for <see cref="FadenstackException.EndpointMessage"/>: control characters out, at most 300 characters; null when empty.</summary>
+    internal static string? CleanText(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+        var clean = new string(text!.Select(c => char.IsControl(c) ? ' ' : c).ToArray()).Trim();
+        return clean.Length == 0 ? null : Truncate(clean);
     }
 
     private static bool IsContextLength(string said) =>

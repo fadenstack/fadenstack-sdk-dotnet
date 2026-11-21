@@ -744,6 +744,38 @@
     <value>The server does not accept pictures in this form.</value>
     <comment>Said when the gateway refuses pictures given as embeddings (embeds_not_allowed)</comment>
   </data>
+  <data name="PicturesRefusedUnchecked" xml:space="preserve">
+    <value>Pictures are not checked for personal data, and your organisation does not send them unchecked. Remove the picture and send again.</value>
+    <comment>The server refused a picture: pii_pictures_refused (core 0.7.2). Compliance's text, 21 Nov (§1.2a); German is binding.</comment>
+  </data>
+  <data name="PicturesUncheckedOne" xml:space="preserve">
+    <value>Pictures are not checked for personal data, so the picture went to the model as it is.</value>
+    <comment>Note under the answer (faden.pii_pictures_unchecked, core 0.7.2): one picture, no name. Compliance's text (§1.1).</comment>
+  </data>
+  <data name="PicturesUncheckedNamed" xml:space="preserve">
+    <value>Pictures are not checked for personal data, so {0} went to the model as it is.</value>
+    <comment>The same note: one picture with its name {0}. Compliance's text (§1.1).</comment>
+  </data>
+  <data name="PicturesUncheckedMany" xml:space="preserve">
+    <value>Pictures are not checked for personal data, so {0} pictures went to the model as they are.</value>
+    <comment>The same note: {0} pictures (2 or more). Compliance's text (§1.1).</comment>
+  </data>
+  <data name="FailureTooLong" xml:space="preserve">
+    <value>This chat is too long for the model. Start a new chat, or send a shorter message.</value>
+    <comment>A failed turn: the request is longer than the model's context (sdk 0.3.1-rc.4, FailureText).</comment>
+  </data>
+  <data name="FailureServerError" xml:space="preserve">
+    <value>The AI server could not answer (error {0}). Try again.</value>
+    <comment>A failed turn: the person's own AI server answered with an error; {0} the HTTP status (sdk 0.3.1-rc.4, FailureText).</comment>
+  </data>
+  <data name="FailureBrokeOff" xml:space="preserve">
+    <value>The answer broke off. Try again.</value>
+    <comment>A failed turn: the person's own AI server's answer broke off (sdk 0.3.1-rc.4, FailureText).</comment>
+  </data>
+  <data name="FailureGeneric" xml:space="preserve">
+    <value>Something went wrong. Try again.</value>
+    <comment>A failure the SDK has no sentence of its own for; the exception's message is never shown (sdk 0.3.1-rc.4, FailureText; ASVS 5.0 V16.5.1).</comment>
+  </data>
   <data name="About" xml:space="preserve">
     <value>About</value>
     <comment>The settings menu's last item, and the heading of what it opens (the agent, the app, the SDK, the server, links)</comment>
@@ -1463,6 +1495,14 @@
   </data>
   <data name="WizardOwnDataFlow" xml:space="preserve">
     <value>What you write goes to the AI server you choose, and its answers come from there. Nothing goes to Fadenstack.</value>
+  </data>
+  <data name="WizardOwnTimestamp" xml:space="preserve">
+    <value>To date the records of its marks, the agent sends a fingerprint (hash) of each record, not its content, to DigiCert's time-stamp service, which also sees your IP address; your organisation's policy can name another service or switch time-stamps off.</value>
+    <comment>Under the data-flow line, only when the app time-stamps (policy timestamping not off). Compliance's text, 21 Nov (texts-core072rc2-sdk-rc4 §3, variant A); German is binding.</comment>
+  </data>
+  <data name="WizardOwnTimestampOther" xml:space="preserve">
+    <value>To date the records of its marks, the agent sends a fingerprint (hash) of each record, not its content, to the time-stamp service your organisation set ({0}), which also sees your IP address.</value>
+    <comment>Variant B: the policy names its own time-stamp service; {0} its host name only. Compliance's text, 21 Nov; German is binding.</comment>
   </data>
   <data name="WizardOwnProviderTerms" xml:space="preserve">
     <value>The provider's terms are between you and the provider.</value>

@@ -601,6 +601,30 @@
   <data name="EmbedsNotAllowed" xml:space="preserve">
     <value>El servidor no acepta imágenes en esta forma.</value>
   </data>
+  <data name="PicturesRefusedUnchecked" xml:space="preserve">
+    <value>Las imágenes no se revisan en busca de datos personales, y su organización no las envía sin revisar. Quite la imagen y vuelva a enviar.</value>
+  </data>
+  <data name="PicturesUncheckedOne" xml:space="preserve">
+    <value>Las imágenes no se revisan en busca de datos personales; por eso la imagen llegó al modelo tal cual.</value>
+  </data>
+  <data name="PicturesUncheckedNamed" xml:space="preserve">
+    <value>Las imágenes no se revisan en busca de datos personales; por eso {0} llegó al modelo tal cual.</value>
+  </data>
+  <data name="PicturesUncheckedMany" xml:space="preserve">
+    <value>Las imágenes no se revisan en busca de datos personales; por eso {0} imágenes llegaron al modelo tal cual.</value>
+  </data>
+  <data name="FailureTooLong" xml:space="preserve">
+    <value>Este chat es demasiado largo para el modelo. Empiece un chat nuevo o envíe un mensaje más corto.</value>
+  </data>
+  <data name="FailureServerError" xml:space="preserve">
+    <value>El servidor de IA no pudo responder (error {0}). Inténtelo de nuevo.</value>
+  </data>
+  <data name="FailureBrokeOff" xml:space="preserve">
+    <value>La respuesta se interrumpió. Inténtelo de nuevo.</value>
+  </data>
+  <data name="FailureGeneric" xml:space="preserve">
+    <value>Algo salió mal. Inténtelo de nuevo.</value>
+  </data>
   <data name="About" xml:space="preserve">
     <value>Acerca de</value>
   </data>
@@ -1215,6 +1239,12 @@
   </data>
   <data name="WizardOwnDataFlow" xml:space="preserve">
     <value>Lo que escribe va al servidor de IA que usted elige, y sus respuestas vienen de allí. Nada va a Fadenstack.</value>
+  </data>
+  <data name="WizardOwnTimestamp" xml:space="preserve">
+    <value>Para fechar los registros de sus marcas, el agente envía una huella (hash) de cada registro, no su contenido, al servicio de sellado de tiempo de DigiCert, que también ve su dirección IP; la política de su organización puede indicar otro servicio o desactivar los sellos de tiempo.</value>
+  </data>
+  <data name="WizardOwnTimestampOther" xml:space="preserve">
+    <value>Para fechar los registros de sus marcas, el agente envía una huella (hash) de cada registro, no su contenido, al servicio de sellado de tiempo que fijó su organización ({0}), que también ve su dirección IP.</value>
   </data>
   <data name="WizardOwnProviderTerms" xml:space="preserve">
     <value>Las condiciones del proveedor son un asunto entre usted y el proveedor.</value>

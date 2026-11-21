@@ -601,6 +601,30 @@
   <data name="EmbedsNotAllowed" xml:space="preserve">
     <value>Le serveur n'accepte pas les images sous cette forme.</value>
   </data>
+  <data name="PicturesRefusedUnchecked" xml:space="preserve">
+    <value>Les images ne sont pas vérifiées pour les données personnelles, et votre organisation ne les envoie pas sans vérification. Retirez l'image et envoyez à nouveau.</value>
+  </data>
+  <data name="PicturesUncheckedOne" xml:space="preserve">
+    <value>Les images ne sont pas vérifiées pour les données personnelles ; l'image est donc partie telle quelle au modèle.</value>
+  </data>
+  <data name="PicturesUncheckedNamed" xml:space="preserve">
+    <value>Les images ne sont pas vérifiées pour les données personnelles ; {0} est donc parti tel quel au modèle.</value>
+  </data>
+  <data name="PicturesUncheckedMany" xml:space="preserve">
+    <value>Les images ne sont pas vérifiées pour les données personnelles ; {0} images sont donc parties telles quelles au modèle.</value>
+  </data>
+  <data name="FailureTooLong" xml:space="preserve">
+    <value>Cette conversation est trop longue pour le modèle. Commencez une nouvelle conversation ou envoyez un message plus court.</value>
+  </data>
+  <data name="FailureServerError" xml:space="preserve">
+    <value>Le serveur d'IA n'a pas pu répondre (erreur {0}). Réessayez.</value>
+  </data>
+  <data name="FailureBrokeOff" xml:space="preserve">
+    <value>La réponse s'est interrompue. Réessayez.</value>
+  </data>
+  <data name="FailureGeneric" xml:space="preserve">
+    <value>Un problème est survenu. Réessayez.</value>
+  </data>
   <data name="About" xml:space="preserve">
     <value>À propos</value>
   </data>
@@ -1215,6 +1239,12 @@
   </data>
   <data name="WizardOwnDataFlow" xml:space="preserve">
     <value>Ce que vous écrivez est envoyé au serveur d'IA que vous choisissez, et ses réponses viennent de là. Rien n'est envoyé à Fadenstack.</value>
+  </data>
+  <data name="WizardOwnTimestamp" xml:space="preserve">
+    <value>Pour dater les justificatifs de ses marquages, l'agent envoie une empreinte (hachage) de chaque justificatif, et non son contenu, au service d'horodatage de DigiCert, qui voit aussi votre adresse IP ; la politique de votre organisation peut désigner un autre service ou désactiver l'horodatage.</value>
+  </data>
+  <data name="WizardOwnTimestampOther" xml:space="preserve">
+    <value>Pour dater les justificatifs de ses marquages, l'agent envoie une empreinte (hachage) de chaque justificatif, et non son contenu, au service d'horodatage défini par votre organisation ({0}), qui voit aussi votre adresse IP.</value>
   </data>
   <data name="WizardOwnProviderTerms" xml:space="preserve">
     <value>Les conditions du fournisseur relèvent d'un accord entre vous et le fournisseur.</value>

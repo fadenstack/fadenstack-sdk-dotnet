@@ -408,7 +408,9 @@ public sealed class EndpointCheck
         }
     }
 
+    // The endpoint's own words too: they are no longer in the message (sdk 0.3.1-rc.4), and only this check reads them.
     private static bool Mentions(Exception e, string word) => e.Message.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0
+        || (e is FadenstackException { EndpointMessage: { } said } && said.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0)
         || (e is FadenstackApiException api && api.Code?.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0);
 
     private static async Task<(string Text, bool Usage, EndpointMarking? Marking)> ProbeChatAsync(DirectChatClient client,
