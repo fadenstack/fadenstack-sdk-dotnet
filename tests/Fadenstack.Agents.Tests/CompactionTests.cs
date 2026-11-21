@@ -551,6 +551,26 @@ public class CompactionTests
     }
 
     [Fact]
+    public async Task A_model_that_reasons_anyway_gets_the_reasoning_reserve()
+    {
+        // Planning, 21 Nov: gpt-oss reasons whatever the effort; the endpoint check knows it (ThinksWhenOff), so R is 8,192, not 4,096.
+        async Task<int> SentLength(bool? thinks)
+        {
+            var gateway = new Gateway(contract: ReadContract) { ContextLength = 16_384, ThinksWhenOff = thinks };
+            gateway.Calls(("c1", "nc_read_file", """{"path":"a.pdf"}""")).Says("Read.");
+            using var agent = gateway.Builder().AddTools(new Files()).Build();
+            await (await agent.StartSessionAsync()).SendAsync("Read a.pdf.");
+            return Messages(gateway.ChatRequests[1]).Single(m => m.GetProperty("role").GetString() == "tool").GetProperty("content").GetString()!.Length;
+        }
+
+        var reasons = await SentLength(true);
+        var plain = await SentLength(null);
+
+        Assert.True(reasons < plain, $"with the reasoning reserve the cut is smaller ({reasons} against {plain} characters)");
+        Assert.Equal(plain, await SentLength(false));
+    }
+
+    [Fact]
     public void The_note_without_read_back_is_part_As()
     {
         var messages = new List<ChatMessage>

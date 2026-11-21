@@ -1265,6 +1265,17 @@ public sealed class ChatSession
         /// <summary>The share of the history budget after the model refused a request as too long: once, then for the session (Roo Code's 25% cut).</summary>
         internal const double ContextRetryShare = 0.75;
 
+        /// <summary>The note a round is asked again with when it ended with nothing after tool results (rc.4; Cline's and Roo's nudge).</summary>
+        internal const string NudgeNote = "[Note from the app, not from the person: write your answer to the person now, from the results above.]";
+
+        /// <summary>
+        /// Whether to ask a round again (planning, 21 Nov): after tool results only (not the turn's first round), and only when it ended with a
+        /// normal stop and nothing of an answer came (no text, no tool call, no receipt). A round that used up its length or was stopped is not.
+        /// </summary>
+        internal static bool Nudges(int round, StringBuilder text, List<FunctionCallContent> calls, int receipts, ChatFinishReason? finish) =>
+            round > 0 && calls.Count == 0 && receipts == 0 && string.IsNullOrWhiteSpace(text.ToString())
+            && finish != ChatFinishReason.Length && finish != ChatFinishReason.ContentFilter;
+
         /// <summary>
         /// This request's history within its budget (rc.4, compaction part A): the model's window from the profile, the answer's reserve,
         /// the instructions and the tool definitions, and the session's share after a refusal. Says what it left out (<see cref="ContextTrimmed"/>)
@@ -1272,7 +1283,8 @@ public sealed class ChatSession
         /// </summary>
         private IList<ChatMessage> BuildHistory(ChatOptions options)
         {
-            var thinks = _effort is { } effort && effort != ReasoningEffort.None;
+            // A reasoning effort set, or a model that reasons even when told not to (the endpoint check's ThinksWhenOff, gpt-oss).
+            var thinks = (_effort is { } effort && effort != ReasoningEffort.None) || Agent.Profile.ThinksWhenOff == true;
             var budget = new ContextBudget
             {
                 Window = Agent.Profile.ContextLength is > 0 ? Agent.Profile.ContextLength : null,
@@ -1378,10 +1390,16 @@ public sealed class ChatSession
             var modelCall = Stopwatch.StartNew();
             var toolCount = options.Tools?.Count ?? 0;
             // At most two tries: when the model refuses the request as longer than its window before it said anything, the history is
-            // built again at 75% of its budget, once, and the session keeps that share (rc.4; Cline's and Roo's cut and retry).
+            // built again at 75% of its budget, once, and the session keeps that share (rc.4; Cline's and Roo's cut and retry). And once,
+            // when a round after tool results ends with a normal stop and nothing written, it is asked again with a note (Nudged).
+            var nudged = false;
             for (var attempt = 0; ; attempt++)
             {
                 var history = BuildHistory(options);
+                if (nudged)
+                {
+                    history.Add(new ChatMessage(ChatRole.User, NudgeNote));
+                }
                 modelCall.Restart();
                 await hooks.BeforeModelAsync(new ModelCallContext(Agent.Slug, _session.Id, _id, round + 1, Agent.Profile.Model, history.Count, toolCount,
                     hooks.Content ? history.ToList() : null), cancellationToken).ConfigureAwait(false);
@@ -1430,6 +1448,16 @@ public sealed class ChatSession
                         {
                             _blocked = new GovernanceNotice { Outcome = "response_blocked", Stage = "output", Message = "The answer was stopped." };
                         }
+                    }
+                    if (!nudged && Nudges(round, text, calls, receipts.Count, finish) && !cancellationToken.IsCancellationRequested)
+                    {
+                        // The demo of 21 Nov (gpt-oss in Ollama): after a tool result the model stopped with nothing, though it had room.
+                        await hooks.AfterModelAsync(new ModelCallResult(Agent.Slug, _session.Id, _id, round + 1, Agent.Profile.Model, HookOutcome.Ok,
+                            modelCall.Elapsed, callUsage.InputTokenCount, callUsage.OutputTokenCount, 0, hooks.Content ? "" : null), cancellationToken).ConfigureAwait(false);
+                        nudged = true;
+                        finish = null;
+                        Log.Nudged(Agent.Logger, _id, round);
+                        continue;
                     }
                     break;
                 }
@@ -1493,7 +1521,8 @@ public sealed class ChatSession
             }
             else if (calls.Count == 0 && string.IsNullOrWhiteSpace(text.ToString()) && !cancellationToken.IsCancellationRequested)
             {
-                // A model that thought and then wrote nothing would leave the user with nothing at all on screen.
+                // A model that thought and then wrote nothing would leave the user with nothing at all on screen. Counts only in the log.
+                Log.EmptyAnswer(Agent.Logger, _id, round, finish?.Value ?? "none", callUsage.InputTokenCount ?? 0, callUsage.OutputTokenCount ?? 0, nudged);
                 await NoticeAsync(EmptyAnswer(finish)).ConfigureAwait(false);
             }
             activity?.SetTag("fadenstack.tool_calls", planned.Count);

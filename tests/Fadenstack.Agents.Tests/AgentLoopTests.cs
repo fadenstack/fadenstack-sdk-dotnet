@@ -706,6 +706,66 @@ public class EmptyAnswerTests
         }, Assert.Single(result.Notices));
     }
 
+    [Fact]
+    public async Task After_tool_results_a_round_that_stopped_with_nothing_is_asked_once_more()
+    {
+        // The demo of 21 Nov (gpt-oss in Ollama): after a tool result the model stopped with nothing, though it had room (planning's go).
+        var gateway = new Gateway()
+            .Calls(("call-1", "read_page", """{"page":7}"""))
+            .Then(Reasoning("Thinking it over."), Gateway.Finish("stop"), FakeServer.Done)
+            .Says("Page 7 has a table.");
+        using var agent = gateway.Builder().AddTools(new PageTools()).Build();
+        var session = await agent.StartSessionAsync();
+
+        var result = await session.SendAsync("What is on page 7?");
+
+        Assert.Equal("Page 7 has a table.", result.Text);
+        Assert.Empty(result.Notices);
+        Assert.Equal(3, gateway.ChatRequests.Count);
+        var last = gateway.ChatRequests[^1].Json.GetProperty("messages").EnumerateArray().Last();
+        Assert.Equal("user", last.GetProperty("role").GetString());
+        Assert.Equal("[Note from the app, not from the person: write your answer to the person now, from the results above.]", last.GetProperty("content").GetString());
+        // The note is for that one request: the try before it had none, and the transcript keeps no trace of it.
+        Assert.DoesNotContain("[Note from the app", gateway.ChatRequests[1].Body);
+        Assert.DoesNotContain(session.Transcript, e => e.Data.GetRawText().Contains("[Note from the app"));
+    }
+
+    [Fact]
+    public async Task When_the_second_try_is_empty_too_the_person_is_told_and_it_is_not_asked_a_third_time()
+    {
+        var gateway = new Gateway()
+            .Calls(("call-1", "read_page", """{"page":7}"""))
+            .Then(Gateway.Finish("stop"), FakeServer.Done)
+            .Then(Gateway.Finish("stop"), FakeServer.Done)
+            .Says("Not reached.");
+        using var agent = gateway.Builder().AddTools(new PageTools()).Build();
+        var session = await agent.StartSessionAsync();
+
+        var result = await session.SendAsync("What is on page 7?");
+
+        Assert.Equal(Empty, Assert.Single(result.Notices));
+        Assert.Equal(3, gateway.ChatRequests.Count);
+        Assert.DoesNotContain(session.Transcript, e => e.Data.GetRawText().Contains("[Note from the app"));
+    }
+
+    [Fact]
+    public async Task The_first_round_and_a_round_out_of_length_are_not_asked_again()
+    {
+        var first = new Gateway().Then(Gateway.Finish("stop"), FakeServer.Done).Says("Not reached.");
+        using (var agent = first.Builder().Build())
+        {
+            Assert.Equal(Empty, Assert.Single((await (await agent.StartSessionAsync()).SendAsync("Hello.")).Notices));
+        }
+        Assert.Single(first.ChatRequests); // nothing to answer from yet
+
+        var length = new Gateway().Calls(("call-1", "read_page", """{"page":7}""")).Then(Gateway.Finish("length"), FakeServer.Done).Says("Not reached.");
+        using (var agent = length.Builder().AddTools(new PageTools()).Build())
+        {
+            Assert.Equal("length", Assert.Single((await (await agent.StartSessionAsync()).SendAsync("Page 7?")).Notices).Category);
+        }
+        Assert.Equal(2, length.ChatRequests.Count); // out of room: asking again would not help
+    }
+
     public static TheoryData<string> Answers => new() { "answer", "tool call", "cut off", "answer refused", "prompt refused" };
 
     [Theory]

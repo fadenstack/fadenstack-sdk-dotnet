@@ -25,6 +25,13 @@ public sealed record AgentProfile
     /// </summary>
     public int? ContextLength { get; init; }
 
+    /// <summary>
+    /// The model reasons even when told not to (standalone: the endpoint check's <c>ThinksWhenOff</c>, gpt-oss for one), or null when
+    /// nobody knows. The answer's reserve in the history budget is then the one for reasoning, 8,192 tokens (sdk 0.3.1-rc.4).
+    /// TypeScript: <c>AgentProfile.thinksWhenOff</c>.
+    /// </summary>
+    public bool? ThinksWhenOff { get; init; }
+
     /// <summary>Whether the server has an image model the agent's tools can use.</summary>
     public bool Images { get; init; }
 

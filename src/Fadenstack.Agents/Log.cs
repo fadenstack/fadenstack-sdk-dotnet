@@ -94,6 +94,14 @@ internal static partial class Log
         Message = "A chat stage of the app took read_result out of the request: the history keeps earlier results whole or cut and does not point to it. A stage that narrows the tools should keep read_result, which reads only this chat's own transcript; the SDK's other tools are the app's call")]
     internal static partial void ReadBackRemovedByStage(ILogger logger);
 
+    [LoggerMessage(EventId = 2098, Level = LogLevel.Information,
+        Message = "Turn {TurnId}, round {Round}: the model stopped without an answer after tool results; it is asked once more")]
+    internal static partial void Nudged(ILogger logger, string turnId, int round);
+
+    [LoggerMessage(EventId = 2099, Level = LogLevel.Information,
+        Message = "Turn {TurnId}, round {Round} ended without an answer: finish {Finish}, {PromptTokens} prompt and {CompletionTokens} completion tokens, asked again {Nudged}")]
+    internal static partial void EmptyAnswer(ILogger logger, string turnId, int round, string finish, long promptTokens, long completionTokens, bool nudged);
+
     [LoggerMessage(EventId = 2094, Level = LogLevel.Warning,
         Message = "{Folders} of the app's own person folders could not be removed: a file in them is in use")]
     internal static partial void PersonFoldersLeft(ILogger logger, int folders);
