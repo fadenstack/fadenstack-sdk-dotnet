@@ -1,0 +1,163 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using Fadenstack.Chat;
+using Fadenstack.Tools;
+using Microsoft.Extensions.AI;
+
+namespace Fadenstack.Agents.Sessions;
+
+/// <summary>
+/// The SDK's <c>read_result</c> tool (sdk 0.3.1-rc.4, compaction part B; Copilot's read-file offset and limit, Amp's read_thread): the
+/// model reads back an earlier tool result of this conversation, or a part of it, that the history now carries only as a preview or
+/// cut, and with <c>find</c> and no id it searches the whole conversation, the turns left out of the history included. It reads only
+/// the transcript of the session the call belongs to, and only what the history itself may carry (<see cref="ContextBuilder.Inclusion"/>):
+/// never another conversation, a host command's result or a refused turn (OWASP ASVS 5.0 V8, authorization at the object level). A read
+/// on the device, with no approval; a Fadenstack gateway takes the name as the SDK's own read tool (core 0.7.2).
+/// </summary>
+internal static class ReadResult
+{
+    public const string Name = "read_result";
+
+    /// <summary>What one call returns at most, in characters: about a quarter of a 24,000-token history.</summary>
+    public const int MaxLength = 16_000;
+
+    public const int DefaultLength = 6_000;
+
+    /// <summary>The most passages one <c>find</c> returns, and about how long each is.</summary>
+    public const int MaxPassages = 3;
+
+    public const int PassageLength = 1_000;
+
+    private const string Description =
+        "Reads again an earlier tool result of this conversation, or part of it: the ones the history shows only as a preview or cut. "
+        + "Give the earlier call's id with an offset and a length in characters, or with find and a few words to get up to three passages "
+        + "around them. Without an id, find searches the whole conversation, the turns left out of the history included. Read only the part "
+        + "you need.";
+
+    /// <summary>The tool, for an agent whose model's window is known (the history then shortens earlier results).</summary>
+    public static AgentTool Tool() => new(AIFunctionFactory.Create(
+        typeof(ReadResult).GetMethod(nameof(Call), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!, target: null,
+        new AIFunctionFactoryOptions { Name = Name, Description = Description }), ToolClass.Read, "sdk", openWorld: false);
+
+    // Every argument optional: the model gives an id with an offset and a length, or find with or without an id.
+    private static string Call(AIFunctionArguments arguments, string? id = null, int? offset = null, int? length = null, string? find = null) =>
+        Run(arguments.Services?.GetService(typeof(ToolInvocation)) as ToolInvocation, id, offset, length, find);
+
+    /// <summary>The answer to one call, from the session the call belongs to.</summary>
+    internal static string Run(ToolInvocation? invocation, string? id, int? offset, int? length, string? find)
+    {
+        if (invocation?.Session is not { } session)
+        {
+            return "read_result reads only a conversation's own results, and this call has none.";
+        }
+        return Run(session.Transcript, id, offset, length, find);
+    }
+
+    internal static string Run(IReadOnlyList<TranscriptEntry> transcript, string? id, int? offset, int? length, string? find)
+    {
+        var included = ContextBuilder.Inclusion(transcript);
+        var entries = transcript.Where(included).ToList();
+        var words = string.IsNullOrWhiteSpace(find) ? null : find!.Trim();
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            return words is null
+                ? "Give the id of an earlier tool call with an offset and a length, or find with a few words."
+                : SearchConversation(entries, words);
+        }
+        var call = id!.Trim();
+        var result = entries.LastOrDefault(e => e.Type == EntryTypes.ToolComplete && ChatWire.Str(e.Data, "call_id") == call);
+        if (result is null || ChatWire.Str(result.Data, "result") is not { } text)
+        {
+            return $"No earlier result of this conversation has the id \"{Safe(call)}\".";
+        }
+        if (words is not null)
+        {
+            var passages = Passages(text, words);
+            return passages.Count == 0
+                ? $"[read_result {Safe(call)}: \"{Safe(words)}\" is not in its {text.Length.ToString("N0", CultureInfo.InvariantCulture)} characters.]"
+                : $"[read_result {Safe(call)}: {passages.Count} passage(s) for \"{Safe(words)}\" in {text.Length.ToString("N0", CultureInfo.InvariantCulture)} characters]\n\n"
+                    + string.Join("\n\n", passages.Select(p => $"[characters {p.Start.ToString("N0", CultureInfo.InvariantCulture)} to {p.End.ToString("N0", CultureInfo.InvariantCulture)}]\n{p.Text}"));
+        }
+        var start = Math.Max(0, Math.Min(offset ?? 0, text.Length));
+        var take = Math.Max(1, Math.Min(length ?? DefaultLength, MaxLength));
+        var end = Math.Min(text.Length, start + take);
+        var builder = new StringBuilder()
+            .Append("[read_result ").Append(Safe(call)).Append(": characters ").Append(start.ToString("N0", CultureInfo.InvariantCulture))
+            .Append(" to ").Append(end.ToString("N0", CultureInfo.InvariantCulture)).Append(" of ").Append(text.Length.ToString("N0", CultureInfo.InvariantCulture))
+            .Append("]\n").Append(text, start, end - start);
+        if (end < text.Length)
+        {
+            builder.Append("\n[More from offset ").Append(end.ToString(CultureInfo.InvariantCulture)).Append(".]");
+        }
+        return builder.ToString();
+    }
+
+    /// <summary>Up to three passages of the whole conversation around <paramref name="words"/>: the questions, the answers and the tool results.</summary>
+    private static string SearchConversation(IReadOnlyList<TranscriptEntry> entries, string words)
+    {
+        var found = new List<string>();
+        var turn = 0;
+        string? current = null;
+        foreach (var entry in entries)
+        {
+            if (entry.TurnId != current)
+            {
+                current = entry.TurnId;
+                turn++;
+            }
+            var (label, text) = entry.Type switch
+            {
+                EntryTypes.UserMessage => ($"turn {turn}, the person", ChatWire.Str(entry.Data, "text")),
+                EntryTypes.AssistantMessage => ($"turn {turn}, the answer", ChatWire.Str(entry.Data, "text")),
+                EntryTypes.ToolComplete => ($"turn {turn}, the result with id \"{Safe(ChatWire.Str(entry.Data, "call_id") ?? "")}\"", ChatWire.Str(entry.Data, "result")),
+                _ => ("", null),
+            };
+            if (string.IsNullOrEmpty(text))
+            {
+                continue;
+            }
+            foreach (var passage in Passages(text!, words))
+            {
+                found.Add($"[{label}, characters {passage.Start.ToString("N0", CultureInfo.InvariantCulture)} to {passage.End.ToString("N0", CultureInfo.InvariantCulture)}]\n{passage.Text}");
+                if (found.Count == MaxPassages)
+                {
+                    break;
+                }
+            }
+            if (found.Count == MaxPassages)
+            {
+                break;
+            }
+        }
+        return found.Count == 0
+            ? $"[read_result: \"{Safe(words)}\" is nowhere in this conversation.]"
+            : $"[read_result: {found.Count} passage(s) for \"{Safe(words)}\" in this conversation]\n\n" + string.Join("\n\n", found);
+    }
+
+    private static List<(int Start, int End, string Text)> Passages(string text, string words)
+    {
+        var passages = new List<(int Start, int End, string Text)>();
+        var at = 0;
+        while (passages.Count < MaxPassages && at < text.Length)
+        {
+            var hit = text.IndexOf(words, at, StringComparison.OrdinalIgnoreCase);
+            if (hit < 0)
+            {
+                break;
+            }
+            var start = Math.Max(0, hit - PassageLength / 2);
+            var end = Math.Min(text.Length, start + PassageLength);
+            passages.Add((start, end, text.Substring(start, end - start)));
+            at = end;
+        }
+        return passages;
+    }
+
+    /// <summary>A model's id or words as they go back into the answer: at most 100 characters, no quotes, no line breaks.</summary>
+    private static string Safe(string text)
+    {
+        var clean = new string(text.Where(c => !char.IsControl(c) && c != '"').Take(100).ToArray());
+        return clean;
+    }
+}

@@ -34,7 +34,7 @@ public sealed class ChatSession
     internal double _contextFactor = 1;
 
     // What the history last left out (said once per change), and whether the fixed parts' size was warned about.
-    private (int Dropped, int Cut, bool Retried) _trimmed;
+    private (int Dropped, int Cut, int Stubbed, bool Retried) _trimmed;
     private bool _fixedPartsWarned;
 
     /// <summary>
@@ -48,13 +48,13 @@ public sealed class ChatSession
             _fixedPartsWarned = true;
             Log.FixedPartsLarge(Agent.Logger, budget.InstructionsTokens + budget.ToolTokens, window);
         }
-        var now = (built.TurnsDropped, built.ResultsCut, budget.Factor < 1);
+        var now = (built.TurnsDropped, built.ResultsCut, built.ResultsStubbed, budget.Factor < 1);
         if (now == _trimmed)
         {
             return;
         }
         _trimmed = now;
-        emit(new ContextTrimmed(built.TurnsDropped, built.ResultsCut, now.Item3));
+        emit(new ContextTrimmed(built.TurnsDropped, built.ResultsCut, now.Item4) { ResultsStubbed = built.ResultsStubbed });
     }
     private ReasoningLevel? _reasoning;
 
@@ -1271,6 +1271,7 @@ public sealed class ChatSession
                 InstructionsTokens = Agent.Settings.InstructionsTokens,
                 ToolTokens = ToolTokens(options.Tools),
                 Factor = _session._contextFactor,
+                ReadBack = Agent.ReadsBack,
             };
             var built = _session._context.Build(_session._entries, budget);
             _session.Trimmed(built, budget, _id, Emit);

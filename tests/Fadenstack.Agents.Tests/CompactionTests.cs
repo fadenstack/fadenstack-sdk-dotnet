@@ -204,7 +204,7 @@ public class CompactionTests
         Assert.Equal(32_768, agent.Profile.ContextLength);
         var sent = Messages(gateway.ChatRequests[1]).Single(m => m.GetProperty("role").GetString() == "tool").GetProperty("content").GetString()!;
         Assert.True(sent.Length < 30_000);
-        Assert.Contains("call nc_read_file again with a narrower range", sent);
+        Assert.Contains("For the rest, call read_result with id \"call-1\" and offset", sent); // part B: the window is known, so read_result is offered
         var trimmed = Assert.Single(events.OfType<ContextTrimmed>());
         Assert.Equal((0, 1, false), (trimmed.TurnsDropped, trimmed.ResultsCut, trimmed.Retried));
         // The transcript keeps the whole result: only the request is cut.
@@ -270,6 +270,130 @@ public class CompactionTests
         Assert.Equal("Fine.", result.Text);
         Assert.Equal(2, gateway.ChatRequests.Count);
     }
+
+    // ---- part B: older results as a preview with their id, and read_result ----------------------------------------------------------
+
+    private static readonly ContextBudget ReadBack32k = Qwen32k with { ReadBack = true };
+
+    private static string ResultOf(IEnumerable<ChatMessage> messages, string callId) =>
+        (string)messages.SelectMany(m => m.Contents).OfType<FunctionResultContent>().Single(r => r.CallId == callId).Result!;
+
+    [Fact]
+    public void An_older_large_result_goes_as_a_preview_with_its_id_and_the_three_newest_stay_whole()
+    {
+        var builder = new ContextBuilder();
+        var entries = Enumerable.Range(1, 5).SelectMany(i => Turn($"t{i}", $"Read part {i}.", Pdf(9_000))).ToList();
+
+        var built = builder.Build(entries, ReadBack32k);
+
+        Assert.Equal(2, built.ResultsStubbed);
+        var first = ResultOf(built.Messages, "call-t1");
+        Assert.StartsWith("[Earlier result, not repeated here: nc_read_file, 9,000 characters. It begins: \"[Page 1] Wiring", first);
+        Assert.EndsWith("To quote or check anything in it, call read_result with id \"call-t1\" and an offset and length, or with find; "
+            + "read only the part you need. Do not answer details of it from memory.]", first);
+        Assert.True(first.Length < 1_200);
+        Assert.Equal(9_000, ResultOf(built.Messages, "call-t3").Length); // the three newest stay whole
+        Assert.Equal(9_000, ResultOf(built.Messages, "call-t5").Length);
+    }
+
+    [Fact]
+    public void A_result_of_the_turn_in_progress_is_never_a_preview()
+    {
+        var builder = new ContextBuilder();
+        var entries = new List<TranscriptEntry> { Entry(EntryTypes.UserMessage, "t1", new { text = "Read all." }) };
+        for (var i = 1; i <= 5; i++)
+        {
+            entries.Add(Entry(EntryTypes.AssistantMessage, "t1", new { text = "", tool_calls = new[] { new { id = $"c{i}", name = "nc_read_file", arguments = "{}" } }, origin = "model" }));
+            entries.Add(Entry(EntryTypes.ToolComplete, "t1", new { call_id = $"c{i}", result = Pdf(9_000) }));
+        }
+
+        Assert.Equal(0, builder.Build(entries, ReadBack32k).ResultsStubbed);
+    }
+
+    [Fact]
+    public void With_read_back_the_cut_footer_and_the_marker_point_to_read_result()
+    {
+        Assert.EndsWith("[Cut at 8 of 100 characters. For the rest, call read_result with id \"c1\" and offset 8, or use find.]",
+            ContextBuilder.CutResultReadBack(new string('a', 100), 2, "c1"));
+        Assert.Equal("[The first 4 turns of this conversation are not included here. They are kept: search them with read_result (find) if the "
+            + "question needs them. Do not answer from memory.]", ContextBuilder.DroppedMarkerReadBack(4));
+    }
+
+    [Fact]
+    public void Read_result_reads_a_part_or_finds_passages_and_only_in_this_conversation()
+    {
+        var pdf = string.Concat(Enumerable.Range(1, 40).Select(p => $"[Page {p}] Text of page {p}. " + new string('x', 500) + " "));
+        var entries = Turn("t1", "Read the plan.", pdf).Concat(Turn("t2", "And the price list?", "Price list: X1 costs 40 EUR.")).ToList();
+
+        var part = ReadResult.Run(entries, "call-t1", 100, 50, null);
+        Assert.StartsWith("[read_result call-t1: characters 100 to 150 of " + pdf.Length.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + "]", part);
+        Assert.Contains("[More from offset 150.]", part);
+
+        var page3 = ReadResult.Run(entries, "call-t1", null, null, "[Page 3]");
+        Assert.Contains("1 passage(s) for \"[Page 3]\"", page3);
+        Assert.Contains("Text of page 3.", page3);
+
+        var anywhere = ReadResult.Run(entries, null, null, null, "40 EUR");
+        Assert.Contains("turn 2, the result with id \"call-t2\"", anywhere);
+
+        Assert.Equal("No earlier result of this conversation has the id \"call-other\".", ReadResult.Run(entries, "call-other", null, null, null));
+        Assert.True(ReadResult.Run(entries, "call-t1", 0, 1_000_000, null).Length <= ReadResult.MaxLength + 200); // one call returns at most its share
+    }
+
+    [Fact]
+    public void Read_result_never_reaches_what_the_history_never_carried()
+    {
+        // A host command's result (the person's own tool run) and a refused turn's results are never sent to the model: read_result
+        // follows the same rule (ASVS 5.0 V8).
+        var entries = new List<TranscriptEntry>
+        {
+            Entry(EntryTypes.UserCommand, "cmd", new { name = "nc_read_file" }),
+            Entry(EntryTypes.ToolComplete, "cmd", new { call_id = "c-cmd", result = "a private file the model never saw" }),
+            Entry(EntryTypes.TurnEnd, "cmd", new { }, TurnStatus.Ok),
+            Entry(EntryTypes.UserMessage, "t2", new { text = "Read it." }),
+            Entry(EntryTypes.ToolComplete, "t2", new { call_id = "c-refused", result = "refused content" }),
+            Entry(EntryTypes.TurnEnd, "t2", new { }, TurnStatus.ResponseBlocked),
+        };
+
+        Assert.StartsWith("No earlier result", ReadResult.Run(entries, "c-cmd", null, null, null));
+        Assert.StartsWith("No earlier result", ReadResult.Run(entries, "c-refused", null, null, null));
+        Assert.Contains("is nowhere in this conversation", ReadResult.Run(entries, null, null, null, "private file"));
+    }
+
+    [Fact]
+    public async Task The_owners_case_two_long_reads_then_a_question_about_the_first_finds_the_page_again()
+    {
+        // Two 50,000-character reads, then "what did page 3 of the first say?": the first read is a preview with its id, read_result
+        // is offered, and its call finds the page in this conversation's transcript.
+        var gateway = new Gateway(contract: ReadContract) { ContextLength = 32_768 }
+            .Calls(("c1", "nc_read_file", """{"path":"a.pdf"}""")).Says("Read a.")
+            .Calls(("c2", "nc_read_file", """{"path":"b.pdf"}""")).Says("Read b.")
+            .Calls(("c3", "nc_read_file", """{"path":"c.pdf"}""")).Says("Read c.")
+            .Calls(("c4", "nc_read_file", """{"path":"d.pdf"}""")).Says("Read d.")
+            .Calls(("r1", "read_result", """{"id":"c1","find":"[Page 1]"}""")).Says("Page 1 shows the wiring of X1.");
+        using var agent = gateway.Builder().AddTools(new Files()).Build();
+        var session = await agent.StartSessionAsync();
+        foreach (var file in new[] { "a", "b", "c", "d" })
+        {
+            await session.SendAsync($"Read {file}.pdf.");
+        }
+
+        var answer = await session.SendAsync("What did page 1 of the first say?");
+
+        Assert.Equal("Page 1 shows the wiring of X1.", answer.Text);
+        var asked = gateway.ChatRequests[^2];
+        Assert.Contains("read_result", ToolNamesOf(asked));
+        var sentFirst = Messages(asked).Where(m => m.GetProperty("role").GetString() == "tool")
+            .Single(m => m.GetProperty("tool_call_id").GetString() == "c1").GetProperty("content").GetString()!;
+        Assert.StartsWith("[Earlier result, not repeated here: nc_read_file, 50,000 characters.", sentFirst);
+        var readBack = Messages(gateway.ChatRequests[^1]).Last(m => m.GetProperty("role").GetString() == "tool").GetProperty("content").GetString()!;
+        Assert.Contains("passage(s) for \"[Page 1]\"", readBack);
+    }
+
+    private static List<string> ToolNamesOf(Recorded request) =>
+        request.Json.TryGetProperty("tools", out var tools)
+            ? tools.EnumerateArray().Select(t => t.GetProperty("function").GetProperty("name").GetString()!).ToList()
+            : new List<string>();
 
     private static List<string> Texts(IEnumerable<ChatMessage> messages) => messages.Select(m => m.Role + ":" + string.Join("|", m.Contents.Select(c => c switch
     {

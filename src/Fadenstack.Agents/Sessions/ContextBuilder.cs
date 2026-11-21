@@ -27,6 +27,12 @@ public sealed record ContextBudget
 
     /// <summary>The share of the budget to use: 1, or 0.75 once the model refused a request of this session as too long.</summary>
     public double Factor { get; init; } = 1;
+
+    /// <summary>
+    /// The model can read earlier results back (<c>read_result</c> is offered, part B): an older large result goes as a preview with
+    /// its id, and the cut footer and the marker point to <c>read_result</c>.
+    /// </summary>
+    public bool ReadBack { get; init; }
 }
 
 /// <summary>A request's history and what the budget did to it (<see cref="ContextBuilder.Build(IReadOnlyList{TranscriptEntry}, ContextBudget)"/>).</summary>
@@ -34,7 +40,11 @@ public sealed record ContextBudget
 /// <param name="TurnsDropped">How many of the oldest turns are left out (a marker line says so).</param>
 /// <param name="ResultsCut">How many tool results are cut to the per-result share.</param>
 /// <param name="HistoryTokens">The history budget H; null without a known window.</param>
-public sealed record ContextBuild(IList<ChatMessage> Messages, int TurnsDropped, int ResultsCut, long? HistoryTokens);
+public sealed record ContextBuild(IList<ChatMessage> Messages, int TurnsDropped, int ResultsCut, long? HistoryTokens)
+{
+    /// <summary>How many earlier results go as a preview with their id (<see cref="ContextBudget.ReadBack"/>).</summary>
+    public int ResultsStubbed { get; init; }
+}
 
 /// <summary>
 /// Builds a request's history from the transcript, with the session rule applied on the device:
@@ -74,6 +84,15 @@ public sealed class ContextBuilder
     /// <summary>When the history passes its budget, the oldest whole turns go until it is at or under this share (Open WebUI keeps 40%, summarizes 60%).</summary>
     public const double LowWater = 0.6;
 
+    /// <summary>The newest tool results always go whole (Anthropic's context editing keeps three).</summary>
+    public const int NewestResultsKept = 3;
+
+    /// <summary>An older result longer than this, in characters, goes as a preview with its id once its turn has ended (part B).</summary>
+    public const int PreviewThreshold = 8_000;
+
+    /// <summary>How much of an older result its preview shows, in characters.</summary>
+    public const int PreviewLength = 800;
+
     /// <summary>
     /// The history for one request within <paramref name="budget"/> (sdk 0.3.1-rc.4, compaction part A; planning's design of 21 Nov from
     /// Copilot, CrewAI, Open WebUI and Claude Code). With a known window: the history budget H = min(<see cref="TokenBudget"/>, P − tool
@@ -96,14 +115,15 @@ public sealed class ContextBuilder
             return new ContextBuild(plain, 0, 0, null);
         }
         var history = HistoryTokens(budget, window);
-        var (turns, tools) = Turns(entries);
+        var (turns, tools, ended) = Turns(entries);
+        var stubbed = budget.ReadBack ? Previews(turns, ended, tools) : 0;
         var cap = Math.Max(MinimumResultTokens, (long)(history * ResultShare));
         var cut = 0;
         foreach (var turn in turns)
         {
             for (var m = 0; m < turn.Count; m++)
             {
-                if (CutResults(turn[m], cap, tools) is { } shorter)
+                if (CutResults(turn[m], cap, tools, budget.ReadBack) is { } shorter)
                 {
                     turn[m] = shorter;
                     cut++;
@@ -114,10 +134,70 @@ public sealed class ContextBuilder
         var kept = turns.Skip(dropped).SelectMany(t => t).ToList();
         if (dropped > 0)
         {
-            kept.Insert(0, new ChatMessage(ChatRole.System, DroppedMarker(dropped)));
+            kept.Insert(0, new ChatMessage(ChatRole.System, budget.ReadBack ? DroppedMarkerReadBack(dropped) : DroppedMarker(dropped)));
         }
-        return new ContextBuild(Merge(kept), dropped, cut, history);
+        return new ContextBuild(Merge(kept), dropped, cut, history) { ResultsStubbed = stubbed };
     }
+
+    /// <summary>
+    /// Replaces each older large result with its preview and id (part B): every result of an ended turn longer than
+    /// <see cref="PreviewThreshold"/>, but never the <see cref="NewestResultsKept"/> newest. Fixed when the turn ends, so the start of the
+    /// prompt stays the same. How many it replaced.
+    /// </summary>
+    private static int Previews(List<List<ChatMessage>> turns, List<bool> ended, IReadOnlyDictionary<string, string> tools)
+    {
+        var places = new List<(int Turn, int Message)>();
+        for (var t = 0; t < turns.Count; t++)
+        {
+            for (var m = 0; m < turns[t].Count; m++)
+            {
+                if (turns[t][m].Contents.Any(c => c is FunctionResultContent))
+                {
+                    places.Add((t, m));
+                }
+            }
+        }
+        var newest = new HashSet<(int, int)>(places.Skip(Math.Max(0, places.Count - NewestResultsKept)));
+        var replaced = 0;
+        foreach (var (t, m) in places)
+        {
+            if (!ended[t] || newest.Contains((t, m)))
+            {
+                continue;
+            }
+            var message = turns[t][m];
+            var contents = message.Contents.Select(c =>
+            {
+                if (c is FunctionResultContent r && ChatWire.ResultText(r) is var text && text.Length > PreviewThreshold)
+                {
+                    replaced++;
+                    return new FunctionResultContent(r.CallId, Preview(text, tools.TryGetValue(r.CallId, out var tool) ? tool : null, r.CallId));
+                }
+                return c;
+            }).ToList();
+            turns[t][m] = new ChatMessage(ChatRole.Tool, contents);
+        }
+        return replaced;
+    }
+
+    /// <summary>An older result's preview: its tool, its size, its first characters (contained as an attachment's), and how to read it back.</summary>
+    internal static string Preview(string text, string? tool, string callId)
+    {
+        var first = text.Substring(0, Math.Min(PreviewLength, text.Length));
+        if (first.Length > 0 && char.IsHighSurrogate(first[first.Length - 1]))
+        {
+            first = first.Substring(0, first.Length - 1);
+        }
+        return string.Format(CultureInfo.InvariantCulture,
+            "[Earlier result, not repeated here: {0}, {1:N0} characters. It begins: \"{2}\" To quote or check anything in it, call read_result with id \"{3}\" and an offset and length, or with find; read only the part you need. Do not answer details of it from memory.]",
+            string.IsNullOrWhiteSpace(tool) ? "a tool" : tool, text.Length, Contained(first), callId);
+    }
+
+    /// <summary>The marker when the dropped turns can be searched (part B; planning's design of 21 Nov, layer 4a).</summary>
+    internal static string DroppedMarkerReadBack(int turns) => (turns == 1
+        ? "[The first turn of this conversation is not included here. It is kept: search it with read_result (find) if the question needs it."
+        : $"[The first {turns.ToString(CultureInfo.InvariantCulture)} turns of this conversation are not included here. They are kept: search them with read_result (find) if the question needs them.")
+        + " Do not answer from memory.]";
 
     /// <summary>The fewest tokens a cut result keeps, whatever the budget: enough to say what it is.</summary>
     private const long MinimumResultTokens = 256;
@@ -162,6 +242,15 @@ public sealed class ContextBuilder
         : $"[The first {turns.ToString(CultureInfo.InvariantCulture)} turns of this conversation are not included here.")
         + " If the question needs them, read the source again or tell the person that you no longer have that part. Do not guess.]";
 
+    /// <summary>A tool result's text cut to <paramref name="tokens"/>, with the footer that says where and how to read on with read_result (part B).</summary>
+    internal static string CutResultReadBack(string text, long tokens, string callId)
+    {
+        var at = CutPoint(text, tokens);
+        return text.Substring(0, at) + "\n\n" + string.Format(CultureInfo.InvariantCulture,
+            "[Cut at {0:N0} of {1:N0} characters. For the rest, call read_result with id \"{2}\" and offset {3}, or use find.]",
+            at, text.Length, callId, at);
+    }
+
     /// <summary>A tool result's text cut to <paramref name="tokens"/>, with the footer that says where and how to read on.</summary>
     internal static string CutResult(string text, long tokens, string? tool)
     {
@@ -187,14 +276,14 @@ public sealed class ContextBuilder
         return text.Length;
     }
 
-    private static ChatMessage? CutResults(ChatMessage message, long cap, IReadOnlyDictionary<string, string> tools)
+    private static ChatMessage? CutResults(ChatMessage message, long cap, IReadOnlyDictionary<string, string> tools, bool readBack = false)
     {
         if (message.Role != ChatRole.Tool || !message.Contents.Any(c => c is FunctionResultContent r && Tokens(ChatWire.ResultText(r)) > cap))
         {
             return null;
         }
         var contents = message.Contents.Select(c => c is FunctionResultContent r && ChatWire.ResultText(r) is var text && Tokens(text) > cap
-            ? new FunctionResultContent(r.CallId, CutResult(text, cap, tools.TryGetValue(r.CallId, out var tool) ? tool : null))
+            ? new FunctionResultContent(r.CallId, readBack ? CutResultReadBack(text, cap, r.CallId) : CutResult(text, cap, tools.TryGetValue(r.CallId, out var tool) ? tool : null))
             : c).ToList();
         return new ChatMessage(ChatRole.Tool, contents);
     }
@@ -244,8 +333,12 @@ public sealed class ContextBuilder
     public IList<ChatMessage> Build(IReadOnlyList<TranscriptEntry> entries, int reservedTokens) =>
         Merge(Trim(Turns(entries).Turns, Math.Max(0, reservedTokens)));
 
-    /// <summary>The included turns as messages, in order, and each tool call's name by its id (for a cut result's footer).</summary>
-    private static (List<List<ChatMessage>> Turns, Dictionary<string, string> Tools) Turns(IReadOnlyList<TranscriptEntry> entries)
+    /// <summary>
+    /// The session rule as a test of one entry: what of the transcript may reach the model at all. A host command's turn is left out
+    /// whole, as are a refused prompt, a failed or cancelled turn and an older turn without an end; of a refused answer only the question
+    /// stays. The history and <c>read_result</c> both follow it, so a read-back never reaches what the history never carried.
+    /// </summary>
+    internal static Func<TranscriptEntry, bool> Inclusion(IReadOnlyList<TranscriptEntry> entries)
     {
         var status = entries.Where(e => e.Type == EntryTypes.TurnEnd && e.TurnId is not null)
             .GroupBy(e => e.TurnId!).ToDictionary(g => g.Key, g => g.Last().Status ?? TurnStatus.Ok);
@@ -254,24 +347,32 @@ public sealed class ContextBuilder
         // disclose content without a prompt and leave tool messages without a call.
         var commands = new HashSet<string>(entries.Where(e => e.Type == EntryTypes.UserCommand && e.TurnId is not null).Select(e => e.TurnId!),
             StringComparer.Ordinal);
-        bool Included(TranscriptEntry entry)
+        return entry =>
         {
-            if (commands.Contains(entry.TurnId!))
+            if (entry.TurnId is null || commands.Contains(entry.TurnId))
             {
                 return false;
             }
             // The newest turn without an end is in progress: all of it. An older one was cut off (the app closed while it
             // ran): left out as a cancelled one is, so no tool call goes without its result.
-            var turnStatus = status.TryGetValue(entry.TurnId!, out var s) ? s
+            var turnStatus = status.TryGetValue(entry.TurnId, out var s) ? s
                 : entry.TurnId == newest ? TurnStatus.Ok : TurnStatus.Cancelled;
             if (turnStatus is TurnStatus.PromptBlocked or TurnStatus.Error or TurnStatus.Cancelled)
             {
                 return false;
             }
             return turnStatus != TurnStatus.ResponseBlocked || entry.Type == EntryTypes.UserMessage;
-        }
+        };
+    }
+
+    /// <summary>The included turns as messages, in order, whether each has ended, and each tool call's name by its id.</summary>
+    private static (List<List<ChatMessage>> Turns, Dictionary<string, string> Tools, List<bool> Ended) Turns(IReadOnlyList<TranscriptEntry> entries)
+    {
+        var Included = Inclusion(entries);
+        var ended = new HashSet<string>(entries.Where(e => e.Type == EntryTypes.TurnEnd && e.TurnId is not null).Select(e => e.TurnId!), StringComparer.Ordinal);
         var withPictures = NewestPictures(entries.Where(e => e.TurnId is not null && Included(e)).ToList());
         var turns = new List<List<ChatMessage>>();
+        var endedTurns = new List<bool>();
         var tools = new Dictionary<string, string>(StringComparer.Ordinal);
         string? currentTurn = null;
         foreach (var entry in entries)
@@ -292,11 +393,12 @@ public sealed class ContextBuilder
             if (entry.TurnId != currentTurn)
             {
                 turns.Add(new List<ChatMessage>());
+                endedTurns.Add(ended.Contains(entry.TurnId));
                 currentTurn = entry.TurnId;
             }
             turns[turns.Count - 1].Add(message);
         }
-        return (turns, tools);
+        return (turns, tools, endedTurns);
     }
 
     /// <summary>

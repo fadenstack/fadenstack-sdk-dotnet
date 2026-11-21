@@ -50,7 +50,11 @@ public sealed record GatewayEvent(FadenstackEventContent Event) : AgentEvent;
 /// of its budget after the model refused a request as too long. Counts only, said when they change, never sent to a server; an app can
 /// tell the person. TypeScript: the <c>context_trimmed</c> event.
 /// </summary>
-public sealed record ContextTrimmed(int TurnsDropped, int ResultsCut, bool Retried) : AgentEvent;
+public sealed record ContextTrimmed(int TurnsDropped, int ResultsCut, bool Retried) : AgentEvent
+{
+    /// <summary>How many earlier results go as a preview with their id, which the model reads back with <c>read_result</c> (part B).</summary>
+    public int ResultsStubbed { get; init; }
+}
 
 public sealed record TurnCompleted(AgentResult Result) : AgentEvent;
 

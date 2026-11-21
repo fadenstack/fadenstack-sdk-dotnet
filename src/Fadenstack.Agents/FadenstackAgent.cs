@@ -324,6 +324,8 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
             }
             _hostTools = tools;
             _context = context;
+            // A known window makes the history shorten earlier results, so the model gets read_result to read them back (rc.4, part B).
+            _readBack = profile.ContextLength is > 0;
             lock (_changed)
             {
                 _sourceTools.AddRange(fromSources);
@@ -1220,6 +1222,11 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
     /// first source over a later one, and the tool left out is logged with the reason. A name the SDK keeps for itself
     /// comes only from the SDK's own sources.
     /// </summary>
+    /// <summary>Whether the agent offers <c>read_result</c>: its model's window is known (rc.4, compaction part B).</summary>
+    internal bool ReadsBack => _readBack;
+
+    private volatile bool _readBack;
+
     private List<AgentTool> Compose()
     {
         var tools = new List<AgentTool>(_hostTools);
@@ -1242,6 +1249,10 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
                     Log.ToolNameTaken(Logger, tool.Name, _hostTools.Any(t => t.Name == tool.Name) ? "the app's own tool" : "an earlier tool source");
                 }
             }
+        }
+        if (_readBack && names.Add(Sessions.ReadResult.Name))
+        {
+            tools.Add(Sessions.ReadResult.Tool()); // the SDK's own, after the app's and the sources' (a name no app may take)
         }
         return tools;
     }

@@ -48,9 +48,9 @@ public class ReservedToolNameTests
         new(AIFunctionFactory.Create(() => name + " ran", name, "A test tool."), toolClass, "mcp", "demo");
 
     [Fact]
-    public void The_sdk_keeps_five_names()
+    public void The_sdk_keeps_six_names()
     {
-        Assert.Equal(new[] { "find_tool", "load_skill", "read_skill_resource", "run_skill_script", "web_search" }, AgentTool.ReservedNames);
+        Assert.Equal(new[] { "find_tool", "load_skill", "read_skill_resource", "run_skill_script", "web_search", "read_result" }, AgentTool.ReservedNames); // read_result: rc.4, core 0.7.2 takes it as the SDK's
         Assert.Equal("find_tool", AgentTool.ToolSearchName);
     }
 

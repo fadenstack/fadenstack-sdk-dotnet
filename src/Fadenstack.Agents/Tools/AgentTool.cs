@@ -211,13 +211,13 @@ public sealed class AgentTool
 
     /// <summary>
     /// The names the SDK keeps for its own tools (sdk/52 §10.5, the owner, 14 Nov 2026): <c>find_tool</c> (the tool search),
-    /// <c>load_skill</c>, <c>read_skill_resource</c> and <c>run_skill_script</c> (skills on the device), and <c>web_search</c>.
+    /// <c>load_skill</c>, <c>read_skill_resource</c> and <c>run_skill_script</c> (skills on the device), <c>web_search</c>, and <c>read_result</c> (an earlier result read back, sdk 0.3.1-rc.4).
     /// A Fadenstack gateway gives these names the class of the SDK's own tool, so no app's tool may carry one: the builder
     /// refuses it, and an app's tool source that brings one has it left out. Only the SDK's own sources bring them.
     /// </summary>
     public static IReadOnlyList<string> ReservedNames { get; } = new[]
     {
-        ToolSearchName, "load_skill", "read_skill_resource", "run_skill_script", "web_search",
+        ToolSearchName, "load_skill", "read_skill_resource", "run_skill_script", "web_search", "read_result",
     };
 
     /// <summary>Whether <paramref name="name"/> is one the SDK keeps for its own tools (<see cref="ReservedNames"/>).</summary>
