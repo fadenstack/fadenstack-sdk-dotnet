@@ -335,7 +335,8 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
                 // Which apps use the person's data on this device, for "Remove my data" (owner, 16 Nov); names and times only.
                 // The server too, so another identity's "Remove my data" can name this one by its address (0.3.1); none for the own AI.
                 // And the app's own folders (0.3.1-rc.4), so a removal from another identity or app knows them.
-                MyDataApps.TryRecord(FadenstackPaths.UserFolder(person.UserId), AppName, Slug, Clock(), AppDisplayNames, SignInServer, _settings.PersonFolders);
+                MyDataApps.TryRecord(FadenstackPaths.UserFolder(person.UserId), AppName, Slug, Clock(), AppDisplayNames, SignInServer,
+                    _settings.PersonFolders, _settings.ExportedFolders);
             }
             _tools = tools;
             _profile = profile;
@@ -941,7 +942,8 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
             ? new DataExport.AppScope(AppName, folder is null ? MyDataPlan.NoUser(Slug) : MyDataApps.Plan(folder, AppName, Slug, _settings.PersonFolders)) : null;
         var counts = await DataExport.WriteAsync(destination, SessionStore, ApprovalStore, Slug, cancellationToken, folder,
             principal is null ? Path.Combine(FadenstackPaths.DataRoot, "preferences") : null, app, Audit,
-            folder is null ? null : MyDataApps.AllAppFolders(folder, _settings.PersonFolders)).ConfigureAwait(false);
+            folder is null ? null : MyDataApps.AllAppFolders(folder, _settings.PersonFolders),
+            folder is null ? null : MyDataApps.ExportedAppFolders(folder, _settings.ExportedFolders)).ConfigureAwait(false);
         Log.DataExported(Logger, counts.Agents, counts.Sessions, counts.Approvals, counts.Unreadable);
     }
 
@@ -971,7 +973,7 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
     }
 
     /// <summary>
-    /// The full path of one of this app's own folders (<see cref="AgentBuilder.UsePersonFolders"/>) for the identity in use: the
+    /// The full path of one of this app's own folders (<c>AgentBuilder.UsePersonFolders</c>) for the identity in use: the
     /// server person's folder, or the own AI's (<c>users/standalone/</c>), as "Remove my data" removes it. Nothing is created. Null
     /// before <see cref="StartAsync"/> or when the server names no user; <see cref="ArgumentException"/> for a name the app did not declare.
     /// </summary>

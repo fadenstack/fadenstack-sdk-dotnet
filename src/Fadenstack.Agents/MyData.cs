@@ -94,7 +94,7 @@ public static class AppNames
 /// <summary>What a removal of <see cref="DataScope.ThisApp"/> takes and leaves, worked out before anything is deleted.</summary>
 internal sealed record MyDataPlan(IReadOnlyList<string> OwnAgents, IReadOnlyList<string> KeptAgents, IReadOnlyList<MyDataApp> OtherApps)
 {
-    /// <summary>This app's own folders in the person's folder (<see cref="AgentBuilder.UsePersonFolders"/>) that go: those no other app's record names.</summary>
+    /// <summary>This app's own folders in the person's folder (<c>AgentBuilder.UsePersonFolders</c>) that go: those no other app's record names.</summary>
     public IReadOnlyList<string> OwnFolders { get; init; } = Array.Empty<string>();
 
     /// <summary>This app's folders another app's record names too: they stay.</summary>
@@ -146,11 +146,15 @@ internal static class MyDataApps
         public string? Server { get; set; }
 
         /// <summary>
-        /// The folders the app keeps for itself in the person's folder (<see cref="AgentBuilder.UsePersonFolders"/>, 0.3.1-rc.4 and
+        /// The folders the app keeps for itself in the person's folder (<c>AgentBuilder.UsePersonFolders</c>, 0.3.1-rc.4 and
         /// later; the latest start's), so a removal from another identity or another app knows them. An older SDK ignores it.
         /// </summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public List<string>? PersonFolders { get; set; }
+
+        /// <summary>Those of <see cref="PersonFolders"/> that "Export my data" carries (<see cref="AppFolder.InExport"/>); the latest start's.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<string>? ExportedFolders { get; set; }
     }
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
@@ -163,7 +167,8 @@ internal static class MyDataApps
     /// cannot be written leaves the app to be inferred from its data, which keeps the shared data (the safe side).
     /// </summary>
     internal static void TryRecord(string personFolder, string app, string agent, DateTimeOffset now,
-        IReadOnlyDictionary<string, string>? displayNames = null, Uri? server = null, IReadOnlyList<string>? personFolders = null)
+        IReadOnlyDictionary<string, string>? displayNames = null, Uri? server = null, IReadOnlyList<string>? personFolders = null,
+        IReadOnlyList<string>? exportedFolders = null)
     {
         try
         {
@@ -183,6 +188,8 @@ internal static class MyDataApps
             }
             var folders = PersonFolders.Valid(personFolders).ToList(); // the latest start says which folders the app keeps now
             record.PersonFolders = folders.Count > 0 ? folders : null;
+            var exported = PersonFolders.Valid(exportedFolders).Where(f => folders.Contains(f, StringComparer.OrdinalIgnoreCase)).ToList();
+            record.ExportedFolders = exported.Count > 0 ? exported : null;
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             SecretProtection.WriteOwnerOnly(path, Encoding.UTF8.GetBytes(JsonSerializer.Serialize(record, Json)));
         }
@@ -249,6 +256,14 @@ internal static class MyDataApps
             AllFolders = PersonFolders.Valid(myFolders.Concat(theirFolders)).ToList(),
         };
     }
+
+    /// <summary>
+    /// The app folders an export carries as files: what this app declares so now (<paramref name="declaredExported"/>) and what a record
+    /// marks so for a folder it names. Any other app folder is named in the README only.
+    /// </summary>
+    internal static IReadOnlyList<string> ExportedAppFolders(string personFolder, IReadOnlyCollection<string>? declaredExported) =>
+        PersonFolders.Valid((declaredExported ?? Array.Empty<string>()).Concat(Records(personFolder).Values.SelectMany(r =>
+            (r.ExportedFolders ?? new List<string>()).Where(f => (r.PersonFolders ?? new List<string>()).Contains(f, StringComparer.OrdinalIgnoreCase))))).ToList();
 
     /// <summary>The app folders every record in the person's folder names, and <paramref name="declaredFolders"/>: what a removal of all of it takes on its own first.</summary>
     internal static IReadOnlyList<string> AllAppFolders(string personFolder, IReadOnlyCollection<string>? declaredFolders) =>

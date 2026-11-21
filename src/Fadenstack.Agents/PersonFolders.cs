@@ -5,7 +5,7 @@ using Fadenstack.Storage;
 namespace Fadenstack.Agents;
 
 /// <summary>
-/// The folders an app keeps for itself in a person's folder (<see cref="AgentBuilder.UsePersonFolders"/>, sdk 0.3.1-rc.4; the
+/// The folders an app keeps for itself in a person's folder (<c>AgentBuilder.UsePersonFolders</c>, sdk 0.3.1-rc.4; the
 /// desktop session's Ask 3): single names, checked when the app declares them and again when a record names them, removed as that
 /// app's part of "Remove my data" (GDPR Art. 17; OWASP ASVS 5.0 V14), never exported, never followed through a link.
 /// </summary>

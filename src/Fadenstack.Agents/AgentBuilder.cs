@@ -45,6 +45,7 @@ public sealed class AgentBuilder
     private Func<DataScope, CancellationToken, Task<int>>? _hostData;
     private Func<HostDataRemoval, CancellationToken, Task<int>>? _hostDataRemoval;
     private IReadOnlyList<string> _personFolders = Array.Empty<string>();
+    private IReadOnlyList<string> _exportedFolders = Array.Empty<string>();
     private Func<HostDataRemoval, CancellationToken, Task>? _beforeDataRemoval;
     private SessionRetention _retention = SessionRetention.Default;
     private PermissionMode _permissionMode = PermissionMode.Ask;
@@ -281,9 +282,23 @@ public sealed class AgentBuilder
     /// removed and the exception reaches the caller. TS: <c>useHostData({ perIdentity })</c>.
     /// </para>
     /// </summary>
-    public AgentBuilder UsePersonFolders(IEnumerable<string> names, Func<HostDataRemoval, CancellationToken, Task>? beforeRemoval = null)
+    public AgentBuilder UsePersonFolders(IEnumerable<string> names, Func<HostDataRemoval, CancellationToken, Task>? beforeRemoval = null) =>
+        UsePersonFolders((names ?? throw new ArgumentNullException(nameof(names))).Select(n => new AppFolder(n)), beforeRemoval);
+
+    /// <summary>
+    /// As <see cref="UsePersonFolders(IEnumerable{string}, Func{HostDataRemoval, CancellationToken, Task}?)"/>, and each folder says whether
+    /// "Export my data" carries it (<see cref="AppFolder.InExport"/>): a folder of the person's own settings (the desktop's site list) goes
+    /// into the export as its files; one that holds sign-ins or cookies (a browser profile) never does. Both are named in the README.
+    /// </summary>
+    public AgentBuilder UsePersonFolders(IEnumerable<AppFolder> folders, Func<HostDataRemoval, CancellationToken, Task>? beforeRemoval = null)
     {
-        _personFolders = PersonFolders.Check(names ?? throw new ArgumentNullException(nameof(names)));
+        var list = (folders ?? throw new ArgumentNullException(nameof(folders))).ToList();
+        if (list.Any(f => f is null))
+        {
+            throw new ArgumentException("A person folder is null.", nameof(folders));
+        }
+        _personFolders = PersonFolders.Check(list.Select(f => f.Name));
+        _exportedFolders = list.Where(f => f.InExport).Select(f => f.Name).ToList();
         _beforeDataRemoval = beforeRemoval;
         return this;
     }
@@ -666,6 +681,7 @@ public sealed class AgentBuilder
             HostData = _hostData,
             HostDataRemoval = _hostDataRemoval,
             PersonFolders = _personFolders,
+            ExportedFolders = _exportedFolders,
             BeforeDataRemoval = _beforeDataRemoval,
             Retention = _retention,
             PermissionMode = _permissionMode,
@@ -697,6 +713,13 @@ public sealed class AgentBuilder
 }
 
 /// <summary>The app an agent runs in: what its manifest says besides the tools.</summary>
+/// <summary>
+/// One of an app's own folders in a person's folder (<see cref="AgentBuilder.UsePersonFolders(IEnumerable{AppFolder}, Func{HostDataRemoval, CancellationToken, Task}?)"/>):
+/// its single name, and whether "Export my data" carries its files (false: it is named in the README only, as for a browser profile
+/// with sign-ins and cookies). "Remove my data" takes it either way.
+/// </summary>
+public sealed record AppFolder(string Name, bool InExport = false);
+
 public sealed record AppDescription
 {
     /// <summary>"Word add-in", "Viewer add-in".</summary>
@@ -765,10 +788,13 @@ internal sealed class AgentSettings
     public Func<DataScope, CancellationToken, Task<int>>? HostData { get; init; }
     public Func<HostDataRemoval, CancellationToken, Task<int>>? HostDataRemoval { get; init; }
 
-    /// <summary>The app's own folders in a person's folder (<see cref="AgentBuilder.UsePersonFolders"/>), checked.</summary>
+    /// <summary>The app's own folders in a person's folder (<c>AgentBuilder.UsePersonFolders</c>), checked.</summary>
     public IReadOnlyList<string> PersonFolders { get; init; } = Array.Empty<string>();
 
-    /// <summary>What runs before a removal takes anything (<see cref="AgentBuilder.UsePersonFolders"/>).</summary>
+    /// <summary>Those of <see cref="PersonFolders"/> that "Export my data" carries (<see cref="AppFolder.InExport"/>).</summary>
+    public IReadOnlyList<string> ExportedFolders { get; init; } = Array.Empty<string>();
+
+    /// <summary>What runs before a removal takes anything (<c>AgentBuilder.UsePersonFolders</c>).</summary>
     public Func<HostDataRemoval, CancellationToken, Task>? BeforeDataRemoval { get; init; }
     public SessionRetention Retention { get; init; } = SessionRetention.Default;
     public PermissionMode PermissionMode { get; init; }

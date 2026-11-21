@@ -314,6 +314,45 @@ public sealed class PersonFoldersTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task A_folder_the_app_marks_for_the_export_goes_in_as_its_files_and_the_profile_still_never_does()
+    {
+        // The desktop's site list and lane switches (owner, 21 Nov): the person's own settings, so "Export my data" carries them.
+        using var agent = FadenstackAgent.CreateBuilder()
+            .UseServer(new Uri("https://faden.test"), new StaticTokenProvider("agent-token"),
+                o => o.HttpClient = new HttpClient(new Gateway { Principal = Principal }.Server))
+            .UseAgent(Gateway.Slug)
+            .DescribeApp(new AppDescription { Name = AppA, Version = "1.0" })
+            .UsePersonFolders(new[] { new AppFolder(Browser), new AppFolder("desktop-lanes", InExport: true) })
+            .Build();
+        await agent.StartAsync();
+        Profile("u-1");
+        Directory.CreateDirectory(User("u-1", "desktop-lanes"));
+        File.WriteAllText(User("u-1", "desktop-lanes", "lanes.json"), """{"sites":["intranet.example"],"browser":true}""");
+        File.WriteAllBytes(User("u-1", "desktop-lanes", "huge.bin"), new byte[1024 * 1024 + 1]);
+        Assert.Equal(new[] { "desktop-lanes" }, Record("u-1", AppA).GetProperty("exportedFolders").EnumerateArray().Select(e => e.GetString()));
+
+        foreach (var scope in new[] { DataScope.ThisApp, DataScope.AllApps })
+        {
+            using var zipped = new MemoryStream();
+            await agent.ExportMyDataAsync(zipped, scope);
+            using var zip = new ZipArchive(new MemoryStream(zipped.ToArray()), ZipArchiveMode.Read);
+            using (var lanes = new StreamReader(zip.GetEntry("desktop-lanes/lanes.json")!.Open()))
+            {
+                Assert.Contains("intranet.example", await lanes.ReadToEndAsync());
+            }
+            Assert.Null(zip.GetEntry("desktop-lanes/huge.bin")); // over the size limit: named as left
+            Assert.DoesNotContain(zip.Entries, e => e.FullName.StartsWith(Browser, StringComparison.OrdinalIgnoreCase));
+            using var readme = new StreamReader(zip.GetEntry("README.txt")!.Open());
+            var text = await readme.ReadToEndAsync();
+            Assert.Contains("- desktop-lanes/: what an app keeps for you", text);
+            Assert.Contains(Browser + "/", text);
+            Assert.Contains("desktop-lanes/huge.bin", text);
+        }
+        await agent.DeleteMyDataAsync(DataScope.ThisApp);
+        Assert.False(Directory.Exists(User("u-1", "desktop-lanes"))); // exported or not, the removal takes it
+    }
+
     /// <summary>A junction on Windows (mklink /J, no rights needed), a symbolic link elsewhere.</summary>
     private static void Link(string link, string target)
     {
