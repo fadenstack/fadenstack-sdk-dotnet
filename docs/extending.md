@@ -95,6 +95,12 @@ builder.AddChatStage(StageOrder.Custom, inner => new TimingStage(inner));
 
 The agent streams every request, so a chat stage overrides `GetStreamingResponseAsync`.
 
+**A stage that narrows the tools** (`options.Tools`, for example to an app's scope) keeps `read_result` (0.3.1-rc.4): it reads only
+this chat's own transcript, so a scope loses nothing by keeping it, and the history points the model to it whenever the model's window
+is known. The SDK's other tools (`find_tool`, `web_search`, the skill tools) reach beyond a scope, so keeping them is the app's call. If
+a stage drops `read_result` anyway, a guard under every stage turns the history's read-back texts into ones without it and logs event
+2097 once; it never puts the tool back.
+
 ### A tool stage
 
 ```csharp
