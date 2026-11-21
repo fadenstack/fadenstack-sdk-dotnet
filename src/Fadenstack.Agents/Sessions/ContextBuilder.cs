@@ -204,17 +204,84 @@ public sealed partial class ContextBuilder
         return replaced;
     }
 
-    /// <summary>An older result's preview: its tool, its size, its first characters (contained as an attachment's), and how to read it back.</summary>
+    /// <summary>
+    /// An older result's preview: its tool, its size, its first characters (contained as an attachment's), and how to read it back. For a
+    /// JSON result, the first characters of its longest text, by its field's name (the Nextcloud kit, 21 Nov: a file's preview showed only
+    /// the wrapper, the id, name and grant, and none of the document).
+    /// </summary>
     internal static string Preview(string text, string? tool, string callId)
     {
-        var first = text.Substring(0, Math.Min(PreviewLength, text.Length));
+        var (shown, field) = PreviewSource(text);
+        var first = shown.Substring(0, Math.Min(PreviewLength, shown.Length));
         if (first.Length > 0 && char.IsHighSurrogate(first[first.Length - 1]))
         {
             first = first.Substring(0, first.Length - 1);
         }
+        var begins = field is null ? "It begins" : field.Length == 0 ? "It is JSON; its longest text begins" : $"It is JSON; its \"{field}\" text begins";
         return string.Format(CultureInfo.InvariantCulture,
-            "[Earlier result, not repeated here: {0}, {1:N0} characters. It begins: \"{2}\"",
-            string.IsNullOrWhiteSpace(tool) ? "a tool" : tool, text.Length, Contained(first)) + PreviewTail(callId) + MarksSentence(text) + PreviewEnd;
+            "[Earlier result, not repeated here: {0}, {1:N0} characters. {2}: \"{3}\"",
+            string.IsNullOrWhiteSpace(tool) ? "a tool" : tool, text.Length, begins, Contained(first)) + PreviewTail(callId) + MarksSentence(shown) + PreviewEnd;
+    }
+
+    /// <summary>The shortest text a JSON result's longest text must have to stand for it in the preview, in characters.</summary>
+    private const int PreviewJsonText = 200;
+
+    /// <summary>A field name that may stand in the preview: the app's own words, so letters, digits, <c>_</c>, <c>-</c> and <c>.</c> only.</summary>
+    private static readonly Regex PreviewFieldName = new(@"^[\p{L}\p{N}_.-]{1,40}\z", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// What a preview shows: for a JSON object or array, its longest string value when that is at least <see cref="PreviewJsonText"/>
+    /// characters, with its field's name (empty when it has none the preview can show); else the text itself and no name.
+    /// </summary>
+    private static (string Shown, string? Field) PreviewSource(string text)
+    {
+        var start = 0;
+        while (start < text.Length && char.IsWhiteSpace(text[start]))
+        {
+            start++;
+        }
+        if (start == text.Length || (text[start] != '{' && text[start] != '['))
+        {
+            return (text, null);
+        }
+        try
+        {
+            using var json = JsonDocument.Parse(text);
+            string? longest = null;
+            string? name = null;
+            Walk(json.RootElement, null, 0);
+            return longest is { Length: >= PreviewJsonText } ? (longest, name is not null && PreviewFieldName.IsMatch(name) ? name : "") : (text, null);
+
+            void Walk(JsonElement element, string? property, int depth)
+            {
+                if (depth > 32)
+                {
+                    return;
+                }
+                switch (element.ValueKind)
+                {
+                    case JsonValueKind.String when element.GetString() is { } value && value.Length > (longest?.Length ?? -1):
+                        (longest, name) = (value, property);
+                        break;
+                    case JsonValueKind.Object:
+                        foreach (var p in element.EnumerateObject())
+                        {
+                            Walk(p.Value, p.Name, depth + 1);
+                        }
+                        break;
+                    case JsonValueKind.Array:
+                        foreach (var item in element.EnumerateArray())
+                        {
+                            Walk(item, property, depth + 1);
+                        }
+                        break;
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            return (text, null);
+        }
     }
 
     /// <summary>The start of a preview's read-back sentence, for the call <paramref name="callId"/> (the guard finds it by this).</summary>

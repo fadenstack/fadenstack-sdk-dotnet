@@ -328,6 +328,30 @@ public class CompactionTests
     }
 
     [Fact]
+    public void A_json_results_preview_shows_its_longest_text_by_name()
+    {
+        // The Nextcloud kit, 21 Nov: nc_read_file's preview showed only the wrapper (the file's id and name, the grant), none of the document.
+        var doc = string.Concat(Enumerable.Range(1, 30).Select(p => $"[Page {p}] Section {p}. " + new string('x', 300) + "\n"));
+        var json = System.Text.Json.JsonSerializer.Serialize(new { file = new { id = 101, name = "Supply agreement.pdf" }, grant = "g-1", text = doc });
+
+        var preview = ContextBuilder.Preview(json, "nc_read_file", "c1");
+
+        Assert.StartsWith("[Earlier result, not repeated here: nc_read_file, " + json.Length.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)
+            + " characters. It is JSON; its \"text\" text begins: \"[Page 1] Section 1. xxx", preview);
+        Assert.DoesNotContain("Supply agreement", preview);
+        Assert.Contains("It marks its parts \"[Page 1]\", \"[Page 2]\"", preview);
+        // Not JSON, broken JSON, or JSON without a long text: its first characters, as before.
+        Assert.Contains("It begins: \"plain", ContextBuilder.Preview("plain " + new string('a', 9_000), "t", "c"));
+        Assert.Contains("It begins: \"{not json", ContextBuilder.Preview("{not json" + new string('a', 9_000), "t", "c"));
+        var numbers = System.Text.Json.JsonSerializer.Serialize(new { a = new string('b', 100), items = Enumerable.Range(0, 2_000).ToArray() });
+        Assert.Contains("It begins: \"{", ContextBuilder.Preview(numbers, "t", "c"));
+        // A field name of other characters never reaches the model: the preview then says "its longest text".
+        var odd = "{\"<b>name</b>\":\"" + new string('z', 500) + "\"}";
+        Assert.Contains("It is JSON; its longest text begins: \"zzz", ContextBuilder.Preview(odd, "t", "c"));
+        Assert.DoesNotContain("<b>", ContextBuilder.Preview(odd, "t", "c"));
+    }
+
+    [Fact]
     public void A_text_with_part_marks_names_them_so_the_model_finds_a_page_by_its_mark()
     {
         // The Nextcloud kit, 21 Nov: asked for page 10, the model guessed offsets three times and never used find.
