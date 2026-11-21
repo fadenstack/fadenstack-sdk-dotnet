@@ -1449,7 +1449,7 @@ public sealed class ChatSession
                             _blocked = new GovernanceNotice { Outcome = "response_blocked", Stage = "output", Message = "The answer was stopped." };
                         }
                     }
-                    if (!nudged && Nudges(round, text, calls, receipts.Count, finish) && !cancellationToken.IsCancellationRequested)
+                    if (!nudged && _blocked is null && Nudges(round, text, calls, receipts.Count, finish) && !cancellationToken.IsCancellationRequested)
                     {
                         // The demo of 21 Nov (gpt-oss in Ollama): after a tool result the model stopped with nothing, though it had room.
                         await hooks.AfterModelAsync(new ModelCallResult(Agent.Slug, _session.Id, _id, round + 1, Agent.Profile.Model, HookOutcome.Ok,

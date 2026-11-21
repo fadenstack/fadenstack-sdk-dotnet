@@ -764,6 +764,16 @@ public class EmptyAnswerTests
             Assert.Equal("length", Assert.Single((await (await agent.StartSessionAsync()).SendAsync("Page 7?")).Notices).Category);
         }
         Assert.Equal(2, length.ChatRequests.Count); // out of room: asking again would not help
+
+        // A refused answer, even one that ends with a normal stop, is never asked again.
+        var refused = new Gateway().Calls(("call-1", "read_page", """{"page":7}"""))
+            .Then(Gateway.Custom("faden.governance", new { outcome = "response_blocked", stage = "output", message = "Stopped." }), Gateway.Finish("stop"), FakeServer.Done)
+            .Says("Not reached.");
+        using (var agent = refused.Builder().AddTools(new PageTools()).Build())
+        {
+            Assert.Equal("response_blocked", Assert.Single((await (await agent.StartSessionAsync()).SendAsync("Page 7?")).Notices).Outcome);
+        }
+        Assert.Equal(2, refused.ChatRequests.Count);
     }
 
     public static TheoryData<string> Answers => new() { "answer", "tool call", "cut off", "answer refused", "prompt refused" };
