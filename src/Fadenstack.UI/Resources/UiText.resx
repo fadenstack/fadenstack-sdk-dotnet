@@ -191,8 +191,8 @@
     <comment>The badge of a card for a tool that reaches outside the organisation (a web search, opening a page)</comment>
   </data>
   <data name="ApprovalOutsideWhy" xml:space="preserve">
-    <value>What it is given leaves your organisation: it goes to another site.</value>
-    <comment>Why a card asks about a tool that reaches outside the organisation</comment>
+    <value>It works with another site: what it sends there leaves your organisation, and what comes back enters this chat.</value>
+    <comment>Why a card asks about a tool that reaches outside the organisation: true for every open-world tool, a read (the request goes out, the page comes in) and a web search (the query goes out) alike</comment>
   </data>
   <data name="ApprovalArgumentsShortened" xml:space="preserve">
     <value>The arguments are shortened.</value>

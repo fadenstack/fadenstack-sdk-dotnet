@@ -146,7 +146,7 @@
     <value>Geht nach außen</value>
   </data>
   <data name="ApprovalOutsideWhy" xml:space="preserve">
-    <value>Was es bekommt, verlässt Ihre Organisation: Es geht an eine andere Website.</value>
+    <value>Es arbeitet mit einer anderen Website: Was es dorthin sendet, verlässt Ihre Organisation, und was zurückkommt, gelangt in diesen Chat.</value>
   </data>
   <data name="ApprovalArgumentsShortened" xml:space="preserve">
     <value>Die Argumente sind gekürzt.</value>

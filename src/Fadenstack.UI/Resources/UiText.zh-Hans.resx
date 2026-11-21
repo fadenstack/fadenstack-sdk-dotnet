@@ -146,7 +146,7 @@
     <value>发送到外部</value>
   </data>
   <data name="ApprovalOutsideWhy" xml:space="preserve">
-    <value>它收到的内容会离开您的组织，发送到其他网站。</value>
+    <value>它会与另一个网站交互：发送到那里的内容会离开您的组织，返回的内容会进入此聊天。</value>
   </data>
   <data name="ApprovalArgumentsShortened" xml:space="preserve">
     <value>参数已被截短。</value>

@@ -41,14 +41,14 @@ public class OutsideApprovalTests
         });
         await chat.InitializeAsync();
 
-        Assert.Equal(("Goes outside", "What it is given leaves your organisation: it goes to another site."), await CardAsync(chat, "Search the web."));
+        Assert.Equal(("Goes outside", "It works with another site: what it sends there leaves your organisation, and what comes back enters this chat."), await CardAsync(chat, "Search the web."));
         Assert.Equal(("Changes data", "It changes something, which can be changed back."), await CardAsync(chat, "Fill it in."));
         // A destructive one still says it cannot be undone.
         Assert.Equal(("Cannot be undone", "It may do something that cannot be undone."), await CardAsync(chat, "Publish it."));
 
         await chat.SetLanguageAsync("de");
         var card = chat.Turns[0].Parts.OfType<ApprovalPart>().Single();
-        Assert.Equal(("Geht nach außen", "Was es bekommt, verlässt Ihre Organisation: Es geht an eine andere Website."), (card.ClassLabel, card.Reason));
+        Assert.Equal(("Geht nach außen", "Es arbeitet mit einer anderen Website: Was es dorthin sendet, verlässt Ihre Organisation, und was zurückkommt, gelangt in diesen Chat."), (card.ClassLabel, card.Reason));
         Assert.Equal("", card.Target); // the tool does not say what it acts on
     }
 
