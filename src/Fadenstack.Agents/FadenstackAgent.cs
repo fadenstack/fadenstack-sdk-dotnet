@@ -334,8 +334,7 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
             {
                 // Which apps use the person's data on this device, for "Remove my data" (owner, 16 Nov); names and times only.
                 // The server too, so another identity's "Remove my data" can name this one by its address (0.3.1); none for the own AI.
-                MyDataApps.TryRecord(FadenstackPaths.UserFolder(person.UserId), AppName, Slug, Clock(), AppDisplayNames,
-                    _settings.Backend.ServerClient?.Options.ServerUrl);
+                MyDataApps.TryRecord(FadenstackPaths.UserFolder(person.UserId), AppName, Slug, Clock(), AppDisplayNames, SignInServer);
             }
             _tools = tools;
             _profile = profile;
@@ -966,8 +965,11 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
     public async Task<IReadOnlyList<MyDataIdentity>> MyDataIdentitiesAsync(DataScope scope, CancellationToken cancellationToken = default)
     {
         await StartAsync(cancellationToken).ConfigureAwait(false);
-        return MyDataIdentities.List(CurrentFolderName, scope, AppName, Slug);
+        return MyDataIdentities.List(CurrentFolderName, scope, AppName, Slug, SignInServer);
     }
+
+    /// <summary>The address a sign-in to this agent's server is kept under (the API's address, else the server's); null without a server.</summary>
+    private Uri? SignInServer => _settings.Backend.ServerClient?.Options is { } options ? options.ApiUrl ?? options.ServerUrl : null;
 
     /// <summary>The folder name of the identity in use below the data root's <c>users</c>; null when the server names no user.</summary>
     private string? CurrentFolderName => Profile.Principal is { } principal ? Path.GetFileName(FadenstackPaths.UserFolder(principal.UserId)) : null;
@@ -1019,7 +1021,7 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
         }
         await StartAsync(cancellationToken).ConfigureAwait(false);
         // Checked against the disk before anything goes: only folders a fresh listing holds, never the identity in use.
-        var others = MyDataIdentities.Confirm(alsoFor, CurrentFolderName, scope, AppName, Slug);
+        var others = MyDataIdentities.Confirm(alsoFor, CurrentFolderName, scope, AppName, Slug, SignInServer);
         var deletion = DeleteSdkData(scope);
         if (others.Count > 0)
         {

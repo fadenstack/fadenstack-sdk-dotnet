@@ -32,15 +32,25 @@ public sealed record MyDataIdentity
     /// <summary>When an app last started for it, as its records say; else when its chats were last written; null when neither is known.</summary>
     public DateTimeOffset? LastSeen { get; init; }
 
-    /// <summary>This app's agents with data there (their slugs; for a host that forgets their kept sign-ins too).</summary>
+    /// <summary>
+    /// This app's agents for that identity: those its records name and those with data there (their slugs). A host forgets their kept
+    /// sign-ins with <see cref="Server"/>; an agent can be signed in without a chat, so the records count too.
+    /// </summary>
     public IReadOnlyList<string> Agents { get; init; } = Array.Empty<string>();
+
+    /// <summary>
+    /// The identity's server is the one the identity in use connects to: a kept sign-in is keyed by the server and the agent, not by
+    /// the person, so forgetting this identity's would sign the person out of the identity in use. A host skips its sign-ins.
+    /// </summary>
+    public bool SharesSignInWithCurrent { get; init; }
 }
 
 /// <summary>
 /// What a host's own removal (<see cref="AgentBuilder.UseHostDataRemoval"/>) is told:
 /// the scope, and the other identities the person ticked, whose data the SDK has just removed. A host that keeps something per
 /// identity (a sign-in per server) removes theirs too: <see cref="Auth.AgentTokenProvider.ForgetAsync"/> with each one's
-/// <see cref="MyDataIdentity.Server"/> and <see cref="MyDataIdentity.Agents"/>.
+/// <see cref="MyDataIdentity.Server"/> and <see cref="MyDataIdentity.Agents"/>, but not for one that
+/// <see cref="MyDataIdentity.SharesSignInWithCurrent"/>: that sign-in is the one in use.
 /// </summary>
 public sealed record HostDataRemoval(DataScope Scope, IReadOnlyList<MyDataIdentity> OtherIdentities);
 
@@ -57,7 +67,7 @@ internal static class MyDataIdentities
     /// <paramref name="scope"/>: <see cref="DataScope.ThisApp"/>, those where this app ran or its agent has data; <see cref="DataScope.AllApps"/>,
     /// every folder with anything in it. The own AI first, then by when they were last used, newest first.
     /// </summary>
-    internal static IReadOnlyList<MyDataIdentity> List(string? current, DataScope scope, string thisApp, string thisAgent)
+    internal static IReadOnlyList<MyDataIdentity> List(string? current, DataScope scope, string thisApp, string thisAgent, Uri? currentServer = null)
     {
         if (!Directory.Exists(Users))
         {
@@ -77,6 +87,7 @@ internal static class MyDataIdentities
             var ownAgents = own.SelectMany(a => a.Agents).Distinct(StringComparer.Ordinal)
                 .Where(a => withData.Contains(FadenstackPaths.SafeName(a))).ToList();
             var ran = own.Any(a => a.Recorded);
+            var signInAgents = own.Where(a => a.Recorded).SelectMany(a => a.Agents).Concat(ownAgents).Distinct(StringComparer.Ordinal).ToList();
             if (scope == DataScope.ThisApp && !ran && ownAgents.Count == 0)
             {
                 continue; // this app never ran for that identity
@@ -89,7 +100,8 @@ internal static class MyDataIdentities
                 Server = isOwnAi ? null : server,
                 Chats = MyDataApps.Chats(folder, scope == DataScope.ThisApp ? ownAgents : null),
                 LastSeen = lastSeen ?? MyDataApps.LastWrite(folder),
-                Agents = ownAgents,
+                Agents = signInAgents,
+                SharesSignInWithCurrent = !isOwnAi && server is not null && currentServer is not null && SameSignInServer(server, currentServer),
             });
         }
         return list.OrderBy(i => i.IsOwnAi ? 0 : 1).ThenByDescending(i => i.LastSeen ?? DateTimeOffset.MinValue).ToList();
@@ -99,13 +111,14 @@ internal static class MyDataIdentities
     /// The folders of <paramref name="wanted"/> that a fresh listing in <paramref name="scope"/> still holds. Anything else is refused
     /// before anything is removed: an identity from another listing, the identity in use, a folder that went or became a link.
     /// </summary>
-    internal static IReadOnlyList<MyDataIdentity> Confirm(IReadOnlyCollection<MyDataIdentity> wanted, string? current, DataScope scope, string thisApp, string thisAgent)
+    internal static IReadOnlyList<MyDataIdentity> Confirm(IReadOnlyCollection<MyDataIdentity> wanted, string? current, DataScope scope, string thisApp, string thisAgent,
+        Uri? currentServer = null)
     {
         if (wanted.Count == 0)
         {
             return Array.Empty<MyDataIdentity>();
         }
-        var listed = List(current, scope, thisApp, thisAgent).ToDictionary(i => i.Folder, StringComparer.OrdinalIgnoreCase);
+        var listed = List(current, scope, thisApp, thisAgent, currentServer).ToDictionary(i => i.Folder, StringComparer.OrdinalIgnoreCase);
         var confirmed = new List<MyDataIdentity>();
         foreach (var identity in wanted)
         {
@@ -136,6 +149,10 @@ internal static class MyDataIdentities
         }
         return MyDataApps.Remove(folder, thisApp, MyDataApps.Plan(folder, thisApp, thisAgent));
     }
+
+    /// <summary>The same server as a sign-in's key sees it (scheme, host, port and path, as <c>AgentTokenProvider</c> keys it).</summary>
+    private static bool SameSignInServer(Uri a, Uri b) =>
+        string.Equals(a.AbsoluteUri.TrimEnd('/'), b.AbsoluteUri.TrimEnd('/'), StringComparison.OrdinalIgnoreCase);
 
     private static bool IsLink(string folder)
     {

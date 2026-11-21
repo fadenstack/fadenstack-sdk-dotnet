@@ -203,6 +203,54 @@ public sealed class MyDataIdentitiesTests : IDisposable
     }
 
     [Fact]
+    public async Task An_identity_this_app_ran_for_without_a_chat_still_names_its_agent_so_a_host_can_forget_the_sign_in()
+    {
+        using var agent = AgentA();
+        await agent.StartAsync();
+        MyDataApps.TryRecord(FadenstackPaths.UserFolder("u-6"), AppA, Gateway.Slug, DateTimeOffset.UtcNow, server: Earlier); // signed in, no chat
+
+        var listed = Assert.Single(await agent.MyDataIdentitiesAsync(DataScope.ThisApp));
+
+        Assert.Equal("u-6", listed.Folder);
+        Assert.Equal(0, listed.Chats);
+        Assert.Equal(new[] { Gateway.Slug }, listed.Agents);
+    }
+
+    [Fact]
+    public async Task An_identity_on_the_server_in_use_is_marked_because_its_kept_sign_in_is_the_one_in_use()
+    {
+        using var agent = AgentA(); // connected to https://faden.test
+        await agent.StartAsync();
+        Seed();
+        Chats("u-7", Gateway.Slug, 1);
+        MyDataApps.TryRecord(FadenstackPaths.UserFolder("u-7"), AppA, Gateway.Slug, DateTimeOffset.UtcNow, server: new Uri("https://FADEN.test"));
+
+        var listed = await agent.MyDataIdentitiesAsync(DataScope.AllApps);
+
+        Assert.True(listed.Single(i => i.Folder == "u-7").SharesSignInWithCurrent);
+        Assert.All(listed.Where(i => i.Folder != "u-7"), i => Assert.False(i.SharesSignInWithCurrent)); // another server, the own AI, no address
+    }
+
+    [Fact]
+    public async Task The_host_learns_that_a_removed_identity_shares_the_sign_in_in_use()
+    {
+        HostDataRemoval? told = null;
+        using var agent = AgentA((removal, _) =>
+        {
+            told = removal;
+            return Task.FromResult(0);
+        });
+        await agent.StartAsync();
+        Chats("u-7", Gateway.Slug, 1);
+        MyDataApps.TryRecord(FadenstackPaths.UserFolder("u-7"), AppA, Gateway.Slug, DateTimeOffset.UtcNow, server: new Uri("https://faden.test/"));
+        var ticked = await agent.MyDataIdentitiesAsync(DataScope.ThisApp);
+
+        await agent.DeleteMyDataAsync(DataScope.ThisApp, ticked);
+
+        Assert.True(Assert.Single(told!.OtherIdentities).SharesSignInWithCurrent);
+    }
+
+    [Fact]
     public async Task An_app_records_the_server_its_identity_uses_so_another_can_name_it()
     {
         using var agent = AgentA();
