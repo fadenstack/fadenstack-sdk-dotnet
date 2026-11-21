@@ -103,6 +103,10 @@ Fields added or changed since 0.3.0; no field is removed. A row marked Yes goes 
 - On .NET Framework, the delegation client now checks that the pipe's server runs as the current user before it sends anything, as it already did on .NET 8. It reads the server's process from the connected pipe, then that process's owner, and compares it with the current user; a different owner or a failed check refuses the connection. Before, another local user could take the pipe's name for the moment it is re-created and receive the launch's secret (OWASP ASVS 5.0 V8).
 - A local MCP server that starts through `cmd.exe` (a `.cmd` or `.bat`, such as `npx.cmd`) no longer finds its own bare commands in its working folder first: `npx.cmd` falls back to a bare `node`, which `cmd.exe` looked for in the current folder before `PATH`, so a `node.exe` planted in the server's working folder would run. The server's environment now carries `NoDefaultCurrentDirectoryInExePath=1`, unless the host or the machine set it (0.3.1-rc.4; OWASP ASVS 5.0 V1, V13).
 
+### Known issues
+
+- **Two identities can share one person folder** (since 0.3.0; a fix with a move of the existing folders is planned after 8 December 2026). A person's folder (`users/<name>`) is named from the user id made safe for a folder name, and that is not one-to-one: ids that differ only in letter case share one on Windows and macOS, `.`, `:` and the other characters a folder name cannot hold become `_` (`j.doe` and `j_doe`), and a server id that is literally `governed:standalone` gets the folder of a governed person named `standalone`. Two such identities signed in on one OS account see each other's chats, keys, skills and settings on that computer, and "Remove my data" and "Export my data" take both. It needs an identity provider whose ids differ only that way: core's own sign-in uses UUIDs, and separate OS accounts are never affected. Give such people separate OS accounts.
+
 ## [0.3.0] - 2026-11-18
 
 ### Data fields
