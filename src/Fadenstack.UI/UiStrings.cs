@@ -1340,6 +1340,12 @@ public sealed class UiStrings
     /// <summary>WizardOwnDataFlow</summary>
     public string WizardOwnDataFlow => Text();
 
+    /// <summary>The time-stamp line under the data flow: a hash of each record to DigiCert's service (compliance, 21 Nov; variant A).</summary>
+    public string WizardOwnTimestamp => Text();
+
+    /// <summary>The same when the policy names its own time-stamp service; <paramref name="host"/> its host name only (variant B).</summary>
+    public string WizardOwnTimestampOther(string host) => Fill(host);
+
     /// <summary>"The provider's terms are between you and the provider."</summary>
     public string WizardOwnProviderTerms => Text();
 

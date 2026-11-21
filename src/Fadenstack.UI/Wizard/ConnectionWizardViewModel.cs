@@ -466,6 +466,18 @@ public sealed class ConnectionWizardViewModel : ObservableObject, IDisposable
     public string? WaitingText => _step != WizardStep.PairCode ? null
         : _isRetrying ? Strings.WizardWaitingRetry(_timeLeft) : Strings.WizardWaiting(_timeLeft);
 
+    /// <summary>
+    /// The own-AI terms' line on the time-stamp request, under the data-flow line (sdk 0.3.1-rc.4; compliance's text of 21 Nov): what goes
+    /// to DigiCert's time-stamp service, or to the one the policy names (its host only); null, and no line, when the app does not time-stamp
+    /// (<see cref="WizardOptions.TimeStamps"/>) or the policy's <c>timestamping</c> is off.
+    /// </summary>
+    public string? TimestampText => !_options.TimeStamps ? null : _options.Policy.Timestamping.Mode switch
+    {
+        TimestampingMode.Off => null,
+        TimestampingMode.OwnServer when _options.Policy.Timestamping.Server is { } own => Strings.WizardOwnTimestampOther(own.IdnHost),
+        _ => Strings.WizardOwnTimestamp,
+    };
+
     /// <summary>"Signed in as Ana." for the moment after the approval.</summary>
     public string SignedInText => _person is { } person
         ? Strings.WizardSignedInAs(string.IsNullOrWhiteSpace(person.DisplayName) ? person.Email : person.DisplayName!)

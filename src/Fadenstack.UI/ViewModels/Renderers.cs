@@ -77,6 +77,34 @@ internal sealed class PiiRenderer : IAgentEventRenderer
 }
 
 /// <summary>
+/// <c>faden.pii_pictures_unchecked</c> (core 0.7.2): the personal-data check ran, and the request's pictures went to the model unchecked.
+/// One line in the panel's language (compliance's text of 21 Nov), never the gateway's English: the owner's "show that this is a
+/// limitation". Once per answer.
+/// </summary>
+internal sealed class PicturesUncheckedRenderer : IAgentEventRenderer
+{
+    internal const string EventName = "faden.pii_pictures_unchecked";
+    internal const string NoticeKey = "pii_pictures_unchecked";
+
+    public bool TryRender(FadenstackEventContent e, TurnViewModel turn)
+    {
+        if (e.Kind != EventName)
+        {
+            return false;
+        }
+        var count = e.Value.ValueKind == JsonValueKind.Object && e.Value.TryGetProperty("count", out var c) && c.ValueKind == JsonValueKind.Number
+            && c.TryGetInt32(out var n) ? n : 1;
+        if (count > 0 && !turn.Parts.OfType<NoticePart>().Any(p => p.Key == NoticeKey))
+        {
+            var notice = NoticePart.Localized(turn.Strings, NoticeSeverity.Info, s => (s.PiiTitle, s.PicturesUnchecked(count), null));
+            notice.Key = NoticeKey;
+            turn.AddPart(notice);
+        }
+        return true;
+    }
+}
+
+/// <summary>
 /// <c>faden.unmarked</c>: the answer carries no machine-readable AI mark because an administrator allowed that model
 /// route to answer unmarked (AI Act Art. 50(2)). Hidden unless the user turned the notice on in the panel's settings;
 /// then one quiet notice per answer. Never falls through to the generic notice.

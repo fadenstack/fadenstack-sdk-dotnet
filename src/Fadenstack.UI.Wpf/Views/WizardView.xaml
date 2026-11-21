@@ -294,6 +294,8 @@
             <StackPanel Visibility="{Binding Step, Converter={x:Static b:WizardIn.Shown}, ConverterParameter='OwnAccept'}">
                 <TextBlock Style="{StaticResource Wizard.Title}" Text="{local:Text WizardOwnTitle}" />
                 <TextBlock Text="{local:Text WizardOwnDataFlow}" TextWrapping="Wrap" Margin="{StaticResource Fadenstack.Space.Item}" />
+                <TextBlock x:Name="TimestampLine" Text="{Binding TimestampText}" TextWrapping="Wrap" Margin="{StaticResource Fadenstack.Space.Item}"
+                           Visibility="{Binding TimestampText, Converter={StaticResource Fadenstack.EmptyToCollapsed}}" />
                 <TextBlock Text="{local:Text WizardOwnProviderTerms}" TextWrapping="Wrap" Margin="{StaticResource Fadenstack.Space.Block}" />
                 <Border Style="{StaticResource Wizard.Card}" Margin="{StaticResource Fadenstack.Space.Item}">
                     <!-- Readable, and scrolls with the keyboard once it has the focus. -->

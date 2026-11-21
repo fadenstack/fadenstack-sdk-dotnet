@@ -420,6 +420,12 @@ public sealed record WizardOptions
     /// <summary>The app can search this computer for model servers (not in a browser).</summary>
     public bool CanSearchThisComputer { get; init; } = true;
 
+    /// <summary>
+    /// The app time-stamps the records of its marks (<c>Fadenstack.Provenance</c>'s time-stamps, on unless the policy's <c>timestamping</c>
+    /// is off): the own-AI terms then say what goes to the time-stamp service (sdk 0.3.1-rc.4). False for an app that does not.
+    /// </summary>
+    public bool TimeStamps { get; init; } = true;
+
     /// <summary>The version of the own-AI terms the person accepts, kept in the acceptance record.</summary>
     public string TermsVersion { get; init; } = "";
 

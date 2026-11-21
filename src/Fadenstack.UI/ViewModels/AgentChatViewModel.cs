@@ -81,7 +81,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         _languageOptions = BuildLanguageOptions();
         (_about, _brandingLink) = BuildAbout();
         _batcher = new RenderBatcher(dispatcher, _options.RenderInterval);
-        _renderers = _options.Renderers.Concat(new IAgentEventRenderer[] { new CitationsRenderer(), new PiiRenderer(), new UnmarkedRenderer(() => TellUnmarked), new FallbackRenderer() }).ToList();
+        _renderers = _options.Renderers.Concat(new IAgentEventRenderer[] { new CitationsRenderer(), new PiiRenderer(), new PicturesUncheckedRenderer(), new UnmarkedRenderer(() => TellUnmarked), new FallbackRenderer() }).ToList();
         ToolModes = new ObservableCollection<ToolModeOption>(new[] { ToolMode.Off, ToolMode.ReadOnly, ToolMode.Ask, ToolMode.Auto }
             .Select(m => new ToolModeOption(m, Strings)));
         _bypassOption = new ToolModeOption(ToolMode.Bypass, Strings) { IsAvailable = false };

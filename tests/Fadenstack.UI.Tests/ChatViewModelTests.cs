@@ -432,6 +432,25 @@ public class ChatViewModelTests
         Assert.Equal("Something an extension says.", ((NoticePart)parts[3]).Message);
     }
 
+    [Theory]
+    [InlineData(1, "Pictures are not checked for personal data, so the picture went to the model as it is.")]
+    [InlineData(2, "Pictures are not checked for personal data, so 2 pictures went to the model as they are.")]
+    public async Task Unchecked_pictures_are_one_line_in_the_panels_words_never_the_gateways(int count, string line)
+    {
+        // Core 0.7.2 (§6 G): with PII on, pictures go on unchecked and the turn says so; the owner: "show that this is a limitation".
+        var gateway = new Gateway().Then(
+            Gateway.Custom("faden.pii_pictures_unchecked", new { count, message = "The gateway's English, not shown." }),
+            Gateway.Custom("faden.pii_pictures_unchecked", new { count, message = "Again in a later round." }),
+            Gateway.Text("A cat."), Gateway.Finish("stop"), FakeServer.Done);
+        var (chat, _, _) = Chat(gateway);
+        await chat.InitializeAsync();
+
+        await chat.SendAsync("What is in the picture?");
+
+        var notice = Assert.Single(chat.Turns.Single().Parts.OfType<NoticePart>());
+        Assert.Equal(line, notice.Message);
+    }
+
     [Fact]
     public async Task An_answers_receipt_is_no_notice()
     {

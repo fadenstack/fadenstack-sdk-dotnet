@@ -93,7 +93,7 @@ public static class AgUiEvents
     }
 
     // Governance words the SDK keeps for itself (the gateway round it sends back as history, the approval it turns into a card).
-    private static readonly string[] PassedThrough = { "faden.citations", "faden.pii", "faden.attachment_left_out", "faden.provenance" };
+    private static readonly string[] PassedThrough = { "faden.citations", "faden.pii", "faden.pii_pictures_unchecked", "faden.attachment_left_out", "faden.provenance" };
 
     private sealed class Translator
     {

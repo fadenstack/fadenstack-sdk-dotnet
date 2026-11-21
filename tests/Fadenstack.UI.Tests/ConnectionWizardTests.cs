@@ -2589,6 +2589,27 @@ public class ConnectionWizardTests
         Assert.Throws<ArgumentNullException>(() => new ConnectionWizardViewModel(WizardRig.DefaultOptions, null!));
     }
 
+    [Fact]
+    public void The_own_AI_terms_name_the_time_stamp_request_only_where_the_app_time_stamps()
+    {
+        // rc.4, compliance's text of 21 Nov: a hash of each record to DigiCert, or to the service the policy names (its host only).
+        string? Line(WizardOptions options)
+        {
+            using var wizard = new ConnectionWizardViewModel(options with { OffersServer = false }, new FakeConnectionStore(), keys: new FakeKeyStore());
+            return wizard.TimestampText;
+        }
+        var own = new TimestampingPolicy(TimestampingMode.OwnServer, new Uri("https://tsa.example.test/stamp?token=s3cret"));
+
+        Assert.StartsWith("To date the records of its marks, the agent sends a fingerprint (hash) of each record, not its content, to DigiCert's",
+            Line(WizardRig.DefaultOptions));
+        Assert.Null(Line(WizardRig.DefaultOptions with { Policy = MachinePolicy.None with { Timestamping = TimestampingPolicy.Off } }));
+        Assert.Null(Line(WizardRig.DefaultOptions with { TimeStamps = false }));
+        var other = Line(WizardRig.DefaultOptions with { Policy = MachinePolicy.None with { Timestamping = own } });
+        Assert.Contains("(tsa.example.test)", other);
+        Assert.DoesNotContain("s3cret", other);
+        Assert.DoesNotContain("DigiCert", other);
+    }
+
     // ===================================================================================================================
     // The UI thread
     // ===================================================================================================================
