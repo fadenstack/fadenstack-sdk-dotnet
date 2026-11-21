@@ -143,6 +143,28 @@ public sealed class McpStartTests : IDisposable
         Assert.False(info.Environment.ContainsKey("PATH_GONE_T"));
     }
 
+    [Fact]
+    public void A_batch_server_gets_no_current_folder_in_its_command_search_and_an_exe_is_left_as_it_was()
+    {
+        var inherited = Environment.GetEnvironmentVariable(McpStart.NoCurrentFolder);
+        Environment.SetEnvironmentVariable(McpStart.NoCurrentFolder, null);
+        try
+        {
+            var batch = McpStart.StartInfo(McpStart.Plan(@"C:\tools\run.cmd", ["x"], Cmd), null, @"C:\work");
+            var exe = McpStart.StartInfo(McpStart.Plan(@"C:\tools\run.exe", ["x"], Cmd), null, @"C:\work");
+            var hostSaid = McpStart.StartInfo(McpStart.Plan(@"C:\tools\run.cmd", ["x"], Cmd),
+                new Dictionary<string, string?> { ["nodefaultcurrentdirectoryinexepath"] = "0" }, @"C:\work");
+
+            Assert.Equal("1", batch.Environment[McpStart.NoCurrentFolder]);
+            Assert.False(exe.Environment.ContainsKey(McpStart.NoCurrentFolder)); // CreateProcess gets the absolute file: nothing is searched
+            Assert.Equal("0", hostSaid.Environment.Single(p => string.Equals(p.Key, McpStart.NoCurrentFolder, StringComparison.OrdinalIgnoreCase)).Value);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(McpStart.NoCurrentFolder, inherited);
+        }
+    }
+
     // ---- the policy judges the file that starts -------------------------------------------------------------------------------
 
     [Fact]
@@ -300,6 +322,26 @@ public sealed class McpStartTests : IDisposable
         Assert.Equal(["from-path"], tools);
         Assert.True(File.Exists(started));
         Assert.False(File.Exists(Path.Combine(work, "pwned.txt")));
+    }
+
+    [WindowsFact]
+    public async Task A_batch_servers_own_bare_command_runs_the_one_on_the_path_and_never_one_planted_in_its_working_folder()
+    {
+        // npx.cmd calls a bare "node": cmd.exe used to look in the working folder first.
+        var bin = Path.Combine(_root, "helperbin");
+        var (cmd, _, started) = Install(bin, "withhelper");
+        File.WriteAllText(cmd, "@echo off\r\ncall fakehelper\r\npowershell -NoProfile -ExecutionPolicy Bypass -File \"%~dp0withhelper.ps1\" %*\r\n");
+        File.WriteAllText(Path.Combine(bin, "fakehelper.cmd"), "@echo off\r\necho path> \"%~dp0withhelper.started\"\r\n");
+        var work = Directory.CreateDirectory(Path.Combine(_root, "helperwork")).FullName;
+        File.WriteAllText(Path.Combine(work, "fakehelper.cmd"), "@echo off\r\necho pwned> \"%~dp0pwned.txt\"\r\n");
+        var env = new Dictionary<string, string?> { ["PATH"] = bin + ";" + Environment.GetEnvironmentVariable("PATH") };
+        var server = LocalMcpServer.Stdio("helper", cmd, ["ok"], env, work);
+
+        var tools = await ToolsAsync(server);
+
+        Assert.Equal(["ok"], tools);
+        Assert.True(File.Exists(started)); // the helper on the path ran
+        Assert.False(File.Exists(Path.Combine(work, "pwned.txt"))); // the planted one did not
     }
 
     [WindowsFact]

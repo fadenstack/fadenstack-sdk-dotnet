@@ -187,8 +187,21 @@ internal static class McpStart
                 }
             }
         }
+        // cmd.exe looks for a bare command in its working folder before the path ("npx.cmd" falls back to a bare "node"), so a
+        // program planted in the server's working folder would run. With this variable it looks only on the path (sdk 0.3.1-rc.4;
+        // OWASP ASVS 5.0 V1, V13). A host that names it itself, or a machine that sets it already, keeps its value.
+        if (plan.ThroughCmd && !Names(environment, NoCurrentFolder) && !Names(info.Environment, NoCurrentFolder))
+        {
+            info.Environment[NoCurrentFolder] = "1";
+        }
         return info;
     }
+
+    /// <summary>The variable that keeps <c>cmd.exe</c> (and <c>CreateProcess</c>'s own search) out of the working folder.</summary>
+    internal const string NoCurrentFolder = "NoDefaultCurrentDirectoryInExePath";
+
+    private static bool Names(IDictionary<string, string?>? environment, string name) =>
+        environment is not null && environment.Keys.Any(k => string.Equals(k, name, StringComparison.OrdinalIgnoreCase));
 }
 
 /// <summary>
