@@ -64,7 +64,7 @@ public sealed class Gateway
                 })
                 : Verify(r))
             .On("GET", "/v1/agents/docs-assistant/profile", _ => FakeServer.Respond(HttpStatusCode.OK,
-                Profile(contract, Ceiling, modules, localMcp, vision, skillsModule, ui)))
+                Profile(contract, Ceiling, modules, localMcp, Vision ?? vision, skillsModule, ui)))
             .Skills("/v1/agents/docs-assistant/skills", skills)
             .On("PATCH", "/v1/agents/docs-assistant/user", r =>
             {
@@ -91,6 +91,9 @@ public sealed class Gateway
 
     /// <summary>The model's window the profile names (core 0.7.2's <c>context_length</c>); null: not said, as an older server.</summary>
     public int? ContextLength { get; set; }
+
+    /// <summary>The profile's <c>vision</c> as JSON from the next read on, in place of the constructor's (a server that learns it later).</summary>
+    public string? Vision { get; set; }
 
     /// <summary>The model reasons even when told not to (standalone: the endpoint check's); null: not said.</summary>
     public bool? ThinksWhenOff { get; set; }

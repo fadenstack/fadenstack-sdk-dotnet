@@ -377,8 +377,45 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
     /// model (standalone) whose vision is not known (null: a connection saved before the check looked at pictures) lets a picture
     /// through; only a "no" (false) refuses. With a Fadenstack server the server's word stands: only a "yes" does.
     /// </summary>
-    public bool CanAttachPictures => _profile?.Vision == true
-        || (_profile is { Vision: null } && _agent.Connection == AgentConnection.Standalone);
+    // The agent's profile as it is now, not as it was when the panel started: a session that starts reads it again (sdk 0.3.1).
+    public bool CanAttachPictures => (_profile is null ? null : _agent.ProfileOrNull ?? _profile) is { } profile
+        && (profile.Vision == true || (profile.Vision is null && _agent.Connection == AgentConnection.Standalone));
+
+    /// <summary>The forced profile re-read a refused picture started (<see cref="AttachPicture"/>); done when there is none. Tests await it.</summary>
+    internal Task PictureSupportCheck { get; private set; } = Task.CompletedTask;
+
+    private DateTimeOffset _picturesRereadAt = DateTimeOffset.MinValue;
+
+    /// <summary>
+    /// A picture met a profile that does not say the model sees pictures: the profile is read again now, at most every 30 seconds (the App
+    /// Session, 21 Nov: a panel started during a gateway restart kept "does not see pictures"). When it now does, the message goes and the
+    /// person can add the picture again. A failed read keeps the profile held.
+    /// </summary>
+    private async Task RereadForPicturesAsync()
+    {
+        var now = _options.Clock();
+        if (_profile is null || now - _picturesRereadAt < TimeSpan.FromSeconds(30))
+        {
+            return;
+        }
+        _picturesRereadAt = now;
+        try
+        {
+            await _agent.RereadProfileAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is FadenstackException or HttpRequestException or OperationCanceledException or InvalidOperationException)
+        {
+            return;
+        }
+        _dispatcher.Post(() =>
+        {
+            OnPropertyChanged(nameof(CanAttachPictures));
+            if (CanAttachPictures && Error == Strings.PicturesNotSeen)
+            {
+                Error = null;
+            }
+        });
+    }
 
     public bool IsEmpty => Turns.Count == 0;
 
@@ -1213,6 +1250,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         if (!CanAttachPictures)
         {
             Error = Strings.PicturesNotSeen;
+            PictureSupportCheck = RereadForPicturesAsync();
             return false;
         }
         // The data's first bytes decide whether it is a picture the gateway takes, and which type it is: not what the URL claims. Nothing is
@@ -1254,6 +1292,12 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
 
     private static readonly System.Text.RegularExpressions.Regex CodePattern =
         new(@"^[A-Za-z0-9_.:-]{1,64}\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// The organisation's rule refused what was sent, not a fault (sdk 0.3.1; the App Session's picture rows, 21 Nov): a 403
+    /// <c>pii_pictures_refused</c> today. The turn then says "Not sent" without "Report a problem" and "Try again" (<see cref="TurnViewModel.IsRefused"/>).
+    /// </summary>
+    internal static bool RefusedByRule(Exception e) => FadenstackApiException.PictureRefusalOf(e) == PictureRefusal.NotChecked;
 
     /// <summary>
     /// The code "Report a problem" gives for a failed turn: the first SDK error of the chain (as the TypeScript SDK reads it): a server error's
@@ -1796,12 +1840,12 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
             _batcher.Enqueue(() =>
             {
                 SignInRequired = true;
-                turn.Fail(ErrorText(e), _options.Clock(), ErrorCodeOf(e));
+                turn.Fail(ErrorText(e), _options.Clock(), ErrorCodeOf(e), RefusedByRule(e));
             });
         }
         catch (Exception e)
         {
-            _batcher.Enqueue(() => turn.Fail(ErrorText(e), _options.Clock(), ErrorCodeOf(e)));
+            _batcher.Enqueue(() => turn.Fail(ErrorText(e), _options.Clock(), ErrorCodeOf(e), RefusedByRule(e)));
         }
     }
 
@@ -1836,12 +1880,12 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
             _batcher.Enqueue(() =>
             {
                 SignInRequired = true;
-                turn.Fail(ErrorText(e), _options.Clock(), ErrorCodeOf(e));
+                turn.Fail(ErrorText(e), _options.Clock(), ErrorCodeOf(e), RefusedByRule(e));
             });
         }
         catch (Exception e)
         {
-            _batcher.Enqueue(() => turn.Fail(ErrorText(e), _options.Clock(), ErrorCodeOf(e)));
+            _batcher.Enqueue(() => turn.Fail(ErrorText(e), _options.Clock(), ErrorCodeOf(e), RefusedByRule(e)));
         }
         return result;
     }

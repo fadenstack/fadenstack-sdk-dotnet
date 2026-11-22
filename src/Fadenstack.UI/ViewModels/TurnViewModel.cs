@@ -51,6 +51,7 @@ public sealed class TurnViewModel : ObservableObject
 
     /// <summary>A model call of the turn ended with nothing (<c>empty_answer</c>): Try again is offered, as for a failed turn.</summary>
     private bool _unanswered;
+    private bool _refused;
 
     internal TurnViewModel(AgentChatViewModel? chat, string userText, DateTimeOffset timestamp, int previewLength, TurnState state = TurnState.Running,
         bool isCommand = false)
@@ -66,7 +67,8 @@ public sealed class TurnViewModel : ObservableObject
         ReportCommand = new RelayCommand(() => _chat?.OpenReport(ErrorCode, null), () => CanReport);
         EditCommand = new RelayCommand(() => _chat?.Edit(UserText), () => _chat is not null && !IsCommand && !IsRunning);
         RetryCommand = new AsyncRelayCommand(() => _chat?.SendAsync(UserText) ?? Task.CompletedTask,
-            () => _chat is not null && !IsCommand && !IsRunning && (_state is TurnState.Failed or TurnState.Stopped || (_state == TurnState.Completed && _unanswered)));
+            () => _chat is not null && !IsCommand && !IsRunning && !_refused
+                && (_state is TurnState.Failed or TurnState.Stopped || (_state == TurnState.Completed && _unanswered)));
     }
 
     public string? Id { get; internal set; }
@@ -125,7 +127,7 @@ public sealed class TurnViewModel : ObservableObject
         TurnState.Running when _waitingForSlot => _strings.WaitingForSlot,
         TurnState.Running => _text is null && _tools.Count == 0 ? _strings.Working : "",
         TurnState.Stopped => _strings.Stopped,
-        TurnState.Failed => _strings.Failed,
+        TurnState.Failed => ErrorTitle,
         _ => "",
     };
 
@@ -145,8 +147,20 @@ public sealed class TurnViewModel : ObservableObject
     /// <summary>The failed turn's error code ("picture_type_not_allowed"), for "Report a problem"; null when it has none.</summary>
     public string? ErrorCode { get; private set; }
 
-    /// <summary>The failed turn offers "Report a problem": it has an error to say and a chat to report in.</summary>
-    public bool CanReport => _chat is not null && !string.IsNullOrEmpty(_error);
+    /// <summary>
+    /// The failed turn offers "Report a problem": it has an error to say and a chat to report in, and it is no refusal by the organisation's
+    /// rule (<see cref="IsRefused"/>), which is not a fault.
+    /// </summary>
+    public bool CanReport => _chat is not null && !string.IsNullOrEmpty(_error) && !_refused;
+
+    /// <summary>
+    /// The organisation's rule refused what was sent (sdk 0.3.1; a 403 such as <c>pii_pictures_refused</c>): the turn says "Not sent", with the
+    /// server's reason, and offers neither "Report a problem" nor "Try again" (the same message would be refused again).
+    /// </summary>
+    public bool IsRefused => _refused;
+
+    /// <summary>The heading of a failed turn's error: "Something went wrong", or "Not sent" for a refusal by the organisation's rule.</summary>
+    public string ErrorTitle => _refused ? _strings.NotSent : _strings.Failed;
 
     /// <summary>The link on the error: opens the report sheet with this error's code.</summary>
     public IRelayCommand ReportCommand { get; }
@@ -350,10 +364,15 @@ public sealed class TurnViewModel : ObservableObject
 
     internal void Stop(DateTimeOffset now) => Finish(TurnState.Stopped, now);
 
-    internal void Fail(string message, DateTimeOffset now, string? errorCode = null)
+    internal void Fail(string message, DateTimeOffset now, string? errorCode = null, bool refused = false)
     {
+        _refused = refused;
         ErrorCode = errorCode;
         ErrorMessage = message;
+        OnPropertyChanged(nameof(IsRefused));
+        OnPropertyChanged(nameof(ErrorTitle));
+        OnPropertyChanged(nameof(CanReport));
+        ReportCommand.NotifyCanExecuteChanged();
         Finish(TurnState.Failed, now);
     }
 

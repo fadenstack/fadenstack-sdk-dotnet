@@ -82,6 +82,40 @@ public class PictureRefusedTests
     }
 
     [Fact]
+    public async Task A_picture_for_a_profile_read_during_a_restart_reads_it_again_and_is_then_taken()
+    {
+        // The App Session, 21 Nov: Chrome's panel, started during a gateway restart, kept "does not see pictures" for the whole chat.
+        var gateway = new Gateway(vision: "false");
+        var chat = await ChatAsync(gateway);
+        Assert.False(chat.CanAttachPictures);
+        gateway.Vision = "true"; // the server knows its model again
+
+        Assert.False(chat.AttachPicture(Png)); // refused, with the message, and the profile is read again
+        await chat.PictureSupportCheck;
+
+        Assert.True(chat.CanAttachPictures);
+        Assert.Null(chat.Error);
+        Assert.True(chat.AttachPicture(Png));
+        Assert.Single(chat.Attachments);
+    }
+
+    [Fact]
+    public async Task A_model_that_does_not_see_pictures_is_asked_about_at_most_every_30_seconds()
+    {
+        var gateway = new Gateway(vision: "false");
+        var chat = await ChatAsync(gateway);
+        var reads = gateway.Server.Requests.Count(r => r.Path.EndsWith("/profile", StringComparison.Ordinal));
+
+        Assert.False(chat.AttachPicture(Png));
+        await chat.PictureSupportCheck;
+        Assert.False(chat.AttachPicture(Png));
+        await chat.PictureSupportCheck;
+
+        Assert.Equal(reads + 1, gateway.Server.Requests.Count(r => r.Path.EndsWith("/profile", StringComparison.Ordinal)));
+        Assert.Equal("This agent's model does not see pictures.", chat.Error);
+    }
+
+    [Fact]
     public async Task An_empty_picture_is_refused_with_its_own_sentence()
     {
         var chat = await ChatAsync(Seeing());

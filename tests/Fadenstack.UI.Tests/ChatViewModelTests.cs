@@ -332,6 +332,47 @@ public class ChatViewModelTests
         FakeServer.Data(new { id = "c1", choices = new[] { new { index = 0, delta = new { reasoning_content = text } } } });
 
     [Fact]
+    public async Task A_picture_the_organisations_rule_refuses_says_not_sent_without_report_or_try_again()
+    {
+        // The App Session's picture rows on .22 (21 Nov): the refusal showed under "Something went wrong" with "Report a problem".
+        var gateway = new Gateway().Then(_ => FakeServer.Respond(System.Net.HttpStatusCode.Forbidden, new
+        {
+            error = new { type = "permission_error", code = "pii_pictures_refused", message = "Pictures are not checked for personal data, and your organisation does not send them unchecked. Remove the picture and send again." },
+        }));
+        var (chat, _, _) = Chat(gateway);
+        await chat.InitializeAsync();
+
+        await chat.SendAsync("What is on this picture?");
+
+        var turn = Assert.Single(chat.Turns);
+        Assert.Equal(TurnState.Failed, turn.State);
+        Assert.True(turn.IsRefused);
+        Assert.Equal(("Not sent", "Not sent"), (turn.StatusText, turn.ErrorTitle));
+        Assert.Contains("your organisation does not send them unchecked", turn.ErrorMessage);
+        Assert.False(turn.CanReport);
+        Assert.False(turn.RetryCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task A_real_failure_still_says_something_went_wrong_with_report_and_try_again()
+    {
+        var gateway = new Gateway().Then(_ => FakeServer.Respond(System.Net.HttpStatusCode.InternalServerError, new
+        {
+            error = new { type = "server_error", code = "pii_unavailable", message = "The PII service is not available." },
+        }));
+        var (chat, _, _) = Chat(gateway);
+        await chat.InitializeAsync();
+
+        await chat.SendAsync("Hello.");
+
+        var turn = Assert.Single(chat.Turns);
+        Assert.False(turn.IsRefused);
+        Assert.Equal("Something went wrong", turn.ErrorTitle);
+        Assert.True(turn.CanReport);
+        Assert.True(turn.RetryCommand.CanExecute(null));
+    }
+
+    [Fact]
     public async Task After_tool_results_a_round_asked_again_and_empty_again_still_says_no_answer_came_back()
     {
         // Planning's .lb3 demo (gpt-oss, own AI, 21 Nov): a turn after read_result ended with no text and no notice was seen; the

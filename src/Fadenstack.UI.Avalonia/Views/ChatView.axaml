@@ -485,7 +485,7 @@
                         <c:FsIcon DockPanel.Dock="Left" Classes="status" Data="{DynamicResource Icon.ErrorOutline}" Margin="0,0,12,0" />
                         <Button DockPanel.Dock="Right" Classes="quiet hidedisabled" Command="{Binding RetryCommand}" Content="{v:Text Retry}" />
                         <StackPanel Spacing="2">
-                            <TextBlock Classes="strong" Text="{v:Text Failed}" TextWrapping="Wrap" />
+                            <TextBlock Classes="strong" Text="{Binding ErrorTitle}" TextWrapping="Wrap" />
                             <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
                             <!-- "Report a problem": opens the sheet with this error's code. -->
                             <Button x:Name="ReportErrorLink" Classes="quiet link" HorizontalAlignment="Left" Command="{Binding ReportCommand}" Content="{v:Text ReportProblem}"

@@ -470,6 +470,13 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
     /// restart. The tools of the agent's sources (local MCP) stay as they were. When the server cannot be reached the
     /// profile held stays: every model call goes through the server anyway, and a session on this device still opens.
     /// </summary>
+    /// <summary>
+    /// Reads the profile again now, whatever its age (sdk 0.3.1; the App Session, 21 Nov: a panel started during a gateway restart kept
+    /// "does not see pictures"). The chat panel calls it when a picture meets a profile that does not say the model sees pictures.
+    /// </summary>
+    internal Task RereadProfileAsync(CancellationToken cancellationToken) =>
+        TurnedOff ? Task.CompletedTask : RefreshProfileAsync(cancellationToken, force: true); // an agent that is off: only CheckAgainAsync
+
     private async Task RefreshProfileAsync(CancellationToken cancellationToken, bool force = false)
     {
         // An agent that is off reads its profile again only when the person tries again (CheckAgainAsync): no background refresh.
