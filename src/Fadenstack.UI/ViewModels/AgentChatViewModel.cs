@@ -1299,6 +1299,19 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
     /// </summary>
     internal static bool RefusedByRule(Exception e) => FadenstackApiException.PictureRefusalOf(e) == PictureRefusal.NotChecked;
 
+    /// <summary>Ends a turn with its error: refused by the organisation's rule (<see cref="RefusedByRule"/>), or failed.</summary>
+    private void Failed(TurnViewModel turn, Exception e)
+    {
+        if (RefusedByRule(e))
+        {
+            turn.Refuse(ErrorText(e), _options.Clock(), ErrorCodeOf(e));
+        }
+        else
+        {
+            turn.Fail(ErrorText(e), _options.Clock(), ErrorCodeOf(e));
+        }
+    }
+
     /// <summary>
     /// The code "Report a problem" gives for a failed turn: the first SDK error of the chain (as the TypeScript SDK reads it): a server error's
     /// <c>code</c>, else <c>http_&lt;status&gt;</c>; any other SDK exception, the name of its type. Only plain tokens (<c>A-Za-z0-9_.:-</c>, at
@@ -1840,12 +1853,12 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
             _batcher.Enqueue(() =>
             {
                 SignInRequired = true;
-                turn.Fail(ErrorText(e), _options.Clock(), ErrorCodeOf(e), RefusedByRule(e));
+                Failed(turn, e);
             });
         }
         catch (Exception e)
         {
-            _batcher.Enqueue(() => turn.Fail(ErrorText(e), _options.Clock(), ErrorCodeOf(e), RefusedByRule(e)));
+            _batcher.Enqueue(() => Failed(turn, e));
         }
     }
 
@@ -1880,12 +1893,12 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
             _batcher.Enqueue(() =>
             {
                 SignInRequired = true;
-                turn.Fail(ErrorText(e), _options.Clock(), ErrorCodeOf(e), RefusedByRule(e));
+                Failed(turn, e);
             });
         }
         catch (Exception e)
         {
-            _batcher.Enqueue(() => turn.Fail(ErrorText(e), _options.Clock(), ErrorCodeOf(e), RefusedByRule(e)));
+            _batcher.Enqueue(() => Failed(turn, e));
         }
         return result;
     }

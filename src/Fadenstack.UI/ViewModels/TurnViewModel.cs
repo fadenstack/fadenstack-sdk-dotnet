@@ -364,7 +364,12 @@ public sealed class TurnViewModel : ObservableObject
 
     internal void Stop(DateTimeOffset now) => Finish(TurnState.Stopped, now);
 
-    internal void Fail(string message, DateTimeOffset now, string? errorCode = null, bool refused = false)
+    internal void Fail(string message, DateTimeOffset now, string? errorCode = null) => End(message, now, errorCode, refused: false);
+
+    /// <summary>The organisation's rule refused what was sent (<see cref="IsRefused"/>): "Not sent", without "Report a problem" and "Try again".</summary>
+    internal void Refuse(string message, DateTimeOffset now, string? errorCode = null) => End(message, now, errorCode, refused: true);
+
+    private void End(string message, DateTimeOffset now, string? errorCode, bool refused)
     {
         _refused = refused;
         ErrorCode = errorCode;
