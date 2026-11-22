@@ -337,7 +337,7 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
                 // Which apps use the person's data on this device, for "Remove my data" (owner, 16 Nov); names and times only.
                 // The server too, so another identity's "Remove my data" can name this one by its address (0.3.1); none for the own AI.
                 // And the app's own folders (0.3.1-rc.4), so a removal from another identity or app knows them.
-                MyDataApps.TryRecord(FadenstackPaths.UserFolder(person.UserId), AppName, Slug, Clock(), AppDisplayNames, SignInServer,
+                MyDataApps.TryRecord(FadenstackPaths.UserFolder(person.UserId), AppName, Slug, Clock(), RecordedDisplayNames(profile.Name), SignInServer,
                     _settings.PersonFolders, _settings.ExportedFolders);
             }
             _tools = tools;
@@ -964,8 +964,8 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
     {
         await StartAsync(cancellationToken).ConfigureAwait(false);
         return Profile.Principal is { } principal
-            ? MyDataApps.List(FadenstackPaths.UserFolder(principal.UserId), AppName, Slug, AppDisplayNames)
-            : new[] { new MyDataApp(AppName, new[] { Slug }, null, IsThisApp: true, Recorded: false) { DisplayNames = AppDisplayNames } };
+            ? MyDataApps.List(FadenstackPaths.UserFolder(principal.UserId), AppName, Slug, RecordedDisplayNames())
+            : new[] { new MyDataApp(AppName, new[] { Slug }, null, IsThisApp: true, Recorded: false) { DisplayNames = RecordedDisplayNames() } };
     }
 
     /// <summary>
@@ -1004,6 +1004,19 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
 
     /// <summary>The app's names in the panel's languages (<see cref="AppDescription.DisplayNames"/>), cleaned; null when it gave none. For the panel's texts only.</summary>
     public IReadOnlyDictionary<string, string>? AppDisplayNames => AppNames.CleanDisplayNames(App?.DisplayNames);
+
+    /// <summary>
+    /// The names "Remove my data" shows for this app here and in other apps: the app's own (<see cref="AppDisplayNames"/>), else, for an app that
+    /// does not describe itself (named by its agent's id), the agent's
+    /// name from its profile in every language, so a panel never names an app by its raw id when the agent has a name (the App Session's
+    /// Office pane, 22 Nov: "desktop-assistant", "console-assistant"). Null when neither has one; the id is the last fallback.
+    /// </summary>
+    /// <param name="agentName">The agent's name, for a record written before the profile is kept; the kept profile's otherwise.</param>
+    internal IReadOnlyDictionary<string, string>? RecordedDisplayNames(string? agentName = null) => AppDisplayNames
+        ?? (string.Equals(AppName, Slug, StringComparison.Ordinal) // only an app that does not describe itself: a described one keeps its name
+            && (agentName ?? ProfileOrNull?.Name) is { } name && !string.IsNullOrWhiteSpace(name) && !string.Equals(name, Slug, StringComparison.Ordinal)
+            ? AppNames.CleanDisplayNames(AppNames.Languages.ToDictionary(language => language, _ => name, StringComparer.Ordinal))
+            : null);
 
     /// <summary>
     /// Deletes this app's part of the signed-in user's data on this device (an erasure request, GDPR Art. 17; since

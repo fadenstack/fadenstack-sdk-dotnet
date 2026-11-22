@@ -83,6 +83,21 @@ public sealed class AppDisplayNamesTests : IDisposable
     }
 
     [Fact]
+    public async Task An_app_that_does_not_describe_itself_shows_its_agents_name_not_its_id()
+    {
+        // The App Session's Office pane (22 Nov): "Remove my data" named the other apps "desktop-assistant", "console-assistant".
+        var gateway = new Gateway { Principal = Principal };
+        using var plain = gateway.Builder().Build(); // no app description: named by its agent's id, "docs-assistant"
+        await plain.StartAsync();
+
+        var names = AppNames.Languages.ToDictionary(l => l, _ => "Docs");
+        Assert.Equal(names, Assert.Single(await plain.MyDataAppsAsync()).DisplayNames); // the record: MyDataScopeTests
+        using var word = Agent(gateway, new AppDescription { Name = Word });
+        await word.StartAsync();
+        Assert.Null(Assert.Single(await word.MyDataAppsAsync(), a => a.IsThisApp).DisplayNames); // a described app keeps its own name
+    }
+
+    [Fact]
     public async Task A_record_with_a_field_this_sdk_does_not_know_still_reads_and_a_damaged_names_field_loses_only_the_names()
     {
         var gateway = new Gateway { Principal = Principal };

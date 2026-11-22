@@ -210,6 +210,9 @@ public partial class ChatView : UserControl
             };
             hyperlink.SetResourceReference(TextElement.ForegroundProperty, "Fadenstack.ForegroundMuted");
             hyperlink.SetResourceReference(FrameworkContentElement.FocusVisualStyleProperty, "Fadenstack.LinkFocusVisual");
+            // Reached with Tab like the other links (the App Session's Office pane, 22 Nov: Invoke worked, Tab passed it by; WCAG 2.1.1).
+            hyperlink.Focusable = true;
+            KeyboardNavigation.SetIsTabStop(hyperlink, true);
             AutomationProperties.SetName(hyperlink, link.Name);
             BrandingLine.Inlines.Add(hyperlink);
         }

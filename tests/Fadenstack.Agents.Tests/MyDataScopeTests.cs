@@ -305,6 +305,23 @@ public sealed class MyDataScopeTests : IDisposable
     }
 
     [Fact]
+    public async Task An_app_that_does_not_describe_itself_is_recorded_with_its_agents_name()
+    {
+        // The App Session's Office pane (22 Nov): another app's "Remove my data" named this one by its raw id.
+        using var agent = FadenstackAgent.CreateBuilder()
+            .UseServer(new Uri("https://faden.test"), new StaticTokenProvider("agent-token"),
+                o => o.HttpClient = new HttpClient(new Gateway { Principal = Principal }.Server))
+            .UseAgent(Gateway.Slug)
+            .Build();
+        await agent.StartAsync();
+
+        var record = JsonDocument.Parse(File.ReadAllText(MyDataApps.PathOf(Person, Gateway.Slug))).RootElement;
+
+        Assert.Equal(Gateway.Slug, record.GetProperty("app").GetString());
+        Assert.All(AppNames.Languages, l => Assert.Equal("Docs", record.GetProperty("displayNames").GetProperty(l).GetString()));
+    }
+
+    [Fact]
     public async Task From_a_gateway_that_names_no_user_the_export_holds_exactly_what_the_removal_takes()
     {
         using var agent = FadenstackAgent.CreateBuilder()

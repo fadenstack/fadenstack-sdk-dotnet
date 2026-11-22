@@ -4,6 +4,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Media;
 using Fadenstack.Agents;
 using Fadenstack.Agents.Sessions;
@@ -54,6 +55,9 @@ public class FooterLinkTests
 
         Assert.Equal(Visibility.Visible, line.Visibility);
         Assert.True(link.IsEnabled, "the link is enabled (its command can run)");
+        // Reached with Tab like the other links (the App Session's Office pane, 22 Nov; WCAG 2.1.1).
+        Assert.True(link.Focusable, "the link takes the keyboard focus");
+        Assert.True(KeyboardNavigation.GetIsTabStop(link), "Tab stops on the link");
         // What a click there hits: the line itself (its text), nothing laid over it.
         var middle = line.TranslatePoint(new Point(line.ActualWidth / 2, line.ActualHeight / 2), view);
         var hit = VisualTreeHelper.HitTest(view, middle)?.VisualHit;
