@@ -286,6 +286,7 @@ public class PreselectionTests
     {
         using var folders = new SkillFolders();
         SlideDesignIn(folders);
+        folders.Standard(); // a skill of the folder's own, so that the skills are listed (R-1)
         var options = From(folders);
         options.Bundled.Add(new BundledSkill("slide-design", "From the app.", "Bundled body.")); // no faden.yaml
 

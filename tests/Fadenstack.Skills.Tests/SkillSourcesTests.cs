@@ -9,9 +9,12 @@ namespace Fadenstack.Skills.Tests;
 public class SkillSourcesTests
 {
     [Fact]
-    public async Task A_bundled_skill_loads_and_reads_its_resource_without_any_folder()
+    public async Task A_bundled_skill_loads_and_reads_its_resource_through_the_tools_beside_a_folders_skill()
     {
-        var options = new SkillsOptions();
+        // With the app's own skills alone the module offers no tools (R-1, BuiltinSkillsTests); beside a folder's skill it does.
+        using var folders = new SkillFolders();
+        folders.Standard();
+        var options = From(folders);
         options.Bundled.Add(new BundledSkill("slide-design", "Designs a slide.", "Use one idea per slide.")
         {
             Resources = new Dictionary<string, string> { ["layouts"] = "Title, then two columns." },

@@ -65,9 +65,15 @@ public sealed record AgentProfile
     /// <summary>
     /// Whether the agent may use the skills its app ships with (<c>builtin_skills</c>, sdk 0.3.1; owner's decision O-6 of 25 Nov): on unless
     /// the administrator set <c>disable</c>, also on a server that does not send it yet. Separate from <see cref="LocalSkills"/>. TypeScript:
-    /// <c>AgentProfile.builtinSkills</c>.
+    /// <c>AgentProfile.builtinSkills</c>. <c>"builtin_skills": null</c> reads as absent (allow).
     /// </summary>
-    public BuiltinSkillsSettings BuiltinSkills { get; init; } = new();
+    public BuiltinSkillsSettings BuiltinSkills
+    {
+        get => _builtinSkills;
+        init => _builtinSkills = value ?? new();
+    }
+
+    private readonly BuiltinSkillsSettings _builtinSkills = new();
 
     public ToolModeSettings ToolModes { get; init; } = new();
 
@@ -303,8 +309,17 @@ public sealed record LocalMcpSettings
 /// <summary>The profile's <c>builtin_skills</c>: the skills an app ships inside itself.</summary>
 public sealed record BuiltinSkillsSettings
 {
-    /// <summary><c>allow</c> (default, also when the server does not send it) or <c>disable</c>; anything else counts as <c>disable</c>.</summary>
-    public string Mode { get; init; } = "allow";
+    /// <summary>
+    /// <c>allow</c> (default, also when the server does not send it, and for <c>"mode": null</c>) or <c>disable</c>; any other text counts as
+    /// <c>disable</c>.
+    /// </summary>
+    public string Mode
+    {
+        get => _mode;
+        init => _mode = value ?? "allow";
+    }
+
+    private readonly string _mode = "allow";
 }
 
 /// <summary>The profile's <c>local_skills</c>: the same shape as <c>local_mcp</c>.</summary>

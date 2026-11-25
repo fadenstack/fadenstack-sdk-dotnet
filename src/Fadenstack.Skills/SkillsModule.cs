@@ -177,9 +177,15 @@ public sealed class SkillsModule : IFadenstackModule, ICoreToolSource, IChanging
         }
         // Built-in skills alone: no skill tool and no list the model would have to fetch from. A matching message, or a $slug the person
         // names, brings the skill's text into the turn (S-E3), so a gateway that holds the skill tools back with local_skills needs no change.
-        Reset(provider, tools.Count == 0 ? null : Read(capture, extensions, load, logger, lists: decision.Allowed));
-        return decision.Allowed ? tools : Array.Empty<AgentTool>();
+        // The same where local skills are allowed but nothing besides the app's own skills was found (no folder, none of the person's; R-1):
+        // a list and two tools for those alone cost tokens on a small context and invite needless calls. A skill the person adds later
+        // brings them at the next turn (Refresh).
+        var lists = decision.Allowed && capture.Skills.Any(s => !IsBundled(s.Frontmatter.Name));
+        Reset(provider, tools.Count == 0 ? null : Read(capture, extensions, load, logger, lists));
+        return lists ? tools : Array.Empty<AgentTool>();
     }
+
+    private bool IsBundled(string name) => _options.Bundled.Any(b => string.Equals(b.Name, name, StringComparison.Ordinal));
 
     /// <summary>
     /// Whether the app's own skills are on (S-E1): the profile's <c>builtin_skills.mode</c> is <c>allow</c> (absent counts as allow; the agent
@@ -408,7 +414,7 @@ public sealed class SkillsModule : IFadenstackModule, ICoreToolSource, IChanging
                 {
                     continue; // the person switched it off
                 }
-                if (!bundled && _options.Bundled.Any(b => string.Equals(b.Name, name, StringComparison.Ordinal)))
+                if (!bundled && IsBundled(name))
                 {
                     continue; // a built-in skill's name stays the app's while built-in skills are off
                 }
