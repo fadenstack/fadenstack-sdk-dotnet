@@ -102,6 +102,14 @@ internal static partial class Log
         Message = "Turn {TurnId}, round {Round}: the model wrote a tool's arguments as text, not as a call; it is asked once more")]
     internal static partial void TextCall(ILogger logger, string turnId, int round);
 
+    [LoggerMessage(EventId = 2032, Level = LogLevel.Information,
+        Message = "Turn {TurnId} reached its limit of {Rounds} rounds; the model is asked once more, without tools, for an account")]
+    internal static partial void RoundLimitAccount(ILogger logger, string turnId, int rounds);
+
+    [LoggerMessage(EventId = 2033, Level = LogLevel.Information,
+        Message = "Turn {TurnId}: {Tool} failed {Failures} times with the same arguments; its result says to change them")]
+    internal static partial void RepeatedFailure(ILogger logger, string turnId, string tool, int failures);
+
     [LoggerMessage(EventId = 2099, Level = LogLevel.Information,
         Message = "Turn {TurnId}, round {Round} ended without an answer: finish {Finish}, {PromptTokens} prompt and {CompletionTokens} completion tokens, asked again {Nudged}")]
     internal static partial void EmptyAnswer(ILogger logger, string turnId, int round, string finish, long promptTokens, long completionTokens, bool nudged);

@@ -278,6 +278,7 @@ public sealed class DelegationHost : IDisposable
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             limit.CancelAfter(host._options.TaskTimeout);
             ChatSession? session = null;
+            var tally = new ActionTally(); // the task's tool calls, counted by the host and never by the model (S-A)
             try
             {
                 // A handed-over task never runs in Bypass (sdk/09 L-58): a host's Bypass is Auto here, and the session never
@@ -299,19 +300,23 @@ public sealed class DelegationHost : IDisposable
                         host.Raise(DelegatedTaskChange.Status, task);
                         await channel.StatusAsync(TaskState.Working, task.StatusText).ConfigureAwait(false);
                     }
+                    else if (e is ToolCallCompleted ended)
+                    {
+                        tally.Add(ended);
+                    }
                     else if (e is TurnCompleted completed)
                     {
                         result = completed.Result;
                     }
                 }
-                return Finish(task, Outcome(request.TaskId, result));
+                return Finish(task, Outcome(request.TaskId, result, tally));
             }
             catch (Exception e) when (e is OperationCanceledException || (limit.IsCancellationRequested && e is not OutOfMemoryException))
             {
                 // a cancelled task can surface as other exceptions too (a response stream closed under the loop)
                 var timedOut = limit.IsCancellationRequested && !cancellationToken.IsCancellationRequested;
                 return Finish(task, timedOut
-                    ? new TaskOutcome(request.TaskId, TaskState.Failed, "The task took too long.")
+                    ? new TaskOutcome(request.TaskId, TaskState.Failed, "The task took too long" + tally.Sentence())
                     : new TaskOutcome(request.TaskId, TaskState.Canceled, "The task was canceled."));
             }
             catch (Exception e) when (e is not OutOfMemoryException)
@@ -347,11 +352,16 @@ public sealed class DelegationHost : IDisposable
             return outcome;
         }
 
-        private TaskOutcome Outcome(string taskId, AgentResult? result)
+        /// <summary>
+        /// What the caller is told (sdk 0.3.1, doc 55 S-A): a task the round limit ended has failed, with the host's own tally first and the
+        /// agent's account after it; one that finished with failed or declined calls is completed, with the tally after its answer, and without
+        /// an answer it has failed. The tally is counted here, never written by the model, so no model can make it read as success.
+        /// </summary>
+        private TaskOutcome Outcome(string taskId, AgentResult? result, ActionTally tally)
         {
             if (result is null)
             {
-                return new TaskOutcome(taskId, TaskState.Failed, "The agent gave no answer.");
+                return new TaskOutcome(taskId, TaskState.Failed, "The agent gave no answer" + tally.Sentence());
             }
             if (result.Outcome is ChatOutcome.PromptBlocked or ChatOutcome.ResponseBlocked or ChatOutcome.ApprovalRequired)
             {
@@ -359,13 +369,23 @@ public sealed class DelegationHost : IDisposable
                     ? "The server did not allow it: " + notice
                     : "The server did not allow it (" + result.Outcome + ").");
             }
-            var text = result.Text ?? "";
+            var text = (result.Text ?? "").Trim();
             var max = _host._options.MaxAnswerCharacters;
             if (text.Length > max)
             {
                 text = text.Substring(0, max) + "\n(The answer was cut: it was longer than " + max + " characters.)";
             }
-            return new TaskOutcome(taskId, TaskState.Completed, text);
+            if (result.Notices.FirstOrDefault(n => n.Outcome == "round_limit") is { } limit)
+            {
+                // "Stopped after 16 rounds of tool calls without an answer; 19 actions, 11 failed (...)."
+                var stopped = limit.Message.TrimEnd('.') + (text.Length == 0 ? " without an answer" : "") + tally.Sentence();
+                return new TaskOutcome(taskId, TaskState.Failed, text.Length == 0 ? stopped : stopped + "\nThe agent's account: " + text);
+            }
+            if (text.Length == 0 && tally.Problems)
+            {
+                return new TaskOutcome(taskId, TaskState.Failed, "The agent gave no answer" + tally.Sentence());
+            }
+            return new TaskOutcome(taskId, TaskState.Completed, tally.Problems ? text + "\n(Counted by the agent's app: " + tally.Summary() + ".)" : text);
         }
 
         /// <summary>The task as the session's first message: it is labelled, so the session list shows where it came from.</summary>
@@ -466,5 +486,100 @@ public sealed class DelegationHost : IDisposable
 
         private static string Cut(string? text, int limit) =>
             text is null ? "" : text.Length <= limit ? text : text.Substring(0, limit) + "...";
+    }
+}
+
+/// <summary>
+/// A delegated task's tool calls as the host counts them (sdk 0.3.1, doc 55 S-A): how many ran, failed and were declined, and the failures
+/// by their first line (the tool's own message, cut short), most frequent first. The caller reads it beside the agent's answer.
+/// </summary>
+internal sealed class ActionTally
+{
+    private const int MaxReasons = 3;
+    private const int MaxReasonLength = 60;
+    private readonly Dictionary<string, int> _reasons = new(StringComparer.Ordinal);
+    private readonly List<string> _order = new();
+
+    public int Actions { get; private set; }
+
+    public int Failed { get; private set; }
+
+    public int Declined { get; private set; }
+
+    /// <summary>A call failed or was declined.</summary>
+    public bool Problems => Failed > 0 || Declined > 0;
+
+    public void Add(ToolCallCompleted call)
+    {
+        Actions++;
+        if (call.Outcome == "ok")
+        {
+            return;
+        }
+        if (call.Outcome == "denied")
+        {
+            Declined++;
+            return;
+        }
+        Failed++;
+        var reason = Reason(call.Result);
+        if (_reasons.TryGetValue(reason, out var count))
+        {
+            _reasons[reason] = count + 1;
+        }
+        else
+        {
+            _reasons[reason] = 1;
+            _order.Add(reason);
+        }
+    }
+
+    /// <summary>"19 actions, 11 failed (String parameter too long (times sign)10, not in the document (times sign)2), 1 declined"; "no actions" when none ran.</summary>
+    public string Summary()
+    {
+        if (Actions == 0)
+        {
+            return "no actions";
+        }
+        var sb = new StringBuilder().Append(Actions).Append(Actions == 1 ? " action" : " actions");
+        if (Failed > 0)
+        {
+            var top = _order.Select((r, i) => (Reason: r, Count: _reasons[r], First: i)).OrderByDescending(r => r.Count).ThenBy(r => r.First).ToList();
+            var named = top.Take(MaxReasons).Select(r => r.Count > 1 ? r.Reason + " " + (char)0xD7 + r.Count : r.Reason).ToList();
+            if (top.Count > MaxReasons)
+            {
+                named.Add((top.Count - MaxReasons) + " other");
+            }
+            sb.Append(", ").Append(Failed).Append(" failed (").Append(string.Join(", ", named)).Append(')');
+        }
+        if (Declined > 0)
+        {
+            sb.Append(", ").Append(Declined).Append(" declined");
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>The end of a sentence: "; " and the summary and a full stop, or a full stop alone when no tool ran.</summary>
+    public string Sentence() => Actions == 0 ? "." : "; " + Summary() + ".";
+
+    /// <summary>A failure's reason: its first line without "Error:", at most 60 characters; never more of the tool's text than that.</summary>
+    internal static string Reason(string? result)
+    {
+        var text = (result ?? "").Trim();
+        if (text.StartsWith("Error:", StringComparison.Ordinal))
+        {
+            text = text.Substring("Error:".Length).TrimStart();
+        }
+        var end = text.IndexOfAny(new[] { '\r', '\n' });
+        if (end >= 0)
+        {
+            text = text.Substring(0, end);
+        }
+        text = text.TrimEnd('.', ' ');
+        if (text.Length > MaxReasonLength)
+        {
+            text = text.Substring(0, MaxReasonLength).TrimEnd() + "...";
+        }
+        return text.Length == 0 ? "no message" : text;
     }
 }

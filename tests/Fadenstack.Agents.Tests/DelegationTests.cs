@@ -41,10 +41,14 @@ public sealed class DelegationTests : IDisposable
 
     /// <summary>The embedded side: an agent on a scripted gateway, hosted for delegation.</summary>
     private async Task<(DelegationHost Host, PageTools Tools, List<DelegatedTaskEventArgs> Events)> Embedded(
-        Gateway gateway, DelegationHostOptions? options = null, IAgentHooks? hooks = null)
+        Gateway gateway, DelegationHostOptions? options = null, IAgentHooks? hooks = null, int? maxRounds = null)
     {
         var tools = new PageTools();
         var builder = gateway.Builder().AddTools(tools);
+        if (maxRounds is { } rounds)
+        {
+            builder.UseMaxRounds(rounds);
+        }
         if (hooks is not null)
         {
             builder.AddHooks(hooks);
@@ -277,6 +281,51 @@ public sealed class DelegationTests : IDisposable
 
         Assert.True(DelegationOutcome.Completed == result.Outcome, result.Outcome + ": " + result.Text);
         Assert.Empty(tools.Ran);
+    }
+
+    [Fact]
+    public async Task A_task_the_round_limit_ended_has_failed_with_the_hosts_tally_and_the_agents_account()
+    {
+        // The Word assistant's task of 23 Nov (doc 55 B): stopped by the round limit, reported as completed with no text.
+        var gateway = new Gateway(Contract)
+            .Calls(("call-1", "read_page", """{"page":1}"""))
+            .Calls(("call-2", "no_such_tool", """{"page":2}"""))
+            .Says("I read page 1; page 2 could not be read.");
+        await Embedded(gateway, maxRounds: 2);
+
+        var result = await Caller().RunAsync(Ask("Read pages 1 and 2."));
+
+        Assert.True(DelegationOutcome.Failed == result.Outcome, result.Outcome + ": " + result.Text);
+        Assert.Equal("Stopped after 2 rounds of tool calls; 2 actions, 1 failed (Tool 'no_such_tool' does not exist here).\n"
+            + "The agent's account: I read page 1; page 2 could not be read.", result.Text);
+    }
+
+    [Fact]
+    public async Task A_task_the_round_limit_ended_without_an_answer_says_so()
+    {
+        var gateway = new Gateway(Contract)
+            .Calls(("call-1", "read_page", """{"page":1}"""))
+            .Then(Gateway.Finish("stop"), FakeServer.Done);
+        await Embedded(gateway, maxRounds: 1);
+
+        var result = await Caller().RunAsync(Ask("Read every page."));
+
+        Assert.True(DelegationOutcome.Failed == result.Outcome, result.Outcome + ": " + result.Text);
+        Assert.Equal("Stopped after 1 rounds of tool calls without an answer; 1 action.", result.Text);
+    }
+
+    [Fact]
+    public async Task A_task_with_failed_calls_is_completed_with_the_hosts_tally_after_the_answer()
+    {
+        var gateway = new Gateway(Contract)
+            .Calls(("call-1", "no_such_tool", """{"page":2}"""))
+            .Says("Page 2 could not be read.");
+        await Embedded(gateway);
+
+        var result = await Caller().RunAsync(Ask("Read page 2."));
+
+        Assert.True(DelegationOutcome.Completed == result.Outcome, result.Outcome + ": " + result.Text);
+        Assert.Equal("Page 2 could not be read.\n(Counted by the agent's app: 1 action, 1 failed (Tool 'no_such_tool' does not exist here).)", result.Text);
     }
 
     [Fact]

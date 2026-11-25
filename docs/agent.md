@@ -479,7 +479,8 @@ A cancelled turn is recorded as cancelled in the session and is never sent to th
 ## Reasoning, rounds and history
 
 - `UseReasoning(ReasoningEffort.None)` asks a reasoning model to answer at once, which suits quick lookups. `Low`, `Medium`, `High` and `ExtraHigh` ask for more. Without it, the model uses its own setting. Models without a setting ignore it.
-- `UseMaxRounds(rounds)` limits the model calls in one turn. When the limit is reached, the turn ends with a `round_limit` notice.
+- `UseMaxRounds(rounds)` limits the model calls in one turn. When the limit is reached, the model is asked once more, without tools and in the Off mode, for a short account of what it did, what failed and what is left (0.3.1); a call it makes then is never run. The turn ends with that account and a `round_limit` notice.
+- A call that fails again with the same arguments in one turn (the same tool, the same arguments hash) gets a line at the end of its result from the second failure on: "[Note from the app: this call has now failed 2 times with the same arguments. Change the arguments or the approach; do not send it again unchanged.]" (0.3.1). The same call twice in one round counts once. Log events 2032 (the account asked for) and 2033 (a repeated failure).
 - `UseHistoryBudget(tokens)` sets about how many tokens of earlier turns a request carries. The oldest turns are left out first; the current turn is always sent.
 
 `ReasoningEffort` is the Microsoft.Extensions.AI type.

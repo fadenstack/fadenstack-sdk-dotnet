@@ -693,6 +693,21 @@ public sealed class ChatSession
     }
 
     /// <summary>
+    /// The note the round after the last is asked with (sdk 0.3.1, doc 55 S-A): no tools, a short account. It asks for no claim that the
+    /// results above do not show.
+    /// </summary>
+    internal static string RoundLimitNote(int rounds) =>
+        $"[Note from the app, not from the person: this turn has reached its limit of {rounds} rounds of tool calls, and no more tools can be called. "
+        + "Tell the person briefly what you did, what worked, what failed and what is left to do. Say that something was done only where a tool result above shows it.]";
+
+    /// <summary>
+    /// The line a failed call's result gets once the same tool has failed with the same arguments twice or more in the turn (sdk 0.3.1,
+    /// doc 55 S-B): the model sent the identical failing call up to seven times.
+    /// </summary>
+    internal static string RepeatedFailureNote(int failures) =>
+        $"[Note from the app: this call has now failed {failures} times with the same arguments. Change the arguments or the approach; do not send it again unchanged.]";
+
+    /// <summary>
     /// What the model is told in the first request after a Bypass of its conversation ended (owner, 2026-11-09): it may say
     /// so; it can never switch Bypass on -- only the person can, in the app (sdk/09 L-58).
     /// </summary>
@@ -857,6 +872,9 @@ public sealed class ChatSession
         private readonly List<GovernanceNotice> _notices = new();
         // What the gateway said of this round's calls (cleared as a round starts), and the tools it hides for the turn.
         private readonly List<Aim> _denials = new();
+
+        /// <summary>The turn's failed calls by tool and arguments hash, for the repeated-failure line (S-B): how many rounds failed, and the last.</summary>
+        private readonly Dictionary<string, (int Failures, int Round)> _failures = new(StringComparer.Ordinal);
         private readonly List<(Aim Aim, GatewayMark Mark)> _marks = new();
         private readonly HashSet<string> _hidden = new(StringComparer.Ordinal);
 
@@ -1143,6 +1161,13 @@ public sealed class ChatSession
                     ThrowIfOff();
                     if (round == Agent.Settings.MaxRounds)
                     {
+                        if (round > 0 && _blocked is null)
+                        {
+                            // An honest end (sdk 0.3.1, doc 55 S-A): asked once more, without tools, for a short account of what it did, so the
+                            // person or the agent that handed the task over gets an answer instead of silence.
+                            Log.RoundLimitAccount(Agent.Logger, _id, round);
+                            await RequestAsync(round, cancellationToken, RoundLimitNote(round)).ConfigureAwait(false);
+                        }
                         await NoticeAsync(new GovernanceNotice
                         {
                             Outcome = "round_limit", Stage = "tool",
@@ -1358,7 +1383,11 @@ public sealed class ChatSession
         }
 
         /// <summary>One model call; returns the calls of the agent's own tools to run.</summary>
-        private async Task<List<PlannedCall>> RequestAsync(int round, CancellationToken cancellationToken)
+        /// <summary>
+        /// One model call of the turn and what it answered. With <paramref name="closing"/> (the round after the last, S-A) it is asked with that
+        /// note, without tools and in the Off mode, so the gateway offers none either; a call it makes anyway is never run.
+        /// </summary>
+        private async Task<List<PlannedCall>> RequestAsync(int round, CancellationToken cancellationToken, string? closing = null)
         {
             _denials.Clear();
             // What the gateway said about calls holds for this round's calls only: a model may give a later round's
@@ -1372,14 +1401,14 @@ public sealed class ChatSession
             activity?.SetTag("gen_ai.conversation.id", _session.Id);
             activity?.SetTag("fadenstack.round", round);
             var requested = Stopwatch.StartNew();
-            var options = new ChatOptions { Tools = Agent.Offer(_mode, _session) }
+            var options = new ChatOptions { Tools = closing is null ? Agent.Offer(_mode, _session) : null }
                 .WithConversation(_session.Id, _id)
-                .WithToolMode(_mode);
+                .WithToolMode(closing is null ? _mode : ToolMode.Off);
             if (_effort is { } effort)
             {
                 options.Reasoning = new ReasoningOptions { Effort = effort };
             }
-            if (options.Tools!.Count == 0)
+            if (options.Tools is { Count: 0 })
             {
                 options.Tools = null;
             }
@@ -1407,10 +1436,11 @@ public sealed class ChatSession
             // when a round after tool results ends with a normal stop and nothing written, it is asked again with a note (Nudged).
             // A reply that is a tool's arguments written as text is no answer either: it is held back while it streams, and asked again once
             // with what it wrote and a note of its own (TextCall; the .lb3 demo, gpt-oss).
-            var nudged = false;
+            // The closing request goes out with its note as a nudge would, and is never asked again.
+            var nudged = closing is not null;
             bool? holding = null; // the round's text: held back (it begins with "{"), streamed, or not decided yet
             string? textCall = null; // the tool whose arguments the round wrote as text, "" when unsure
-            string? nudgeText = null, nudgeNote = null;
+            string? nudgeText = null, nudgeNote = closing;
             for (var attempt = 0; ; attempt++)
             {
                 var history = BuildHistory(options);
@@ -1546,9 +1576,9 @@ public sealed class ChatSession
             await hooks.AfterModelAsync(new ModelCallResult(Agent.Slug, _session.Id, _id, round + 1, Agent.Profile.Model,
                 _blocked is null ? HookOutcome.Ok : HookOutcome.Denied, modelCall.Elapsed, callUsage.InputTokenCount, callUsage.OutputTokenCount,
                 calls.Count, hooks.Content ? text.ToString() : null), cancellationToken).ConfigureAwait(false);
-            if (_blocked is not null)
+            if (_blocked is not null || closing is not null)
             {
-                calls.Clear(); // a refused answer's tool calls never run
+                calls.Clear(); // a refused answer's tool calls never run, nor those of the closing request (it was offered none)
             }
             if (textCall is not null)
             {
@@ -1587,9 +1617,13 @@ public sealed class ChatSession
                 // A model that thought and then wrote nothing would leave the user with nothing at all on screen. Counts only in the log.
                 Log.EmptyAnswer(Agent.Logger, _id, round, textCall is not null ? "text_call" : finish?.Value ?? "none",
                     callUsage.InputTokenCount ?? 0, callUsage.OutputTokenCount ?? 0, nudged);
-                await NoticeAsync(textCall is not null
-                    ? new GovernanceNotice { Outcome = "empty_answer", Stage = "output", Category = "text_call", Message = "The model wrote a tool's arguments as text instead of an answer." }
-                    : EmptyAnswer(finish)).ConfigureAwait(false);
+                // The closing request (S-A) gets no notice of its own: the round_limit notice after it says how the turn ended.
+                if (closing is null)
+                {
+                    await NoticeAsync(textCall is not null
+                        ? new GovernanceNotice { Outcome = "empty_answer", Stage = "output", Category = "text_call", Message = "The model wrote a tool's arguments as text instead of an answer." }
+                        : EmptyAnswer(finish)).ConfigureAwait(false);
+                }
             }
             activity?.SetTag("fadenstack.tool_calls", planned.Count);
             Log.ModelRequest(Agent.Logger, _id, round, planned.Count, requested.ElapsedMilliseconds);
@@ -2090,6 +2124,24 @@ public sealed class ChatSession
                 await AfterToolHooksAsync(hookState, tool, call, outcome switch { "ok" => HookOutcome.Ok, "denied" => HookOutcome.Denied, _ => HookOutcome.Error },
                     ran, result, cancellationToken).ConfigureAwait(false);
             }
+            var argumentsSha256 = ArgumentsHash(call);
+            if (outcome == "error")
+            {
+                // The same call failing again (S-B): from the second failure on, its result says to change the arguments or the approach. The
+                // same call twice in one round counts once: the model had not seen the first failure when it made the second.
+                var key = call.Name + "\n" + argumentsSha256;
+                var (failures, last) = _failures.TryGetValue(key, out var before) ? before : (0, -1);
+                if (last != _rounds)
+                {
+                    failures++;
+                    _failures[key] = (failures, _rounds);
+                    if (failures >= 2)
+                    {
+                        result += (result.Length > 0 ? "\n" : "") + RepeatedFailureNote(failures);
+                        Log.RepeatedFailure(Agent.Logger, _id, loggedName, failures);
+                    }
+                }
+            }
             await _session.AppendAsync(EntryTypes.ToolComplete, _id, new
             {
                 call_id = call.CallId, name = call.Name, source, result, outcome,
@@ -2099,7 +2151,6 @@ public sealed class ChatSession
             }).ConfigureAwait(false);
             Emit(new ToolCallCompleted(call.CallId, call.Name, source, outcome, result, ran) { Pictures = pictures });
             RecordToolCall(activity, loggedName, toolClass.ToWire(), source, outcome, approval ?? "none", ran, waited);
-            var argumentsSha256 = ArgumentsHash(call);
             await AuditAsync(loggedName, toolClass, source, tool?.Server, argumentsSha256, outcome, audit).ConfigureAwait(false);
             if (tool is not null)
             {

@@ -61,7 +61,7 @@ switch (result.Outcome)
 
 A refusal of the prompt or the answer decides the outcome before a denied tool does.
 
-Reaching the limit of model calls per turn (`UseMaxRounds`) is not an outcome of its own: the turn ends with a `round_limit` notice and the outcome it had.
+Reaching the limit of model calls per turn (`UseMaxRounds`) is not an outcome of its own: the model is asked once more, without tools, for a short account, and the turn ends with that text, a `round_limit` notice and the outcome it had. A delegated task that ended so has failed (see [Delegation](delegation.md)).
 
 Neither is a model call that ends with no text and no tool call, and was not refused or stopped: the user would otherwise see nothing, so the turn gets an `empty_answer` notice. Its `Category` is `length` when the model used up its length first, often while thinking (finish reason `length`). The chat view model says so in the user's language and offers Try again, as for a failed turn.
 

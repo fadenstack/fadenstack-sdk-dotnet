@@ -27,6 +27,8 @@ host.Start();   // dispose the host when the add-in closes
 
 One task runs at a time; another is rejected as busy. A task that runs longer than `TaskTimeout`, or an approval nobody answers within `ApprovalTimeout`, ends or is denied. `TaskChanged` is raised on a background thread.
 
+The result is honest about how the task went (0.3.1). The host counts the task's tool calls itself; the model never writes this tally. A task the round limit or `TaskTimeout` ended has failed: "Stopped after 16 rounds of tool calls without an answer; 19 actions, 11 failed (String parameter too long ×10, not in the document ×2).", followed by "The agent's account: ..." when the model gave one. A task that finished with failed or declined calls is completed, with "(Counted by the agent's app: 3 actions, 1 failed (...).)" after its answer, and without an answer it has failed. A failure is named by the first line of the tool's message, at most 60 characters.
+
 ## In the caller: hand a task over
 
 `LocalAgentDelegate` implements `IAgentDelegate`. It finds the agent in the registry, sends the task and relays progress and approvals. An agent that is not running is a result, not an exception.
