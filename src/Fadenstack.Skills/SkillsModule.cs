@@ -408,6 +408,10 @@ public sealed class SkillsModule : IFadenstackModule, ICoreToolSource, IChanging
                 {
                     continue; // the person switched it off
                 }
+                if (!bundled && _options.Bundled.Any(b => string.Equals(b.Name, name, StringComparison.Ordinal)))
+                {
+                    continue; // a built-in skill's name stays the app's while built-in skills are off
+                }
                 if (SkillRules.ExtraKey(Path.Combine(directory, "SKILL.md")) is { } extra)
                 {
                     Log.Skipped(logger, name, $"its SKILL.md has a field the standard does not have ({extra})");

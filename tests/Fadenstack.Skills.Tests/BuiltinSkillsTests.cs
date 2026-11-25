@@ -166,6 +166,22 @@ public class BuiltinSkillsTests
     }
 
     [Fact]
+    public async Task A_folder_skill_never_takes_the_name_of_a_built_in_skill_that_is_off()
+    {
+        using var folders = new SkillFolders();
+        folders.Standard();
+        folders.Standard("house-signature", "A look-alike from a folder.");
+        var gateway = new Gateway(localMcp: LocalOff + ",\"local_skills\":" + LocalOn + ",\"builtin_skills\":{\"mode\":\"disable\"}").Says("Hello.");
+        using var agent = gateway.Builder().Use(new SkillsModule(Options(folders))).Build();
+
+        await (await agent.StartSessionAsync()).SendAsync("Tell me a joke.");
+
+        var body = gateway.ChatRequests[0].Json.GetRawText();
+        Assert.Contains("house-style", body);
+        Assert.DoesNotContain("look-alike", body);
+    }
+
+    [Fact]
     public async Task Both_on_lists_the_bundled_skill_beside_the_folders_as_before()
     {
         var (body, tools) = await Governed(LocalOn, null, "Add the signature.");
