@@ -26,7 +26,7 @@ public class MachinePolicyTests
             {"server":"https://ai.example.test","standalone":"allowed","endpoints":["http://localhost:11434","https://llm.example.test/v1"],
              "plainHttp":"forbidden","mcp":["notes-db"],"skills":"allowed","webSearch":"forbidden","timestamping":"off",
              "chatRetention":{"autoDelete":false,"maxAgeDays":30,"maxSessions":100},"contentLogging":"forbidden","auditRetentionDays":90,"supportEmail":"it-help@example.org",
-             "app":{"lanes.browser":"forbidden"}}
+             "app":{"lanes.browser":"forbidden"},"builtinSkills":"forbidden"}
             """);
 
         Assert.Equal(PolicyAccess.Forbidden, policy.ContentLogging);
@@ -41,6 +41,7 @@ public class MachinePolicyTests
         Assert.False(policy.Mcp.Allows("other"));
         Assert.Equal(PolicyRule.Allowed, policy.Skills);
         Assert.Equal(PolicyAccess.Forbidden, policy.WebSearch);
+        Assert.Equal(PolicyAccess.Forbidden, policy.BuiltinSkills);
         Assert.Equal(TimestampingPolicy.Off, policy.Timestamping);
         Assert.Equal(new ChatRetentionChoice(false, 30, 100), policy.ChatRetention);
         Assert.Equal(MachinePolicy.Keys.OrderBy(k => k), policy.Locked.OrderBy(k => k));
@@ -146,6 +147,7 @@ public class MachinePolicyTests
         Assert.Equal(PolicyRule.Forbidden, policy.Skills);
         Assert.Equal(PolicyAccess.Forbidden, policy.WebSearch);
         Assert.Equal(PolicyAccess.Allowed, policy.PlainHttp);
+        Assert.Equal(PolicyAccess.Allowed, policy.BuiltinSkills); // the app's own skills stay on (O-6); the server's profile can turn them off
         Assert.Equal(TimestampingPolicy.On, policy.Timestamping); // DigiCert by default
         Assert.Equal(new[] { "server" }, policy.Locked);
     }
@@ -167,6 +169,7 @@ public class MachinePolicyTests
     [InlineData("webSearch")]
     [InlineData("mcp")]
     [InlineData("skills")]
+    [InlineData("builtinSkills")]
     public void An_unknown_value_narrows_to_forbidden(string key)
     {
         var policy = MachinePolicy.FromJson($$"""{"{{key}}":"sometimes"}""");
@@ -177,6 +180,7 @@ public class MachinePolicyTests
             "plainHttp" => policy.PlainHttp,
             "webSearch" => policy.WebSearch,
             "mcp" => policy.Mcp.Access,
+            "builtinSkills" => policy.BuiltinSkills,
             _ => policy.Skills.Access,
         };
         Assert.Equal(PolicyAccess.Forbidden, access);
@@ -264,12 +268,13 @@ public class MachinePolicyTests
         Assert.NotSame(MachinePolicy.None, policy);
         Assert.Equal((PolicyAccess.Forbidden, PolicyAccess.Forbidden, PolicyAccess.Forbidden), (policy.Standalone, policy.PlainHttp, policy.WebSearch));
         Assert.Equal((PolicyRule.Forbidden, PolicyRule.Forbidden), (policy.Mcp, policy.Skills));
+        Assert.Equal(PolicyAccess.Forbidden, policy.BuiltinSkills);
         Assert.Equal(TimestampingPolicy.Off, policy.Timestamping);
         Assert.Equal(ChatRetentionChoice.Default, policy.ChatRetention); // old chats go as by default; the person cannot turn it off
         Assert.False(policy.AllowsEndpoint(new Uri("http://localhost:11434/v1")));
         Assert.Null(policy.Server);
         Assert.Equal(MachinePolicy.Keys.Where(k => k != "server").OrderBy(k => k, StringComparer.Ordinal), policy.Locked.OrderBy(k => k, StringComparer.Ordinal));
-        Assert.Equal(new[] { "The machine policy could not be read: standalone, local MCP, local skills, web search and plain http are forbidden; time-stamps are off." },
+        Assert.Equal(new[] { "The machine policy could not be read: standalone, local MCP, local skills, built-in skills, web search and plain http are forbidden; time-stamps are off." },
             policy.Warnings);
     }
 
@@ -387,6 +392,26 @@ public class MachinePolicyTests
         Assert.False(narrowed.Profile.LocalMcp.DeveloperMode);
         Assert.Equal("allow", free.Profile.LocalMcp.Mode);
         Assert.Equal("disable", off.Profile.LocalMcp.Mode); // the policy never turns on what the server left off
+    }
+
+    [Fact]
+    public async Task Built_in_skills_the_policy_forbids_are_off_and_the_policy_never_turns_them_on()
+    {
+        using var forbidden = new Gateway().Builder().UseMachinePolicy(MachinePolicy.FromJson("""{"builtinSkills":"forbidden"}""")).Build();
+        using var open = new Gateway().Builder().UseMachinePolicy(MachinePolicy.FromJson("""{"server":"https://faden.test"}""")).Build();
+        using var server = new Gateway(localMcp: """{"mode":"disable","developer_mode":false},"builtin_skills":{"mode":"disable"}""").Builder()
+            .UseMachinePolicy(MachinePolicy.FromJson("""{"builtinSkills":"allowed"}""")).Build();
+        using var standalone = Standalone(MachinePolicy.FromJson("""{"builtinSkills":"forbidden"}""")).Build();
+
+        await forbidden.StartAsync();
+        await open.StartAsync();
+        await server.StartAsync();
+        await standalone.StartAsync();
+
+        Assert.Equal("disable", forbidden.Profile.BuiltinSkills.Mode);
+        Assert.Equal("allow", open.Profile.BuiltinSkills.Mode); // absent from the profile and from the policy: on
+        Assert.Equal("disable", server.Profile.BuiltinSkills.Mode); // the server's disable stays
+        Assert.Equal("disable", standalone.Profile.BuiltinSkills.Mode);
     }
 
     [Fact]

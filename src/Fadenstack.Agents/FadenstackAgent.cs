@@ -132,6 +132,7 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
         LocalMcp = (_settings.MachinePolicy.Mcp.AllowsAny ? profile.LocalMcp : profile.LocalMcp with { Mode = "disable", DeveloperMode = false })
             is var mcp && _settings.MachinePolicy.PlainHttp != PolicyAccess.Allowed ? mcp with { PlainHttp = "deny" } : mcp,
         LocalSkills = _settings.MachinePolicy.Skills.AllowsAny ? profile.LocalSkills : profile.LocalSkills with { Mode = "disable", DeveloperMode = false },
+        BuiltinSkills = _settings.MachinePolicy.BuiltinSkills == PolicyAccess.Allowed ? profile.BuiltinSkills : profile.BuiltinSkills with { Mode = "disable" },
     };
 
     /// <summary>For a standalone agent, the kind of server behind its endpoint; null with a Fadenstack server.</summary>

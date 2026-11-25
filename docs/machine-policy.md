@@ -1,8 +1,8 @@
 # Machine policy
 
 An organisation that manages its computers can set, for every app built on the SDK, whether its agents may use the
-person's own model, which endpoints, and whether local MCP servers, local skills, web search and plain http in the local
-network are allowed. The app reads the file from its managed location; the SDK enforces it.
+person's own model, which endpoints, and whether local MCP servers, local skills, the app's built-in skills, web search
+and plain http in the local network are allowed. The app reads the file from its managed location; the SDK enforces it.
 
 ```csharp
 var policy = MachinePolicy.Load(@"C:\ProgramData\Fadenstack\Office\policy.json"); // MachinePolicy.None when there is none
@@ -23,6 +23,7 @@ var agent = FadenstackAgent.CreateBuilder()
 | `mcp` | `allowed`, `forbidden`, or a list of allowed local MCP sources | like `standalone` |
 | `skills` | `allowed`, `forbidden`, or a list of allowed skill folders | like `standalone` |
 | `webSearch` | `allowed`, `forbidden` | like `standalone` |
+| `builtinSkills` | `allowed`, `forbidden`: the skills the app ships with (0.3.1). `forbidden` keeps them out of every turn, with a server and on the person's own AI, and sets the profile's `builtin_skills.mode` to `disable`; the person's switch per skill still counts. Anything else is `forbidden`. See [Skills](skills.md#where-skills-come-from-and-who-decides). | `allowed`, also with `server` |
 | `chatRetention` | An object that fixes how long a standalone agent keeps old chats: `{ "autoDelete": true, "maxAgeDays": 30, "maxSessions": 100 }`. `autoDelete` is true or false (default true), `maxAgeDays` a whole number from 1 to 3650 (default 90), `maxSessions` from 1 to 10000 (default 50). The person sees the values in their settings and cannot change them. A governed agent ignores it: the server decides. | the person chooses |
 | `contentLogging` | `allowed`, `forbidden`: whether an app can switch prompts and answers into its logs and spans, even for a time. `forbidden` makes `agent.StartContentLogging` throw `ContentLoggingException` and hides the control; anything else is `forbidden` | `allowed` |
 | `auditRetentionDays` | A whole number from 30 to 3650: how many days entries of the person's [record of tool calls](audit-log.md#keeping-and-removing-it) are kept, in governed and standalone mode. A value out of bounds, or not a whole number, is reported in `policy.Warnings` and the default applies. It is `policy.AuditRetentionDays` (null when the key is absent) and `agent.AuditRetentionDays` says the number in force. | 180 |
@@ -72,7 +73,7 @@ lane off, files and Office included, until IT fixes the file.
   for the app's log. A deployment by an administrator, Intune or a group policy passes.
 - **Fail closed.** An unknown key is ignored and reported in `policy.Warnings`; an unknown value narrows to `forbidden`; a
   file the SDK cannot parse or open (not JSON, not an object, no access, held by another process) forbids standalone, local
-  MCP, local skills, web search and plain http, and turns time-stamps off. A warning names the key, never the value.
+  MCP, local skills, built-in skills, web search and plain http, and turns time-stamps off. A warning names the key, never the value.
 - **A source that fails:** a host that reads its policy from somewhere else (the registry, a managed store) and cannot
   read it uses `MachinePolicy.Unreadable`, not `MachinePolicy.None`. It forbids the same, fixes `chatRetention` at the
   defaults (old chats are deleted after 90 days, at most 50 kept), locks those keys, and leaves `server` open, so the

@@ -55,7 +55,7 @@ keyword or file-type hit. The server gives every resolved skill's instructions; 
 
 ## Where skills come from, and who decides
 
-- **Bundled** with the app: read-only.
+- **Bundled** with the app (built-in): read-only, with a switch of their own (see below).
 - **The person's own:** in their own folder, `users/<user>/skills/<name>/` in the SDK's data folder
   (`users/standalone/skills/` for the person's own AI; `SkillsOptions.FolderOf`), with their switches beside them
   (`users/<user>/preferences/skills.json`), so two people on one OS account never see each other's, and
@@ -68,6 +68,16 @@ With a server, local skills are on only when the agent's profile allows them: `l
 `developer_mode` is true. Absent or unknown means off. Without a server they are on, unless the
 [machine policy](machine-policy.md)'s `skills` forbids them or lists the folders allowed. The person can switch each
 skill on or off (`ISkillSwitches`).
+
+The app's bundled skills decide apart from that (0.3.1). They are on unless the profile's `builtin_skills.mode` is
+`disable` (absent counts as `allow`, an unknown value as `disable`) or the machine policy's `builtinSkills` forbids them
+(`AgentProfile.BuiltinSkills`, `MachinePolicy.BuiltinSkills`). The person's switch per skill still counts. The module runs
+when either kind is on and offers only what is: bundled skills when built-in skills are on, folders and the person's own
+skills only when local skills are. With built-in skills alone the model gets no `load_skill` or `read_skill_resource` and
+no list. A message that matches a bundled skill (a keyword or file type in its `faden.yaml`), or a `$slug` the person
+names, puts the skill's text into the turn as above. So a server that holds the skill tools back while local skills are
+off needs no change. A bundled skill without `faden.yaml` then comes only by `$slug`; its resource files are not
+reachable without `read_skill_resource`.
 
 ## The editor
 

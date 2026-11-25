@@ -64,7 +64,7 @@ public sealed record MachinePolicy
 {
     /// <summary>The known keys, as a policy file names them (declared first: the policies below read it).</summary>
     public static IReadOnlyList<string> Keys { get; } =
-        ["server", "standalone", "endpoints", "plainHttp", "mcp", "skills", "webSearch", "timestamping", "chatRetention", "contentLogging", "auditRetentionDays", "supportEmail", "app"];
+        ["server", "standalone", "endpoints", "plainHttp", "mcp", "skills", "webSearch", "timestamping", "chatRetention", "contentLogging", "auditRetentionDays", "supportEmail", "app", "builtinSkills"];
 
     /// <summary>No policy at all: everything the person may choose stays theirs.</summary>
     public static MachinePolicy None { get; } = new();
@@ -97,6 +97,13 @@ public sealed record MachinePolicy
 
     /// <summary>The <c>web_search</c> tool.</summary>
     public PolicyAccess WebSearch { get; init; } = PolicyAccess.Allowed;
+
+    /// <summary>
+    /// The skills the app ships with (<c>builtinSkills</c>, sdk 0.3.1; owner's decision O-6): allowed when the policy does not say, as built-in skills
+    /// are on by default; <c>"forbidden"</c> holds them off whatever the person or the server says, and so does a value the SDK does not know.
+    /// TypeScript: <c>builtinSkills</c>.
+    /// </summary>
+    public PolicyAccess BuiltinSkills { get; init; } = PolicyAccess.Allowed;
 
     /// <summary>
     /// RFC 3161 time-stamps for records signed on the device (only a hash leaves the device; F10): <c>on</c> (DigiCert, the
@@ -265,13 +272,13 @@ public sealed record MachinePolicy
     private static MachinePolicy Closed(string why) => new()
     {
         Standalone = PolicyAccess.Forbidden, PlainHttp = PolicyAccess.Forbidden, Mcp = PolicyRule.Forbidden,
-        Skills = PolicyRule.Forbidden, WebSearch = PolicyAccess.Forbidden, Timestamping = TimestampingPolicy.Off,
+        Skills = PolicyRule.Forbidden, WebSearch = PolicyAccess.Forbidden, BuiltinSkills = PolicyAccess.Forbidden, Timestamping = TimestampingPolicy.Off,
         ContentLogging = PolicyAccess.Forbidden,
         ChatRetention = ChatRetentionChoice.Default, // old chats are deleted as by default; the person cannot turn it off
         AuditRetentionDays = Audit.AuditRetention.DefaultDays,
         AppClosed = true, // the app's own keys read as forbidden: its browser lane and screen reading stay off
         Locked = Keys.Where(k => k != "server").ToList(),
-        Warnings = [why + ": standalone, local MCP, local skills, web search and plain http are forbidden; time-stamps are off."],
+        Warnings = [why + ": standalone, local MCP, local skills, built-in skills, web search and plain http are forbidden; time-stamps are off."],
     };
 
     public static MachinePolicy From(JsonElement root)
@@ -321,6 +328,7 @@ public sealed record MachinePolicy
             Mcp = Rule(values, "mcp", byDefaultRule, warnings),
             Skills = Rule(values, "skills", byDefaultRule, warnings),
             WebSearch = Access(values, "webSearch", byDefault, warnings),
+            BuiltinSkills = Access(values, "builtinSkills", PolicyAccess.Allowed, warnings),
             Timestamping = Timestamps(values, warnings),
             ChatRetention = values.TryGetValue("chatRetention", out var retention) ? Retention(retention, warnings) : null,
             ContentLogging = Access(values, "contentLogging", PolicyAccess.Allowed, warnings),
