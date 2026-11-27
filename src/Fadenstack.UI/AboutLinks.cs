@@ -18,6 +18,9 @@ public static class AboutLinks
     /// <summary>Fadenstack's help and contact page.</summary>
     public const string Support = "https://fadenstack.com/support/";
 
+    /// <summary>The Impressum (legal notice, DDG § 5) of Emagin8 UG (haftungsbeschränkt), who makes Fadenstack.</summary>
+    public const string Impressum = "https://fadenstack.com/impressum/";
+
     /// <summary>The <c>&lt;app&gt;</c> of a link's <c>ref</c> when the host names none, or one that is not allowed.</summary>
     public const string DefaultSource = "sdk";
 
@@ -52,6 +55,9 @@ public static class AboutLinks
 
     /// <summary>About's link to Fadenstack's help and contact page: <c>ref=&lt;app&gt;-about</c>.</summary>
     public static Uri AboutSupport(string? refSource, string? sdkVersion) => Tagged(Support, Source(refSource) + "-about", sdkVersion);
+
+    /// <summary>About's link to the Impressum: <c>ref=&lt;app&gt;-about</c>.</summary>
+    public static Uri AboutImpressum(string? refSource, string? sdkVersion) => Tagged(Impressum, Source(refSource) + "-about", sdkVersion);
 
     /// <summary>
     /// A fadenstack.com page with <c>?ref=</c> and, when the version has two numbers, <c>&amp;v=</c>.

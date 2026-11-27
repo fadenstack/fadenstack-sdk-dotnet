@@ -777,6 +777,8 @@
                             <TextBlock Classes="caption muted" Text="{Binding About.SdkText}" TextWrapping="Wrap" />
                             <TextBlock Classes="caption muted" Text="{Binding About.ServerText}" TextWrapping="Wrap"
                                        IsVisible="{Binding About.ServerText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            <!-- Who makes Fadenstack (DDG § 5); its Impressum is the last link. -->
+                            <TextBlock Name="AboutPublisher" Classes="caption muted" Text="{Binding About.PublisherText}" TextWrapping="Wrap" />
                             <Separator />
                             <ItemsControl ItemsSource="{Binding About.Links}" Focusable="False">
                                 <ItemsControl.ItemTemplate>
@@ -1113,11 +1115,13 @@
         </Border>
         </StackPanel>
 
-        <!-- Under the composer: answers come from an AI and can be wrong. Quiet, but always there; a host's empty text hides it. -->
+        <!-- Under the composer: answers come from an AI and can be wrong. Quiet, but always there; a host's empty text hides it.
+             Screen readers call it a note (c:NoticeText; TS: role="note"). -->
         <StackPanel Grid.Row="4" Classes="notice-line">
-            <TextBlock Classes="caption muted" TextWrapping="Wrap" TextAlignment="Center" Text="{Binding Strings.AiNotice}"
-                       AutomationProperties.Name="{Binding Strings.AiNotice}"
-                       IsVisible="{Binding Strings.AiNotice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <c:NoticeText Name="AiNotice" Classes="caption muted" TextWrapping="Wrap" TextAlignment="Center" Text="{Binding Strings.AiNotice}"
+                          AutomationProperties.Name="{Binding Strings.AiNotice}" AutomationProperties.AutomationId="AiNotice"
+                          RoleName="{Binding Strings.NoticeRole}"
+                          IsVisible="{Binding Strings.AiNotice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             <Button Classes="quiet small branding" HorizontalAlignment="Center" IsVisible="{Binding BrandingLink, Converter={x:Static ObjectConverters.IsNotNull}}"
                     Command="{Binding OpenLinkCommand}" CommandParameter="{Binding BrandingLink}" Content="{Binding BrandingLink.Label}"
                     ToolTip.Tip="{Binding BrandingLink.Url.AbsoluteUri}" AutomationProperties.Name="{Binding BrandingLink.Name}" />

@@ -359,6 +359,27 @@ public class ChatViewTests
     }
 
     [AvaloniaFact]
+    public async Task A_screen_reader_calls_the_ai_notice_a_note_in_the_panels_language_and_finds_it_as_text_by_its_words()
+    {
+        // AI Act Art. 50(5): TS gives the notice role="note"; here its peer's localized control type says so.
+        using var host = await ChatHost.OpenAsync(3);
+        await host.PumpAsync();
+
+        var notice = host.View.GetVisualDescendants().OfType<Fadenstack.UI.Avalonia.Controls.NoticeText>().Single();
+        var peer = global::Avalonia.Automation.Peers.ControlAutomationPeer.CreatePeerForElement(notice);
+        Assert.Equal("note", peer.GetLocalizedControlType());
+        Assert.Equal(global::Avalonia.Automation.Peers.AutomationControlType.Text, peer.GetAutomationControlType());
+        Assert.Equal((host.Chat.Strings.AiNotice, "AiNotice"), (peer.GetName(), peer.GetAutomationId()));
+        Assert.Contains(host.View.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == host.Chat.Strings.AiNotice && t.IsEffectivelyVisible);
+
+        await host.Chat.SetLanguageAsync("de");
+        await host.PumpAsync();
+        Assert.Equal(("Hinweis", host.Chat.Strings.AiNotice), (peer.GetLocalizedControlType(), peer.GetName()));
+        // About names who makes Fadenstack (DDG § 5); the Impressum is its last link.
+        Assert.Equal("Fadenstack ist ein Produkt der Emagin8 UG (haftungsbeschränkt)", host.View.FindControl<TextBlock>("AboutPublisher")!.Text);
+    }
+
+    [AvaloniaFact]
     public async Task A_host_can_switch_the_automatic_focus_off_without_compact()
     {
         using var host = await ChatHost.OpenAsync(3);

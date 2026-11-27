@@ -1077,6 +1077,18 @@ public sealed class UiStrings
     /// <summary>Fadenstack's help and contact page.</summary>
     public string HelpAndContact => Text();
 
+    /// <summary>"Fadenstack is a product of {0}": About's line naming the company (<see cref="ViewModels.AboutInfo.Publisher"/>).</summary>
+    public string AboutPublisher(string company) => Fill(company);
+
+    /// <summary>About's link to the Impressum (legal notice) on fadenstack.com; the words the website's footer uses.</summary>
+    public string Impressum => Text();
+
+    /// <summary>
+    /// What a screen reader calls the AI notice under the message field: "note", lower case, as a control type is said (the
+    /// TypeScript panel's <c>role="note"</c>).
+    /// </summary>
+    public string NoticeRole => Text();
+
     /// <summary>Copies what About shows, for a support request.</summary>
     public string CopyDetails => Text();
 

@@ -412,12 +412,14 @@
                         <TextBlock Style="{StaticResource Fadenstack.Muted}" Text="{Binding About.AppText}" TextWrapping="Wrap" Margin="0,0,0,3"
                                    Visibility="{Binding About.AppText, Converter={StaticResource Fadenstack.EmptyToCollapsed}}" />
                         <TextBlock Style="{StaticResource Fadenstack.Muted}" Text="{Binding About.SdkText}" TextWrapping="Wrap" Margin="0,0,0,3" />
-                        <TextBlock Style="{StaticResource Fadenstack.Muted}" Text="{Binding About.ServerText}" TextWrapping="Wrap"
+                        <TextBlock Style="{StaticResource Fadenstack.Muted}" Text="{Binding About.ServerText}" TextWrapping="Wrap" Margin="0,0,0,3"
                                    Visibility="{Binding About.ServerText, Converter={StaticResource Fadenstack.EmptyToCollapsed}}" />
+                        <!-- Who makes Fadenstack (DDG § 5); its Impressum is the last link. -->
+                        <TextBlock x:Name="AboutPublisher" Style="{StaticResource Fadenstack.Muted}" Text="{Binding About.PublisherText}" TextWrapping="Wrap" />
                         <Border BorderBrush="{DynamicResource Fadenstack.Border}" BorderThickness="0,1,0,0" Margin="0,10,0,6" />
                         <!--
-                            Links: Help (the organisation's server), Fadenstack, Help and contact, Developer docs; each opens in the
-                            browser. One per line, so nothing wraps unevenly, whatever the language makes of their names.
+                            Links: Help (the organisation's server), Fadenstack, Help and contact, Developer docs, Impressum; each opens
+                            in the browser. One per line, so nothing wraps unevenly, whatever the language makes of their names.
                         -->
                         <ItemsControl ItemsSource="{Binding About.Links}" Focusable="False">
                             <ItemsControl.ItemTemplate>
@@ -760,11 +762,11 @@
         <!--
             Under the composer: answers come from an AI and can be wrong. Quiet, but always there; a host's empty text hides
             it. Below it, on a small line of its own and as muted, the "Fadenstack" link (unless the host turned Branding
-            off). ChatView.xaml.cs fills them.
+            off). ChatView.xaml.cs fills them. Screen readers call the notice a note (local:NoticeText; TS: role="note").
         -->
         <StackPanel x:Name="Footer" Grid.Row="3" Margin="12,-8,12,8">
-            <TextBlock x:Name="AiNotice" FontSize="11" TextWrapping="Wrap" TextAlignment="Center"
-                       Foreground="{DynamicResource Fadenstack.ForegroundMuted}" />
+            <local:NoticeText x:Name="AiNotice" FontSize="11" TextWrapping="Wrap" TextAlignment="Center"
+                              Foreground="{DynamicResource Fadenstack.ForegroundMuted}" />
             <TextBlock x:Name="BrandingLine" FontSize="11" TextAlignment="Center" Foreground="{DynamicResource Fadenstack.ForegroundMuted}" />
         </StackPanel>
 

@@ -828,6 +828,18 @@
     <value>Help and contact</value>
     <comment>A link in About to Fadenstack's help and contact page (fadenstack.com/support/)</comment>
   </data>
+  <data name="AboutPublisher" xml:space="preserve">
+    <value>Fadenstack is a product of {0}</value>
+    <comment>About: who makes Fadenstack. {0}: the company's name, never translated (Emagin8 UG (haftungsbeschränkt))</comment>
+  </data>
+  <data name="Impressum" xml:space="preserve">
+    <value>Impressum</value>
+    <comment>A link in About to the Impressum (legal notice) on fadenstack.com; the word the website's footer uses in the language</comment>
+  </data>
+  <data name="NoticeRole" xml:space="preserve">
+    <value>note</value>
+    <comment>What a screen reader calls the AI notice under the message field (a control type: lower case where the language allows)</comment>
+  </data>
   <data name="CopyDetails" xml:space="preserve">
     <value>Copy details</value>
     <comment>Copies what About shows, for a support request</comment>

@@ -29,13 +29,17 @@ public sealed class PanelLink
 
 /// <summary>
 /// What About shows, in the panel's language: the agent (name, version or draft, model), the app it runs in, the SDK,
-/// the server's address (shown, never sent), and the links: the organisation's Help, fadenstack.com, Fadenstack's help and
-/// contact page and the developer docs. Before the agent started, the agent's lines are empty; the rest is there, which helps when it cannot start.
+/// the server's address (shown, never sent), who makes Fadenstack, and the links: the organisation's Help, fadenstack.com,
+/// Fadenstack's help and contact page, the developer docs and the Impressum. Before the agent started, the agent's lines are
+/// empty; the rest is there, which helps when it cannot start.
 /// </summary>
 public sealed class AboutInfo
 {
     /// <summary>The product, as the links and the SDK line name it (a name: never translated).</summary>
     public const string Product = "Fadenstack";
+
+    /// <summary>The company that makes Fadenstack, as in NOTICE and the Impressum (a name: never translated).</summary>
+    public const string Publisher = "Emagin8 UG (haftungsbeschränkt)";
 
     private AboutInfo(AgentProfile? profile, AppDescription? app, string sdkVersion, Uri? server, AgentConnection connection,
         string? refSource, UiStrings strings)
@@ -59,6 +63,8 @@ public sealed class AboutInfo
         ServerText = Server.Length == 0 ? ""
             : connection == AgentConnection.Standalone ? strings.AboutEndpoint(Server)
             : strings.AboutServer(Server);
+        // The SDK's maker, whatever app or agent the panel shows (DDG § 5): not part of "Copy details".
+        PublisherText = strings.AboutPublisher(Publisher);
 
         var links = new List<PanelLink>();
         // A model endpoint has no Fadenstack Help: the organisation's Help is a server's.
@@ -70,6 +76,7 @@ public sealed class AboutInfo
         links.Add(new PanelLink(Product, AboutLinks.AboutWebsite(refSource, SdkVersion), strings));
         links.Add(new PanelLink(strings.HelpAndContact, AboutLinks.AboutSupport(refSource, SdkVersion), strings));
         links.Add(new PanelLink(strings.DeveloperDocs, AboutLinks.AboutDeveloperDocs(refSource, SdkVersion), strings));
+        links.Add(new PanelLink(strings.Impressum, AboutLinks.AboutImpressum(refSource, SdkVersion), strings));
         Links = links;
 
         var lines = new List<string>();
@@ -145,9 +152,12 @@ public sealed class AboutInfo
     /// <summary>"Server: https://ai.example.internal", or empty.</summary>
     public string ServerText { get; }
 
+    /// <summary>"Fadenstack is a product of Emagin8 UG (haftungsbeschränkt)": who makes the SDK, with the Impressum among <see cref="Links"/>.</summary>
+    public string PublisherText { get; }
+
     /// <summary>
-    /// Help (the organisation's, when the server is known), Fadenstack (the website), Help and contact (Fadenstack's) and
-    /// Developer docs.
+    /// Help (the organisation's, when the server is known), Fadenstack (the website), Help and contact (Fadenstack's),
+    /// Developer docs and Impressum.
     /// </summary>
     public IReadOnlyList<PanelLink> Links { get; }
 

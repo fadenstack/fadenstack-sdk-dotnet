@@ -183,9 +183,11 @@ public partial class ChatView : UserControl
     /// </summary>
     private void UpdateFooter()
     {
-        var notice = (_chat?.Strings ?? ChatText.Fallback).AiNotice;
+        var strings = _chat?.Strings ?? ChatText.Fallback;
+        var notice = strings.AiNotice;
         var link = _chat?.BrandingLink;
         AiNotice.Text = notice;
+        AiNotice.RoleName = strings.NoticeRole;
         AiNotice.Visibility = notice.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         // The notice is also the message field's help text, so Narrator says it when the field gets focus: at the first interaction
         // (AI Act Art. 50(5)). Before, it was read only six items after the field. TS: the composer's aria-describedby.

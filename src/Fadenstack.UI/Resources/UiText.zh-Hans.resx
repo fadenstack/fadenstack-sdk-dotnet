@@ -664,6 +664,15 @@
   <data name="HelpAndContact" xml:space="preserve">
     <value>帮助与联系</value>
   </data>
+  <data name="AboutPublisher" xml:space="preserve">
+    <value>Fadenstack 是 {0} 的产品</value>
+  </data>
+  <data name="Impressum" xml:space="preserve">
+    <value>法律声明</value>
+  </data>
+  <data name="NoticeRole" xml:space="preserve">
+    <value>提示</value>
+  </data>
   <data name="CopyDetails" xml:space="preserve">
     <value>复制详细信息</value>
   </data>

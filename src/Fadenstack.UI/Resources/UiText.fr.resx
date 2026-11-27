@@ -664,6 +664,15 @@
   <data name="HelpAndContact" xml:space="preserve">
     <value>Aide et contact</value>
   </data>
+  <data name="AboutPublisher" xml:space="preserve">
+    <value>Fadenstack est un produit de la société {0}</value>
+  </data>
+  <data name="Impressum" xml:space="preserve">
+    <value>Mentions légales</value>
+  </data>
+  <data name="NoticeRole" xml:space="preserve">
+    <value>note</value>
+  </data>
   <data name="CopyDetails" xml:space="preserve">
     <value>Copier les détails</value>
   </data>

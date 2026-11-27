@@ -105,6 +105,33 @@ public class StopEverythingViewTests
 
     [Theory]
     [MemberData(nameof(Each))]
+    public void Narrator_calls_the_ai_notice_a_note_in_the_panels_language_and_finds_it_as_text_by_its_words(string language) => Sta.Run(() =>
+    {
+        // AI Act Art. 50(5): TS gives the notice role="note"; here its peer's localized control type says so.
+        var (agent, _, broker) = NewAgent(off: false);
+        using var _ = agent;
+        var chat = new AgentChatViewModel(agent, broker, new WpfDispatcher(), new AgentChatOptions
+        {
+            AutomaticLanguage = new System.Globalization.CultureInfo(language), Preferences = new MemoryPreferenceStore(), RenderInterval = TimeSpan.Zero,
+        });
+        chat.InitializeAsync().GetAwaiter().GetResult();
+        var view = new ChatView { DataContext = chat, Width = 420, Height = 560 };
+        view.Measure(new Size(420, 560));
+        view.Arrange(new Rect(0, 0, 420, 560));
+        view.UpdateLayout();
+
+        var notice = Named<NoticeText>(view, "AiNotice");
+        var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(notice);
+        Assert.Equal(chat.Strings.NoticeRole, peer.GetLocalizedControlType());
+        Assert.Equal(System.Windows.Automation.Peers.AutomationControlType.Text, peer.GetAutomationControlType());
+        Assert.Equal((chat.Strings.AiNotice, "AiNotice"), (peer.GetName(), peer.GetAutomationId()));
+        // About names who makes Fadenstack (DDG § 5); the Impressum is its last link.
+        Assert.Equal(chat.About.PublisherText, Named<TextBlock>(view, "AboutPublisher").Text);
+        Assert.Contains("Emagin8 UG (haftungsbeschränkt)", chat.About.PublisherText);
+    });
+
+    [Theory]
+    [MemberData(nameof(Each))]
     public void The_ai_notice_is_the_message_field_s_help_text_so_Narrator_says_it_on_focus(string language) => Sta.Run(() =>
     {
         // AI Act Art. 50(5): at the first interaction. Measured by the apps session: Narrator reached the notice only six items

@@ -45,6 +45,8 @@ public class UiStringsTests
         "ReportModeGoverned",
         // The PII notice: "URL" and "IBAN" are the same word, and so are a kind's "{0} ({1})" and the comma between kinds.
         "PiiType_URL", "PiiType_IBAN_CODE", "PiiItem", "PiiListSeparator",
+        // About (0.3.1): "Impressum" is the German word the English website uses too, and the AI notice is a "note" in French.
+        "Impressum", "NoticeRole",
     };
 
     public static TheoryData<string> Translations() => new() { "de", "fr", "es", "zh-Hans" };

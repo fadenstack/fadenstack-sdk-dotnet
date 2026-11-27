@@ -126,14 +126,15 @@ public class AboutTests
         Assert.Equal("Runs in the app \"Viewer add-in\" 2.1.0", about.AppText);
         Assert.Equal($"Fadenstack SDK {SdkInfo.Version} (.NET)", about.SdkText);
         Assert.Equal(("https://faden.test", "Server: https://faden.test"), (about.Server, about.ServerText));
-        Assert.Equal(new[] { "Help", "Fadenstack", "Help and contact", "Developer docs" }, about.Links.Select(l => l.Label));
+        Assert.Equal(new[] { "Help", "Fadenstack", "Help and contact", "Developer docs", "Impressum" }, about.Links.Select(l => l.Label));
         Assert.Equal(new[]
             {
                 "https://faden.test/help/", "https://fadenstack.com/?ref=sdk-about" + V, "https://fadenstack.com/support/?ref=sdk-about" + V,
-                "https://developers.fadenstack.com/?ref=sdk-about" + V,
+                "https://developers.fadenstack.com/?ref=sdk-about" + V, "https://fadenstack.com/impressum/?ref=sdk-about" + V,
             },
             about.Links.Select(l => l.Url.AbsoluteUri));
         Assert.Equal("Help (opens in your browser)", about.Links[0].Name);
+        Assert.Equal("Fadenstack is a product of Emagin8 UG (haftungsbeschränkt)", about.PublisherText);
     }
 
     [Fact]
@@ -144,7 +145,8 @@ public class AboutTests
         Assert.Equal(("", "", ""), (chat.About.VersionText, chat.About.ModelText, chat.About.AppText));
         Assert.Equal(new[] { $"Fadenstack SDK {SdkInfo.Version} (.NET)", "Server: https://faden.test" },
             chat.About.Details.Split(new[] { Environment.NewLine }, StringSplitOptions.None));
-        Assert.Equal(4, chat.About.Links.Count);
+        Assert.Equal(5, chat.About.Links.Count);
+        Assert.Equal("Fadenstack is a product of Emagin8 UG (haftungsbeschränkt)", chat.About.PublisherText);
     }
 
     [Fact]
@@ -155,7 +157,7 @@ public class AboutTests
         Assert.Equal(("Draft", "", "Draft", true), (draft.VersionText, draft.ModelText, draft.AgentDetail, draft.IsDraft));
         Assert.Equal("Fadenstack SDK 0.2.0-rc.3 (.NET)", draft.SdkText);
         Assert.Equal("", draft.ServerText);
-        Assert.Equal(new[] { "Fadenstack", "Help and contact", "Developer docs" }, draft.Links.Select(l => l.Label)); // no server: no Help
+        Assert.Equal(new[] { "Fadenstack", "Help and contact", "Developer docs", "Impressum" }, draft.Links.Select(l => l.Label)); // no server: no Help
         Assert.Equal("https://fadenstack.com/?ref=sdk-about&v=0.2", draft.Links[0].Url.AbsoluteUri);
     }
 
@@ -230,7 +232,7 @@ public class AboutTests
             new[]
             {
                 "https://fadenstack.com/?ref=office-about" + V, "https://fadenstack.com/support/?ref=office-about" + V,
-                "https://developers.fadenstack.com/?ref=office-about" + V,
+                "https://developers.fadenstack.com/?ref=office-about" + V, "https://fadenstack.com/impressum/?ref=office-about" + V,
             },
             office.About.Links.Skip(1).Select(l => l.Url.AbsoluteUri));
 
@@ -246,9 +248,9 @@ public class AboutTests
         await chat.InitializeAsync();
         var outside = chat.About.Links.Concat(new[] { chat.BrandingLink! }).Where(l => l.Url.Host.EndsWith("fadenstack.com")).ToList();
         Assert.Equal(
-            new[] { "?ref=office-about" + V, "?ref=office-about" + V, "?ref=office-about" + V, "?ref=office-panel" + V },
+            new[] { "?ref=office-about" + V, "?ref=office-about" + V, "?ref=office-about" + V, "?ref=office-about" + V, "?ref=office-panel" + V },
             outside.Select(l => l.Url.Query));
-        Assert.Equal(new[] { "/", "/support/", "/", "/" }, outside.Select(l => l.Url.AbsolutePath));
+        Assert.Equal(new[] { "/", "/support/", "/", "/impressum/", "/" }, outside.Select(l => l.Url.AbsolutePath));
         Assert.All(outside, l => Assert.Equal("", l.Url.Fragment));
     }
 
@@ -307,7 +309,8 @@ public class AboutTests
         await chat.SetLanguageAsync("de");
         Assert.Equal(("Version 3 · Modell: qwen3-32b", "Läuft in der App „Viewer add-in“ 2.1.0", "Server: https://faden.test"),
             (chat.About.AgentDetail, chat.About.AppText, chat.About.ServerText));
-        Assert.Equal(new[] { "Hilfe", "Fadenstack", "Hilfe und Kontakt", "Entwicklerdokumentation" }, chat.About.Links.Select(l => l.Label));
+        Assert.Equal(new[] { "Hilfe", "Fadenstack", "Hilfe und Kontakt", "Entwicklerdokumentation", "Impressum" }, chat.About.Links.Select(l => l.Label));
+        Assert.Equal("Fadenstack ist ein Produkt der Emagin8 UG (haftungsbeschränkt)", chat.About.PublisherText);
         Assert.Equal("Hilfe (öffnet sich im Browser)", chat.About.Links[0].Name);
         Assert.Equal("Fadenstack (öffnet sich im Browser)", chat.BrandingLink!.Name);
         Assert.Equal(("Info", "Details kopieren"), (chat.Strings.About, chat.Strings.CopyDetails));
@@ -331,6 +334,24 @@ public class AboutTests
         var about = AboutInfo.Create(null, null, "0.3.0", null, null, UiStrings.For(CultureInfo.GetCultureInfo(language)));
         var link = Assert.Single(about.Links, l => l.Url.AbsoluteUri == "https://fadenstack.com/support/?ref=sdk-about&v=0.3");
         Assert.Equal(label, link.Label);
+    }
+
+    [Theory]
+    [InlineData("en", "Fadenstack is a product of Emagin8 UG (haftungsbeschränkt)", "Impressum", "note")]
+    [InlineData("de", "Fadenstack ist ein Produkt der Emagin8 UG (haftungsbeschränkt)", "Impressum", "Hinweis")]
+    [InlineData("fr", "Fadenstack est un produit de la société Emagin8 UG (haftungsbeschränkt)", "Mentions légales", "note")]
+    [InlineData("es", "Fadenstack es un producto de Emagin8 UG (haftungsbeschränkt)", "Aviso legal", "nota")]
+    [InlineData("zh-Hans", "Fadenstack 是 Emagin8 UG (haftungsbeschränkt) 的产品", "法律声明", "提示")]
+    public void About_names_who_makes_Fadenstack_and_links_its_Impressum_last_in_the_five_languages(string language, string publisher, string label,
+        string noticeRole)
+    {
+        // DDG § 5: the company and its Impressum, two clicks at most from the panel; the labels are the website footer's.
+        var strings = UiStrings.For(CultureInfo.GetCultureInfo(language));
+        var about = AboutInfo.Create(new AgentProfile { Name = "Docs", Version = 4 }, null, "0.3.1", new Uri("https://ai.example.internal"), "office", strings);
+        Assert.Equal(publisher, about.PublisherText);
+        Assert.Equal((label, "https://fadenstack.com/impressum/?ref=office-about&v=0.3"), (about.Links[^1].Label, about.Links[^1].Url.AbsoluteUri));
+        Assert.Equal(noticeRole, strings.NoticeRole);
+        Assert.DoesNotContain("Emagin8", about.Details); // "Copy details" is for a support request: the agent, the app, the SDK, the server
     }
 
     [Fact]
