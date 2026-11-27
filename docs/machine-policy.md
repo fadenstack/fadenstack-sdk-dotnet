@@ -29,7 +29,7 @@ var agent = FadenstackAgent.CreateBuilder()
 | `auditRetentionDays` | A whole number from 30 to 3650: how many days entries of the person's [record of tool calls](audit-log.md#keeping-and-removing-it) are kept, in governed and standalone mode. A value out of bounds, or not a whole number, is reported in `policy.Warnings` and the default applies. It is `policy.AuditRetentionDays` (null when the key is absent) and `agent.AuditRetentionDays` says the number in force. | 180 |
 | `supportEmail` | One plain mail address (`it-help@example.org`): whom "Report a problem" writes to, in governed and standalone mode ([Report a problem](chat-panel.md#report-a-problem)). Without it a governed agent offers no mail (the organisation's address only, never the host's or Fadenstack's); a standalone one falls back to the host's address, then `support@fadenstack.com`. A value that is not one plain address (a `?`, `&`, `%`, `,`, a space, a line break, two addresses, over 254 characters) is reported in `policy.Warnings` without the value and counts as absent. It is `policy.SupportEmail`. | none |
 | `timestamping` | `on` (DigiCert), `off`, or the address of the organisation's own time-stamp server: RFC 3161 time-stamps for records signed on the device (only a hash leaves); anything else is `off` | `on` |
-| `app` | An object of the app's own keys (0.3.1-rc.4), whose names and meanings the app defines: see [An app's own keys](#an-apps-own-keys). | none |
+| `app` | An object of the app's own keys (0.3.1), whose names and meanings the app defines: see [An app's own keys](#an-apps-own-keys). | none |
 
 ## An app's own keys
 

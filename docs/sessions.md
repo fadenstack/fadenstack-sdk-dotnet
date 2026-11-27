@@ -58,7 +58,7 @@ Entries are only ever appended. A turn that was stopped is still recorded, as st
 - Of a turn whose answer was stopped, only the question stays.
 - Consecutive user messages are merged into one.
 - Pictures the user attached go with the newest messages only, four in all; older ones are named in their place. A picture counts as 4,000 characters of the budget.
-- When the history is larger than the agent's history budget (`UseHistoryBudget`), the oldest turns are left out. The current turn is always sent.
+- When the history is larger than the agent's history budget (`UseHistoryBudget`), the oldest turns are left out. The current turn is always sent. When the model's window is known, the budget follows it, long tool results are cut or go as a preview, and the model can read them back with `read_result` (0.3.1): see [Reasoning, rounds and history](agent.md#reasoning-rounds-and-history).
 
 ## Retention
 

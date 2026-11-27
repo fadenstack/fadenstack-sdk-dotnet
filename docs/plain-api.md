@@ -4,7 +4,7 @@ This page covers `Fadenstack.Client` on its own: the gateway's `/v1/chat/complet
 
 !!! note "Server version"
     Tool modes, governance notices, the gateway's events and `GetFeaturesAsync` need a Fadenstack server 0.4.2 or
-    later; SDK 0.3.0 is built and tested against 0.7.1. With 0.4.1 and older, chat and the server resources work
+    later; SDK 0.3.1 is built and tested against 0.7.1 and 0.7.2. With 0.4.1 and older, chat and the server resources work
     without them.
 
 ## A plain client
