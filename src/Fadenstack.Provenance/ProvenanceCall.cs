@@ -207,20 +207,35 @@ internal sealed class ProvenanceCall : IProvenance
                 }
             }
         }
+        // With the policy refuse, content a needed layer failed to prepare for is refused before anything reaches the
+        // host (the same refusal and text as for a layer known to be impossible). The record is signed by now, so the
+        // refusal is reported as a placement with nothing applied, as a failed insert is: the server never holds a
+        // signed record without its outcome. The TypeScript and Python SDKs do the same.
+        var lost = signed is not null && policy.OnMissing == MissingLayerPolicy.Refuse
+            ? UnpreparedLayers(markers, failed, needs) : new List<MarkOutcome>();
+        var refusal = lost.Count > 0 ? await RecordRefusalAsync(placement, lost).ConfigureAwait(false) : null;
         PlacedContent placed;
         Exception? failedInsert = null;
-        try
+        if (refusal is not null)
         {
-            placed = await insert(marked, cancellationToken).ConfigureAwait(false) ?? new PlacedContent(marked);
-        }
-        catch (Exception e) when (signed is not null)
-        {
-            // A signed record with no placement: reported as nothing applied, then the host's error goes on.
-            failedInsert = e;
             placed = new PlacedContent(marked);
         }
-        var failedDetail = failedInsert is null ? null : "insert failed: " + failedInsert.GetType().Name;
-        if (signed is not null && failedInsert is not null)
+        else
+        {
+            try
+            {
+                placed = await insert(marked, cancellationToken).ConfigureAwait(false) ?? new PlacedContent(marked);
+            }
+            catch (Exception e) when (signed is not null)
+            {
+                // A signed record with no placement: reported as nothing applied, then the host's error goes on.
+                failedInsert = e;
+                placed = new PlacedContent(marked);
+            }
+        }
+        var failedDetail = refusal is not null ? "not placed: refused"
+            : failedInsert is null ? null : "insert failed: " + failedInsert.GetType().Name;
+        if (signed is not null && failedDetail is not null)
         {
             // Every marker's layer, not applied, by the method it reports; the watermark by its own method, below.
             foreach (var marker in markers.Where(m => m.Layer != MarkLayer.Watermark))
@@ -293,7 +308,24 @@ internal sealed class ProvenanceCall : IProvenance
             missing.Add(ofLayer.FirstOrDefault(o => o.Reason is not null) ?? ofLayer.FirstOrDefault()
                 ?? before.FirstOrDefault(m => m.Layer == layer) ?? MarkOutcome.Missing(layer, "none", null));
         }
-        placement = placement with { Record = signed, Layers = layers.Select(o => o.Outcome).ToList(), Missing = missing, Placed = placed };
+        placement = placement with
+        {
+            Record = signed, Layers = layers.Select(o => o.Outcome).ToList(), Missing = missing,
+            Placed = refusal is null ? placed : null, Refused = refusal is not null,
+        };
+        if (refusal is not null)
+        {
+            try
+            {
+                await FinishAsync(placement, extra, CancellationToken.None, PlacementReport.FailureCode(nameof(ProvenanceRefusedException)))
+                    .ConfigureAwait(false);
+            }
+            catch (Exception e)
+            {
+                Log.FailureNotRecorded(Logger, placement.Tool, e.GetType().Name);
+            }
+            throw new ProvenanceRefusedException(refusal, lost, placement);
+        }
         if (failedInsert is not null)
         {
             try
@@ -329,6 +361,30 @@ internal sealed class ProvenanceCall : IProvenance
             _placements.Add(placement);
         }
         return placement;
+    }
+
+    /// <summary>
+    /// The layers the content needs whose every marker failed to prepare: nothing of them would reach the host. The
+    /// server's record is no mark in the content and does not count, as everywhere else.
+    /// </summary>
+    private static List<MarkOutcome> UnpreparedLayers(IReadOnlyList<IContentMarker> markers,
+        IReadOnlyDictionary<IContentMarker, string> failed, Needs needs)
+    {
+        var lost = new List<MarkOutcome>();
+        foreach (var layer in new[] { MarkLayer.Metadata, MarkLayer.Watermark, MarkLayer.Label })
+        {
+            if (!needs.Of(layer))
+            {
+                continue;
+            }
+            var group = markers.Where(m => m.Layer == layer && m is not ServerSignedMarker).ToList();
+            var failing = group.Where(failed.ContainsKey).ToList();
+            if (failing.Count > 0 && failing.Count == group.Count)
+            {
+                lost.Add(MarkOutcome.Missing(layer, failing[0].Name, null));
+            }
+        }
+        return lost;
     }
 
     /// <summary>The layers a placement needs.</summary>
@@ -532,6 +588,13 @@ internal sealed class ProvenanceCall : IProvenance
         {
             _placements.Add(refused);
         }
+        var message = await RecordRefusalAsync(placement, missing).ConfigureAwait(false);
+        throw new ProvenanceRefusedException(message, missing, refused);
+    }
+
+    /// <summary>Records the refusal and tells the user; the message for the model.</summary>
+    private async Task<string> RecordRefusalAsync(Placement placement, IReadOnlyList<MarkOutcome> missing)
+    {
         var message = RefusalMessage(missing);
         await _call.RecordAsync(ProvenanceEntries.Refused, new
         {
@@ -548,7 +611,7 @@ internal sealed class ProvenanceCall : IProvenance
         {
             Outcome = "provenance_refused", Stage = "tool", Category = "provenance", Message = message,
         }).ConfigureAwait(false);
-        throw new ProvenanceRefusedException(message, missing, refused);
+        return message;
     }
 
     /// <summary>

@@ -265,6 +265,111 @@ public class PlacementTests
         Assert.Empty(gateway.Placements);
     }
 
+    /// <summary>An HTML marker whose mark cannot be made: its prepare fails. Named as the built-in one, it takes its place.</summary>
+    private sealed class UnpreparableHtml : ContentMarker
+    {
+        public override string Name => HtmlAttributeMarker.MarkerName;
+
+        public override MarkLayer Layer => MarkLayer.Metadata;
+
+        public override bool Supports(SinkInfo sink, string mediaType) => Is(mediaType, "text/html") && sink.CanCarry(Carriers.HtmlAttribute);
+
+        public override Task<MarkableContent> PrepareAsync(MarkableContent content, SignedRecord record, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("no mark today");
+
+        public override Task<MarkOutcome> AttachAsync(PlacedContent placed, SignedRecord record, CancellationToken cancellationToken) =>
+            Task.FromResult(MarkOutcome.Missing(Layer, Name, null));
+    }
+
+    /// <summary>A second metadata marker for HTML, whose mark is made.</summary>
+    private sealed class SecondMark : ContentMarker
+    {
+        public override string Name => "second-mark";
+
+        public override MarkLayer Layer => MarkLayer.Metadata;
+
+        public override bool Supports(SinkInfo sink, string mediaType) => Is(mediaType, "text/html");
+
+        public override Task<MarkableContent> PrepareAsync(MarkableContent content, SignedRecord record, CancellationToken cancellationToken) =>
+            Task.FromResult(content.WithText($"<div data-second-mark=\"{record.Record.Id}\">{content.Text}</div>"));
+
+        public override Task<MarkOutcome> AttachAsync(PlacedContent placed, SignedRecord record, CancellationToken cancellationToken) =>
+            Task.FromResult(MarkOutcome.Written(Layer, Name));
+    }
+
+    [Fact]
+    public async Task With_the_policy_refuse_a_layer_whose_every_marker_failed_to_prepare_is_refused_before_the_insert_and_reported_not_written()
+    {
+        var gateway = NewGateway("""{"on_missing":"refuse"}""")
+            .SaysAndCalls("Inserting.", Gateway.Receipt("rc-1"), ("call-1", "insert_reply", Args(new { text = TestAgents.LongText })))
+            .Says("I could not insert it.");
+        var tools = new WritingTools();
+        using var agent = TestAgents.Build(gateway, tools, o => o.AddMarker(new UnpreparableHtml()));
+
+        var (session, result) = await RunAsync(agent);
+
+        Assert.Equal("", tools.Editor.Html); // nothing unmarked reached the host
+        var notice = Assert.Single(result.Notices);
+        Assert.Equal(("provenance_refused", "tool"), (notice.Outcome, notice.Stage));
+        var completed = session.Transcript.Single(e => e.Type == EntryTypes.ToolComplete).Data;
+        Assert.Equal("Error: Not written: this agent only places content it can mark as AI-generated, and here it could not be marked.",
+            completed.GetProperty("result").GetString());
+        var missing = Assert.Single(Assert.Single(Entries(session, ProvenanceEntries.Refused)).GetProperty("missing").EnumerateArray());
+        Assert.Equal(("metadata", "html-attribute"), (missing.GetProperty("layer").GetString(), missing.GetProperty("method").GetString()));
+        Assert.True(!missing.TryGetProperty("reason", out var reason) || reason.ValueKind == JsonValueKind.Null); // no reason known
+        // The record was signed before the markers prepared the content, so the placement is reported as not written, as a
+        // failed insert is: the server holds no signed record without its outcome.
+        var report = Assert.Single(gateway.Placements).Json;
+        Assert.Equal("5a0e2b5c-7f3e-4a51-9a40-000000000001", report.GetProperty("record_id").GetString());
+        Assert.Equal((false, "ProvenanceRefusedException"), (report.GetProperty("written").GetBoolean(), report.GetProperty("failure").GetString()));
+        Assert.All(report.GetProperty("layers").EnumerateArray(), l => Assert.False(l.GetProperty("applied").GetBoolean()));
+        var placed = Assert.Single(Entries(session, ProvenanceEntries.Placed));
+        Assert.NotEmpty(placed.GetProperty("layers").EnumerateArray());
+        Assert.All(placed.GetProperty("layers").EnumerateArray(), l => Assert.Equal("not placed: refused", l.GetProperty("detail").GetString()));
+        Assert.Empty(Entries(session, ProvenanceEntries.Unmarked));
+    }
+
+    [Fact]
+    public async Task With_the_default_policy_content_a_marker_failed_to_prepare_for_is_placed_and_the_layer_reported_missing()
+    {
+        var gateway = NewGateway()
+            .SaysAndCalls("Inserting.", Gateway.Receipt("rc-1"), ("call-1", "insert_reply", Args(new { text = TestAgents.LongText })))
+            .Says("Inserted.");
+        var tools = new WritingTools();
+        using var agent = TestAgents.Build(gateway, tools, o => o.AddMarker(new UnpreparableHtml()));
+
+        var (session, result) = await RunAsync(agent);
+
+        Assert.Equal(TestAgents.LongText, tools.Editor.Html);
+        Assert.Empty(result.Notices);
+        Assert.Empty(Entries(session, ProvenanceEntries.Refused));
+        Assert.False(Assert.Single(gateway.Placements).Json.TryGetProperty("written", out _));
+        var missing = Assert.Single(Assert.Single(Entries(session, ProvenanceEntries.Placed)).GetProperty("missing").EnumerateArray());
+        Assert.Equal(("metadata", "html-attribute"), (missing.GetProperty("layer").GetString(), missing.GetProperty("method").GetString()));
+    }
+
+    [Fact]
+    public async Task With_the_policy_refuse_content_is_placed_when_another_marker_of_the_layer_prepared_it()
+    {
+        var gateway = NewGateway("""{"on_missing":"refuse"}""")
+            .SaysAndCalls("Inserting.", Gateway.Receipt("rc-1"), ("call-1", "insert_reply", Args(new { text = TestAgents.LongText })))
+            .Says("Inserted.");
+        var tools = new WritingTools();
+        using var agent = TestAgents.Build(gateway, tools, o => o.AddMarker(new UnpreparableHtml()).AddMarker(new SecondMark()));
+
+        var (session, result) = await RunAsync(agent);
+
+        Assert.Contains(TestAgents.LongText, tools.Editor.Html);
+        Assert.Contains("data-second-mark", tools.Editor.Html);
+        Assert.Empty(result.Notices);
+        Assert.Empty(Entries(session, ProvenanceEntries.Refused));
+        Assert.False(Assert.Single(gateway.Placements).Json.TryGetProperty("written", out _));
+        var placed = Assert.Single(Entries(session, ProvenanceEntries.Placed));
+        Assert.Empty(placed.GetProperty("missing").EnumerateArray());
+        Assert.Contains(placed.GetProperty("layers").EnumerateArray(),
+            l => l.GetProperty("method").GetString() == "html-attribute" && !l.GetProperty("applied").GetBoolean());
+    }
+
     /// <summary>An editor whose sink says it is a document and carries nothing.</summary>
     public sealed class SinkLessEditor
     {

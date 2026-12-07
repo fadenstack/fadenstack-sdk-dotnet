@@ -237,7 +237,9 @@ public abstract class ContentMarker : IContentMarker
 /// <summary>How a placement went: the record, the layers, and whether a layer the content needs is missing.</summary>
 public sealed record Placement
 {
-    /// <summary>The signed record; null when the placement is exempt, refused, or the server did not sign one.</summary>
+    /// <summary>
+    /// The signed record; null when the placement is exempt, refused before signing, or the server did not sign one.
+    /// </summary>
     public SignedRecord? Record { get; init; }
 
     public string? RecordId => Record?.Record.Id;
@@ -250,7 +252,9 @@ public sealed record Placement
 
     /// <summary>
     /// Not placed: a layer the content needs was not possible and the policy refuses (the placement a
-    /// <see cref="ProvenanceRefusedException"/> carries; nothing was signed or reported for it).
+    /// <see cref="ProvenanceRefusedException"/> carries). Refused before signing, nothing was signed or reported for it.
+    /// Refused after signing, because every marker of a needed layer failed to prepare (since 0.3.2), it carries the
+    /// record and was reported as not written, with every layer not applied.
     /// </summary>
     public bool Refused { get; init; }
 
