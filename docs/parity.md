@@ -2,7 +2,7 @@
 
 This page lists each feature of the SDK with its name in the .NET SDK and in the [TypeScript SDK](../typescript/index.md), and where a browser does it differently. The two SDKs follow one design: the same concepts, the same tool classes and modes, the same transcript format and the same wire. TypeScript uses camelCase and drops C#'s `Async` suffix; durations in the grant API are milliseconds there and `TimeSpan` here.
 
-This table is for SDK 0.3.1, against Fadenstack server 0.7.1 and 0.7.2. A dash means the SDK has nothing of that name. The last column is empty where the two work alike.
+This table is for SDK 0.3.2, against Fadenstack server 0.7.1 and 0.7.2. A dash means the SDK has nothing of that name. The last column is empty where the two work alike.
 
 ## Packages
 

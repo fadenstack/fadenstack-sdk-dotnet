@@ -3,7 +3,7 @@
 This page introduces the .NET SDK, its packages and target frameworks, and shows how to add it to a project.
 
 !!! note "Server version"
-    SDK 0.3.1 is built and tested against Fadenstack server 0.7.1 and 0.7.2; from 0.7.2 the profile carries the model's window, which [the history budget](agent.md#reasoning-rounds-and-history) then follows. Agents need a server 0.4.2 or later; where a
+    SDK 0.3.2 is built and tested against Fadenstack server 0.7.1 and 0.7.2; from 0.7.2 the profile carries the model's window, which [the history budget](agent.md#reasoning-rounds-and-history) then follows. Agents need a server 0.4.2 or later; where a
     server lacks a feature, the SDK says so and goes on without it: pairing throws
     `FadenstackPairingUnsupportedException`, `ListServerToolsAsync` returns `null` and `agent.Grants.Available` is false. With
     0.4.1 and older, only [the plain client](plain-api.md) works, without tool modes, governance notices and the
