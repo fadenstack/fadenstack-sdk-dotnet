@@ -1364,7 +1364,7 @@ public sealed class UiStrings
     /// <summary>The standalone notice (F15, owner 14 Nov): the report's draft without pictures (D17). Counsel reviews; German is binding.</summary>
     public string WizardOwnNotice => Text();
 
-    /// <summary>The liability sentence (F15): counsel reviews; German is binding.</summary>
+    /// <summary>The liability sentence (F15): a neutral pointer to the app's own terms (owner, 7 Dec 2026).</summary>
     public string WizardOwnLiability => Text();
 
     /// <summary>"The German text is the binding version."</summary>

@@ -1524,8 +1524,8 @@
     <comment>The standalone notice (F15, owner 14 Nov): the report's draft without pictures (D17). Counsel reviews; German is binding.</comment>
   </data>
   <data name="WizardOwnLiability" xml:space="preserve">
-    <value>We provide the software free of charge and are therefore liable only for intent and gross negligence (Section 521 of the German Civil Code). Liability under the Product Liability Act and for injury to life, body or health remains unaffected.</value>
-    <comment>The liability sentence (F15): counsel reviews; German is binding.</comment>
+    <value>Liability follows this app's terms and the applicable law.</value>
+    <comment>The liability sentence (F15): a neutral pointer to the app's own terms (owner, 7 Dec 2026).</comment>
   </data>
   <data name="WizardOwnBindingVersion" xml:space="preserve">
     <value>The German text is the binding version.</value>

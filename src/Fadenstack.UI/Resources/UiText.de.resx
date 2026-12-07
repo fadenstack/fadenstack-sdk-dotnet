@@ -1262,7 +1262,7 @@
     <value>Im eigenständigen Modus verbindet sich der Agent direkt mit dem Modell-Endpunkt, den Sie wählen. Fadenstack betreibt in diesem Modus keinen Server. Auf Ihrem Gerät kennzeichnet der Agent KI-generierte Inhalte, soweit dies technisch möglich ist: Er schreibt signierte, maschinenlesbare Angaben in Dokument- und E-Mail-Eigenschaften und führt ein lokales Protokoll. Ob Chat-Texte und eingefügte Texte zusätzlich ein unsichtbares Text-Wasserzeichen tragen, hängt von Ihrem Endpunkt ab; der Agent zeigt den Stand für Ihre Verbindung an. Der Server-Modus kann ein Text-Wasserzeichen bereits bei der Erzeugung setzen. In diesem Modus erzeugt der Agent keine Bilder. Metadaten können beim Kopieren, Umwandeln oder Bearbeiten verloren gehen. Wenn Sie KI-generierte Inhalte beruflich nutzen oder veröffentlichen, können Sie eigene Offenlegungspflichten haben, etwa nach Art. 50 Abs. 4 KI-Verordnung für Deepfakes und für Texte, die zur Information der Öffentlichkeit über Angelegenheiten von öffentlichem Interesse veröffentlicht werden. Bitte entfernen oder verändern Sie die Kennzeichnungen nicht, außer zu legitimen Zwecken wie Sicherheitsprüfungen.</value>
   </data>
   <data name="WizardOwnLiability" xml:space="preserve">
-    <value>Wir überlassen die Software unentgeltlich und haften daher nur für Vorsatz und grobe Fahrlässigkeit (§ 521 BGB). Die Haftung nach dem Produkthaftungsgesetz sowie für Schäden aus der Verletzung des Lebens, des Körpers oder der Gesundheit bleibt unberührt.</value>
+    <value>Für die Haftung gelten die Bedingungen dieser App und das anwendbare Recht.</value>
   </data>
   <data name="WizardOwnBindingVersion" xml:space="preserve">
     <value>Maßgeblich ist die deutsche Fassung.</value>
