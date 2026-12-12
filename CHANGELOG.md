@@ -182,8 +182,8 @@ Fields added or changed since 0.3.0; no field is removed. A row marked Yes goes 
 - A governed server that names a user `standalone` (in any letter case) no longer gets the folder of the person's own AI, `users/standalone/`, with its chats, keys and skills, and can no longer make "Remove my data" delete it. Such a user's folder is now `users/governed.standalone/`; the standalone folder does not move, and no other user's folder changes. OWASP ASVS 5.0 V8 (data protection: separation of one person's data from another's).
 - The provenance records kept on the device (`users/standalone/provenance/records/`) are read back with a check: a record's id must be a GUID before it becomes part of a file path, and a record with any other id (for example `../x` planted in a file) is skipped and logged as event 4010, without the id. Before, a changed file could make the SDK write a record outside the records folder when it stamped a waiting record. OWASP ASVS 5.0 V5 (file handling) and V1 (injection prevention).
 - **A local MCP server over stdio starts as the file that was checked, and Windows no longer reads its arguments as a shell line.**
-  The MCP C# SDK's stdio transport runs every command through `cmd.exe /c` on Windows, so an argument such as `a&calc` could
-  start a second program, past the machine policy's `mcp` list and the program pin, and a `node.cmd` in the server's working
+  The MCP C# SDK's stdio transport runs every command through `cmd.exe /c` on Windows, so an argument such as `a&calc` to a
+  `.cmd` or `.bat` server could start a second program, past the machine policy's `mcp` list and the program pin, and a `node.cmd` in the server's working
   folder could run while the pin hashed the one on `PATH`. Now (OWASP ASVS 5.0 V1 injection, V13 configuration):
   - the command is resolved once, to an absolute file (`PATH`, and `PATHEXT` on Windows; a bare name is never looked up in the
     working folder), and that file is what starts; the policy, the pin and the process all use that one result. A command that
