@@ -382,14 +382,85 @@ public sealed class McpStartTests : IDisposable
     {
         var ping = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "PING.EXE");
         var transport = ((McpProcessTransport)McpStart.Open("c", ping, ["-n", "60", "127.0.0.1"], null, null, windows: true));
-        var before = System.Diagnostics.Process.GetProcessesByName("PING").Select(p => p.Id).ToHashSet();
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => transport.ConnectAsync(cancelled.Token));
 
-        Assert.All(System.Diagnostics.Process.GetProcessesByName("PING"), p => Assert.Contains(p.Id, before)); // none new is left
+        // Only a PING this test host started counts: the host of the other target framework runs this test at the same time.
+        // A killed process can take a moment to leave the list; one that was left pings for a minute.
+        Assert.Empty(await PingsStartedHereAsync(TimeSpan.FromSeconds(5)));
     }
+
+    /// <summary>The PING processes this test host started that still run, once they had <paramref name="patience"/> to end.</summary>
+    private static async Task<List<int>> PingsStartedHereAsync(TimeSpan patience)
+    {
+        using var self = System.Diagnostics.Process.GetCurrentProcess();
+        var until = DateTime.UtcNow + patience;
+        while (true)
+        {
+            var left = ChildProcesses((uint)self.Id, "PING.EXE");
+            if (left.Count == 0 || DateTime.UtcNow >= until)
+                return left;
+            await Task.Delay(100);
+        }
+    }
+
+    /// <summary>The ids of the running processes of <paramref name="exe"/> whose parent is <paramref name="parent"/>.</summary>
+    private static List<int> ChildProcesses(uint parent, string exe)
+    {
+        var snapshot = CreateToolhelp32Snapshot(SnapProcess, 0);
+        if (snapshot == InvalidHandle)
+            throw new System.ComponentModel.Win32Exception();
+        try
+        {
+            var found = new List<int>();
+            var entry = new ProcessEntry32 { Size = (uint)Marshal.SizeOf<ProcessEntry32>() };
+            for (var more = Process32FirstW(snapshot, ref entry); more; more = Process32NextW(snapshot, ref entry))
+            {
+                if (entry.ParentProcessId == parent && string.Equals(entry.ExeFile, exe, StringComparison.OrdinalIgnoreCase))
+                    found.Add((int)entry.ProcessId);
+            }
+            return found;
+        }
+        finally
+        {
+            CloseHandle(snapshot);
+        }
+    }
+
+    private const uint SnapProcess = 0x00000002; // TH32CS_SNAPPROCESS
+
+    private static readonly IntPtr InvalidHandle = new(-1);
+
+    /// <summary>PROCESSENTRY32W.</summary>
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct ProcessEntry32
+    {
+        public uint Size;
+        public uint Usage;
+        public uint ProcessId;
+        public IntPtr DefaultHeapId;
+        public uint ModuleId;
+        public uint Threads;
+        public uint ParentProcessId;
+        public int PriorityClassBase;
+        public uint Flags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+        public string ExeFile;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint processId);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool Process32FirstW(IntPtr snapshot, ref ProcessEntry32 entry);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool Process32NextW(IntPtr snapshot, ref ProcessEntry32 entry);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CloseHandle(IntPtr handle);
 
     [WindowsFact]
     public async Task A_command_that_is_not_found_is_not_started_and_says_so_without_the_command()
