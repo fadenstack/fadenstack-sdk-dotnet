@@ -11,11 +11,16 @@ this file says where it does.
 
 ### Security fixes
 
-- **Fixed .NET packages.** 0.3.3 requires `System.Text.Json` and, for `Fadenstack.Provenance`,
-  `Microsoft.Bcl.Cryptography` 10.0.16 or later. With version 0.3.2, an app could get earlier versions, directly or
-  through other packages. Those versions have known denial-of-service flaws: crafted JSON can use too much processor time
-  ([CVE-2026-128145](https://github.com/advisories/GHSA-jhxf-6qff-p2jg)) or too much memory
-  ([CVE-2026-136570](https://github.com/advisories/GHSA-mr7c-36pq-2g89)). We know of no exploitation.
+- **Fixed .NET packages.** With 0.3.2, an app could get two .NET packages with known denial-of-service flaws, directly or
+  through other packages. 0.3.3 requires the fixed versions, 10.0.16 or later:
+  - `System.Text.Json`: crafted JSON could use too much processor time
+    ([CVE-2026-128145](https://github.com/advisories/GHSA-jhxf-6qff-p2jg)) or too much memory
+    ([CVE-2026-136570](https://github.com/advisories/GHSA-mr7c-36pq-2g89)).
+  - `Microsoft.Bcl.Cryptography`, which `Fadenstack.Provenance` brings: crafted input could use too much processor time
+    (CVE-2026-128145).
+
+  The flaws are in versions 10.0.0 to 10.0.15 and in 11.0.0 of these packages. If your app asks for 11.0.0 itself,
+  change that to 11.0.1 or later. We know of no exploitation.
 - **Update the .NET runtime too.** An app on .NET 10 also needs runtime 10.0.16 or later, and an app on .NET 11 needs
   11.0.1 or later. A self-contained app carries its own runtime, so rebuild it with the fixed one.
 
