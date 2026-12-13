@@ -4,7 +4,7 @@ All notable changes to the Fadenstack .NET SDK. The format follows [Keep a Chang
 and the packages follow [Semantic Versioning](https://semver.org/): before 1.0, a minor version may break the API, and
 this file says where it does.
 
-## [0.3.3] - not released yet
+## [0.3.3] - 2026-12-13
 
 0.3.2 with security fixes in the .NET packages it depends on. No API, data field or default changes.
 `Fadenstack.Agents.Delegation` packs as 0.3.3-preview.
