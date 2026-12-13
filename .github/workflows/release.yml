@@ -7,8 +7,8 @@ name: Release
 #   build           tests on Windows, packs the packages and keeps them as the run's artifacts: `packages` (nuget.org's in
 #                   artifacts/, the delegation package in private/) and `release-files` (every .nupkg in one flat folder).
 #   github-release  a GitHub release for the tag, holding the packages as built here.
-#   supply-chain    core's shared release workflow (fadenstack/fadenstack, pinned by commit): an SBOM per package to BSI
-#                   TR-03183-2, the OSV scan with OpenVEX and CSAF (.vex/openvex.json holds this repository's statements),
+#   supply-chain    core's shared release workflow (fadenstack/fadenstack, pinned by commit): an SBOM per package of
+#                   its own files, the OSV scan with OpenVEX and CSAF (.vex/openvex.json holds this repository's statements),
 #                   the OpenSSF Scorecard, keyless cosign signatures and GitHub's attestations, all added to the release.
 #   publish         nuget.org and the fadenstack feed, only after the supply chain passed: a high-severity finding
 #                   without a VEX statement stops the release before anything is published (CRA Annex I part II).
@@ -171,7 +171,7 @@ jobs:
           case "$VERSION" in *-*) prerelease=(--prerelease) ;; esac
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag "${prerelease[@]}" \
             --title "Fadenstack .NET SDK $VERSION" \
-            --notes "The packages of this release as its workflow built them; nuget.org serves the same packages with its own repository signature added. What changed is in CHANGELOG.md. The supply-chain job adds an SBOM per package (CycloneDX, BSI TR-03183-2), the vulnerability report (OpenVEX, CSAF), cosign signatures and the build provenance." \
+            --notes "The packages of this release as its workflow built them; nuget.org serves the same packages with its own repository signature added. What changed is in CHANGELOG.md. The supply-chain job adds an SBOM per package (CycloneDX), the vulnerability report (OpenVEX, CSAF), cosign signatures and the build provenance. The SBOM lists the package's own files. The packages it depends on are in the package's metadata." \
             "${files[@]}"
 
   supply-chain:

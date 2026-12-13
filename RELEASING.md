@@ -2,11 +2,13 @@
 
 A tag publishes a release. `.github/workflows/release.yml` checks that the tag names the version, runs the tests
 on Windows and packs the `Fadenstack.*` packages with their symbol packages. It then makes a GitHub release for the
-tag with the packages, and core's shared release workflow adds an SBOM per package (CycloneDX, BSI TR-03183-2), the
+tag with the packages, and core's shared release workflow adds an SBOM per package (CycloneDX), the
 OSV scan with OpenVEX and CSAF, the OpenSSF Scorecard, keyless cosign signatures and GitHub's attestations to it. Only
 then does it push the packages to nuget.org with trusted publishing (no API key is stored anywhere), and
 `Fadenstack.Agents.Delegation` to the fadenstack organisation's GitHub Packages feed. A high-severity finding without
-a statement in `.vex/openvex.json` stops the release before anything is published.
+a statement in `.vex/openvex.json` stops the release before anything is published. The SBOM lists the package's own files,
+so the scan does not cover the packages it depends on. NuGet checks those at the restore, and a known high or critical
+flaw there stops the build.
 
 Started by hand (**Run workflow**), the workflow is a dry run: the build and the supply chain's SBOMs, scan and
 Scorecard, shown in the run's summary; nothing is signed, uploaded or published.
