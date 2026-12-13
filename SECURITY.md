@@ -38,8 +38,8 @@ Security fixes go into the latest release. Update the `Fadenstack.*` packages to
 
 | Version | Security fixes |
 | --- | --- |
-| 0.2.x (latest) | Yes |
-| older | No: update first |
+| The latest release | Yes |
+| Older versions | No: update first |
 
 ## Scope
 
