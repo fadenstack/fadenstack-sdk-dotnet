@@ -8,9 +8,9 @@
     <PackageReference Include="Microsoft.Extensions.AI.Abstractions" Version="10.11.0" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.13" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.13" />
-  </ItemGroup>
-  <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.0'">
-    <PackageReference Include="System.Text.Json" Version="10.0.13" />
+    <!-- Every target, not only netstandard2.0: Microsoft.Extensions.AI.Abstractions brings the package to net8.0 too.
+         10.0.16 is the first version without CVE-2026-128145 and CVE-2026-136570. -->
+    <PackageReference Include="System.Text.Json" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Fadenstack.Client.Tests" />

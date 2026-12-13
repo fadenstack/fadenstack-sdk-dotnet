@@ -11,6 +11,15 @@
     <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
 
+  <!-- A known high or critical vulnerability in a package we depend on, also one that another package brings, stops the
+       restore: NU1903 and NU1904 are warnings, and TreatWarningsAsErrors makes them errors. Without "all", NuGet looks
+       only at the packages a project names itself when it targets .NET 9 or earlier. -->
+  <PropertyGroup>
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>high</NuGetAuditLevel>
+  </PropertyGroup>
+
   <!-- The packages: each carries its own README, the icon, LICENSE and NOTICE (Apache-2.0 section 4), and a
        symbol package. Source Link points the symbols at the tagged commit. -->
   <PropertyGroup>
