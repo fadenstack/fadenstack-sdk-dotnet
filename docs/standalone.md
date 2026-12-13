@@ -34,6 +34,10 @@ takes, the same file you give a server. It reads `slug`, `name`, `version.instru
 It fails closed. A contract entry whose `risk` is missing or unknown is unclassified, so the tool asks every time; a mode
 other than `allow` is `disable`. Only a body without a valid slug throws (`FormatException`).
 
+**Local MCP servers and skills.** `local_mcp_mode` and `local_skills_mode` apply only on a server. Without a server,
+`LocalProfileOptions` decides, the third argument of `UseLocalProfile`. `LocalMcp` is off by default and `LocalSkills`
+is on. A machine policy can still forbid both.
+
 **Instructions.** The definition's instructions, then the person's own (`ownInstructions`), are the request's system
 message. The session sets them above the chat stages, so a stage sees them and the history budget leaves room for them.
 

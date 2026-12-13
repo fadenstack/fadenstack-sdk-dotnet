@@ -4,6 +4,40 @@ All notable changes to the Fadenstack .NET SDK. The format follows [Keep a Chang
 and the packages follow [Semantic Versioning](https://semver.org/): before 1.0, a minor version may break the API, and
 this file says where it does.
 
+## [0.3.3] - not released yet
+
+0.3.2 with security fixes in the .NET packages it depends on. No API, data field or default changes.
+`Fadenstack.Agents.Delegation` packs as 0.3.3-preview.
+
+### Security fixes
+
+- **Fixed .NET packages.** 0.3.3 requires `System.Text.Json` and, for `Fadenstack.Provenance`,
+  `Microsoft.Bcl.Cryptography` 10.0.16 or later. With version 0.3.2, an app could get earlier versions, directly or
+  through other packages. Those versions have known denial-of-service flaws: crafted JSON can use too much processor time
+  ([CVE-2026-128145](https://github.com/advisories/GHSA-jhxf-6qff-p2jg)) or too much memory
+  ([CVE-2026-136570](https://github.com/advisories/GHSA-mr7c-36pq-2g89)). We know of no exploitation.
+- **Update the .NET runtime too.** An app on .NET 10 also needs runtime 10.0.16 or later, and an app on .NET 11 needs
+  11.0.1 or later. A self-contained app carries its own runtime, so rebuild it with the fixed one.
+
+### New
+
+None.
+
+### Fixed
+
+- **The standalone page says who allows local MCP servers and skills.** Without a server, `LocalProfileOptions` decides.
+  The definition's `local_mcp_mode` and `local_skills_mode` have no effect there. The behaviour is unchanged.
+  [Standalone mode](docs/standalone.md)
+
+### Known limitations
+
+- The own-AI wizard's notice (`UiStrings.WizardOwnNotice`, which names Fadenstack) and its line
+  `UiStrings.WizardOwnBindingVersion` ("The German text is the binding version.") still speak for the maker of the
+  app. An app made by someone else overrides them.
+
+Report a vulnerability to security@fadenstack.com, never in a public issue. Help: <https://fadenstack.com/support/>
+(German: <https://fadenstack.com/de/support/>).
+
 ## [0.3.2] - 2026-12-07
 
 0.3.1 with two fixes. No API, data field or default changes. `Fadenstack.Agents.Delegation` packs as 0.3.2-preview.
