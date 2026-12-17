@@ -70,7 +70,9 @@ lane off, files and Office included, until IT fixes the file.
   `%ProgramData%` are owned by SYSTEM, the Administrators or TrustedInstaller and nobody else may change, delete or
   re-permission them (`PolicyFileTrust`). Any other file is ignored, as if there were none, rather than read as a policy
   that forbids, which would let that user switch the person's own AI off. `Load(path, null, out var ignored)` says why,
-  for the app's log. A deployment by an administrator, Intune or a group policy passes.
+  for the app's log. A deployment by an administrator, Intune or a group policy passes. On macOS and Linux `Load` does
+  not check the file's owner. It takes the app's policy folder to be root's alone. Put the file where only root can
+  write, for example under `/etc`.
 - **Unknown keys and values.** An unknown key is ignored and reported in `policy.Warnings`. An unknown value of
   `standalone`, `plainHttp`, `mcp`, `skills`, `webSearch`, `builtinSkills` or `contentLogging` narrows to `forbidden`.
 - **A `server` that is not an http(s) address** is ignored and reported in `policy.Warnings`. Then `standalone`, `mcp`,
