@@ -58,6 +58,7 @@ public sealed class WebSearchModule : IFadenstackModule, ICoreToolSource, IChang
 
     private readonly WebSearchOptions _options;
     private readonly Lazy<HttpClient> _http;
+    private readonly Lazy<HttpClient> _braveHttp;
     private readonly object _gate = new();
     private WebSearchStore? _store;
 
@@ -65,6 +66,12 @@ public sealed class WebSearchModule : IFadenstackModule, ICoreToolSource, IChang
     {
         _options = options ?? new WebSearchOptions();
         _http = new Lazy<HttpClient>(() => _options.Handler is { } handler ? new HttpClient(handler, disposeHandler: false) : new HttpClient());
+        // Brave's key goes to Brave only: with no handler given, its requests go through a client that follows no redirect, since
+        // HttpClient keeps a custom header such as X-Subscription-Token on a redirect to another host. A handler the app gives is the
+        // app's own to configure; a 3xx it reports is refused below all the same. OWASP ASVS 5.0 V12, as the client's Redirected.
+        _braveHttp = new Lazy<HttpClient>(() => _options.Handler is { } given
+            ? new HttpClient(given, disposeHandler: false)
+            : new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }));
     }
 
     public string? Name => null;
@@ -169,7 +176,13 @@ public sealed class WebSearchModule : IFadenstackModule, ICoreToolSource, IChang
                 Agents.Log.WebSearchFailed(logger, provider, "not_configured");
                 return "Web search is not set up: no provider is chosen, or its key is missing.";
             }
-            using var response = await _http.Value.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token).ConfigureAwait(false);
+            var http = settings.Provider == WebSearchProvider.Brave ? _braveHttp.Value : _http.Value;
+            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token).ConfigureAwait(false);
+            if (settings.Provider == WebSearchProvider.Brave && (int)response.StatusCode is >= 300 and <= 399)
+            {
+                Agents.Log.WebSearchFailed(logger, provider, "redirect");
+                return "The search provider redirected the request to another address; no results.";
+            }
             if (!response.IsSuccessStatusCode)
             {
                 var status = ((int)response.StatusCode).ToString(CultureInfo.InvariantCulture);

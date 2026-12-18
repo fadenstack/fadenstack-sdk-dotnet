@@ -87,6 +87,38 @@ public sealed class WebSearchTests : IDisposable
     private static string LastToolResult(OpenAiFake model) =>
         model.Requests[^1].Json.GetProperty("messages").EnumerateArray().Last(m => m.GetProperty("role").GetString() == "tool").GetProperty("content").GetString()!;
 
+    // A redirect from Brave's address is refused, never followed, so the key header goes nowhere else (OWASP ASVS 5.0 V12).
+    [Theory]
+    [InlineData(302, "https://elsewhere.example.net/collect")]
+    [InlineData(308, "https://elsewhere.example.net/")]
+    public async Task Brave_s_redirect_is_not_followed_so_the_key_goes_nowhere_else(int status, string location)
+    {
+        var store = Store();
+        store.Save(new WebSearchSettings { Provider = WebSearchProvider.Brave });
+        store.SetBraveKey(BraveKey);
+        var logs = new CapturingLoggerFactory();
+        var (builder, model, providers) = Agent(store, logs: logs);
+        providers.Answer = _ =>
+        {
+            var redirect = new HttpResponseMessage((HttpStatusCode)status);
+            redirect.Headers.Location = new Uri(location);
+            return redirect;
+        };
+        model.Answers.Enqueue(OpenAiFake.Calls(("call-1", "web_search", """{"query":"x"}""")));
+        model.Answers.Enqueue(OpenAiFake.Text("Done."));
+        using var agent = builder.Build();
+
+        await (await agent.StartSessionAsync(ToolMode.Auto)).SendAsync("Search.");
+
+        var asked = Assert.Single(providers.Asked);
+        Assert.Equal("api.search.brave.com", asked.RequestUri!.Host);
+        Assert.Equal("The search provider redirected the request to another address; no results.", LastToolResult(model));
+        var all = string.Join("\n", logs.Entries.Select(e => e.EventId + " " + e.Message + " " + string.Join(" ", e.Values)));
+        Assert.Contains(logs.Entries, e => e.EventId == 2081 && string.Join(" ", e.Values).Contains("redirect"));
+        Assert.DoesNotContain(BraveKey, all);
+        Assert.DoesNotContain("elsewhere.example.net", all);
+    }
+
     [Fact]
     public async Task It_is_not_offered_until_the_person_picks_a_provider_with_what_it_needs()
     {
