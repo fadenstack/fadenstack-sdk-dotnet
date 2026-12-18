@@ -24,10 +24,10 @@ settings.SetBraveKey(keyThePersonTyped);                     // encrypted, never
 
 | Provider | What the person gives | How it is asked |
 |---|---|---|
-| Brave Search API | Their own key (`SetBraveKey`) | `GET https://api.search.brave.com/res/v1/web/search`, the key in `X-Subscription-Token` |
+| Brave Search API | Their own key (`SetBraveKey`) | `GET https://api.search.brave.com/res/v1/web/search`, the key in `X-Subscription-Token`. The request follows no redirect, so the key is not sent on to another address. A redirect ends the search with no results. A `WebSearchOptions.Handler` that follows redirects itself still follows them. |
 | SearXNG | The instance's address, with its JSON format turned on | `GET <address>/search?q=...&format=json` |
 
-A SearXNG address must be https, or plain http on this computer only. An address with a user or a password is refused.
+A SearXNG address must be https, or plain http on this computer only. An address with a user or a password is refused. A SearXNG request carries no key and follows redirects.
 
 **When it is offered.** The tool is offered only when all of these hold:
 - the person picked a provider, with its key or address;

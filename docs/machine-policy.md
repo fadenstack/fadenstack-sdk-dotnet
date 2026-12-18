@@ -71,9 +71,17 @@ lane off, files and Office included, until IT fixes the file.
   re-permission them (`PolicyFileTrust`). Any other file is ignored, as if there were none, rather than read as a policy
   that forbids, which would let that user switch the person's own AI off. `Load(path, null, out var ignored)` says why,
   for the app's log. A deployment by an administrator, Intune or a group policy passes.
-- **Fail closed.** An unknown key is ignored and reported in `policy.Warnings`; an unknown value narrows to `forbidden`; a
-  file the SDK cannot parse or open (not JSON, not an object, no access, held by another process) forbids standalone, local
-  MCP, local skills, built-in skills, web search and plain http, and turns time-stamps off. A warning names the key, never the value.
+- **Unknown keys and values.** An unknown key is ignored and reported in `policy.Warnings`. An unknown value of
+  `standalone`, `plainHttp`, `mcp`, `skills`, `webSearch`, `builtinSkills` or `contentLogging` narrows to `forbidden`.
+- **A `server` that is not an http(s) address** is ignored and reported in `policy.Warnings`. Then `standalone`, `mcp`,
+  `skills` and `webSearch` are `allowed`, unless the policy sets them. To keep them forbidden, set them to `forbidden`.
+- **An `endpoints` value that is not a list** is read as an empty list and reported in `policy.Warnings`. Then no
+  endpoint is allowed, and `Build()` refuses a standalone agent with `MachinePolicyException`.
+- **List entries.** In `endpoints`, `mcp` and `skills`, an entry that is not text, or is empty, is left out and reported.
+  An `endpoints` entry that is not an address matches no endpoint, without a warning.
+- **A file the SDK cannot parse or open** forbids standalone, local MCP, local skills, built-in skills, web search,
+  plain http and content logging. It also turns time-stamps off.
+- **Check `policy.Warnings` after loading a policy.** A warning names the key, never the value.
 - **A source that fails:** a host that reads its policy from somewhere else (the registry, a managed store) and cannot
   read it uses `MachinePolicy.Unreadable`, not `MachinePolicy.None`. It forbids the same, fixes `chatRetention` at the
   defaults (old chats are deleted after 90 days, at most 50 kept), locks those keys, and leaves `server` open, so the
