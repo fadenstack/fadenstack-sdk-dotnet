@@ -72,11 +72,13 @@ internal static class ReadResult
         {
             return $"No earlier result of this conversation has the id \"{Safe(call)}\".";
         }
+        // Every slice of a result comes back inside the fences it stands in (FencedSlice): a part of a fenced result is data, as the whole was.
         if (words is not null && Part(text, words) is { } part)
         {
-            return $"[read_result {Safe(call)}: the part \"{Safe(words)}\", characters {part.Start.ToString("N0", CultureInfo.InvariantCulture)} to {part.End.ToString("N0", CultureInfo.InvariantCulture)} of {text.Length.ToString("N0", CultureInfo.InvariantCulture)}]\n"
-                + text.Substring(part.Start, part.End - part.Start)
-                + (part.Whole ? "" : $"\n[More from offset {part.End.ToString(CultureInfo.InvariantCulture)}.]");
+            var s = ContextBuilder.FencedSlice(text, part.Start, part.End);
+            return $"[read_result {Safe(call)}: the part \"{Safe(words)}\", characters {s.Start.ToString("N0", CultureInfo.InvariantCulture)} to {s.End.ToString("N0", CultureInfo.InvariantCulture)} of {text.Length.ToString("N0", CultureInfo.InvariantCulture)}]\n"
+                + s.Text
+                + (part.Whole && s.End == part.End ? "" : $"\n[More from offset {s.End.ToString(CultureInfo.InvariantCulture)}.]");
         }
         if (words is not null)
         {
@@ -89,14 +91,15 @@ internal static class ReadResult
         var start = Math.Max(0, Math.Min(offset ?? 0, text.Length));
         var take = Math.Max(1, Math.Min(length ?? DefaultLength, MaxLength));
         var end = Math.Min(text.Length, start + take);
+        var slice = ContextBuilder.FencedSlice(text, start, end);
         var builder = new StringBuilder()
-            .Append("[read_result ").Append(Safe(call)).Append(": characters ").Append(start.ToString("N0", CultureInfo.InvariantCulture))
-            .Append(" to ").Append(end.ToString("N0", CultureInfo.InvariantCulture)).Append(" of ").Append(text.Length.ToString("N0", CultureInfo.InvariantCulture))
-            .Append(Spans(text, start, end))
-            .Append("]\n").Append(text, start, end - start);
-        if (end < text.Length)
+            .Append("[read_result ").Append(Safe(call)).Append(": characters ").Append(slice.Start.ToString("N0", CultureInfo.InvariantCulture))
+            .Append(" to ").Append(slice.End.ToString("N0", CultureInfo.InvariantCulture)).Append(" of ").Append(text.Length.ToString("N0", CultureInfo.InvariantCulture))
+            .Append(Spans(text, slice.Start, slice.End))
+            .Append("]\n").Append(slice.Text);
+        if (slice.End < text.Length)
         {
-            builder.Append("\n[More from offset ").Append(end.ToString(CultureInfo.InvariantCulture)).Append(".]");
+            builder.Append("\n[More from offset ").Append(slice.End.ToString(CultureInfo.InvariantCulture)).Append(".]");
         }
         return builder.ToString();
     }
@@ -169,7 +172,7 @@ internal static class ReadResult
             {
                 continue;
             }
-            foreach (var passage in Passages(text!, words))
+            foreach (var passage in Passages(text!, words, entry.Type == EntryTypes.ToolComplete))
             {
                 found.Add($"[{label}, characters {passage.Start.ToString("N0", CultureInfo.InvariantCulture)} to {passage.End.ToString("N0", CultureInfo.InvariantCulture)}]\n{passage.Text}");
                 if (found.Count == MaxPassages)
@@ -187,7 +190,8 @@ internal static class ReadResult
             : $"[read_result: {found.Count} passage(s) for \"{Safe(words)}\" in this conversation]\n\n" + string.Join("\n\n", found);
     }
 
-    private static List<(int Start, int End, string Text)> Passages(string text, string words)
+    /// <summary>Up to three passages around <paramref name="words"/>; a tool result's (<paramref name="fenced"/>) inside the fences they stand in (<see cref="ContextBuilder.FencedSlice"/>).</summary>
+    private static List<(int Start, int End, string Text)> Passages(string text, string words, bool fenced = true)
     {
         var passages = new List<(int Start, int End, string Text)>();
         var at = 0;
@@ -198,10 +202,11 @@ internal static class ReadResult
             {
                 break;
             }
-            var start = Math.Max(0, hit - PassageLength / 2);
-            var end = Math.Min(text.Length, start + PassageLength);
-            passages.Add((start, end, text.Substring(start, end - start)));
-            at = end;
+            var from = Math.Max(0, hit - PassageLength / 2);
+            var to = Math.Min(text.Length, from + PassageLength);
+            var (shown, start, end) = fenced ? ContextBuilder.FencedSlice(text, from, to) : (text.Substring(from, to - from), from, to);
+            passages.Add((start, end, shown));
+            at = Math.Max(to, end);
         }
         return passages;
     }

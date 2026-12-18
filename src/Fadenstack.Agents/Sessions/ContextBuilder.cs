@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Fadenstack.Chat;
@@ -291,10 +292,9 @@ public sealed partial class ContextBuilder
     /// </summary>
     internal static (string Kept, int At) KeptForCut(string text, int at)
     {
-        var p = at > 0 ? text.LastIndexOf("<<", Math.Min(at, text.Length - 1), StringComparison.Ordinal) : -1;
-        if (p >= 0 && p < at && FenceLine.Match(text.Substring(p, Math.Min(140, text.Length - p))) is { Success: true } line && p + line.Length > at)
+        if (FenceLineAround(text, at) is { } inside)
         {
-            at = p;
+            at = inside.From;
         }
         var open = new List<string>();
         foreach (Match m in FenceOpen.Matches(text))
@@ -316,6 +316,87 @@ public sealed partial class ContextBuilder
             kept += (kept.EndsWith("\n", StringComparison.Ordinal) || kept.Length == 0 ? "" : "\n") + string.Join("\n", open);
         }
         return (kept, at);
+    }
+
+    /// <summary>The SDK fence line that position <paramref name="at"/> falls inside (after its first character, before its end), or null.</summary>
+    internal static (int From, int To)? FenceLineAround(string text, int at)
+    {
+        var p = at > 0 ? text.LastIndexOf("<<", Math.Min(at, text.Length - 1), StringComparison.Ordinal) : -1;
+        if (p < 0)
+        {
+            return null;
+        }
+        return FenceLine.Match(text.Substring(p, Math.Min(140, text.Length - p))) is { Success: true } line && p + line.Length > at
+            ? (p, p + line.Length)
+            : null;
+    }
+
+    /// <summary>
+    /// Characters <paramref name="start"/> to <paramref name="end"/> of a tool result as <c>read_result</c> gives them back, inside the
+    /// fences they come from: first the opening line and header of every SDK fence open at <paramref name="start"/> (outermost first),
+    /// then the slice, then the closing line of every fence open at <paramref name="end"/> (innermost first). So a part of a fenced result
+    /// reads as data again, as the whole did. A start or end inside a fence line, or a start inside a header, moves to the line's start
+    /// (an end that would then be at or before <paramref name="start"/> moves to the line's end). Returns the text and where it begins and
+    /// ends in <paramref name="text"/>. Text without fences comes back as its slice.
+    /// </summary>
+    internal static (string Text, int Start, int End) FencedSlice(string text, int start, int end)
+    {
+        if (FenceLineAround(text, start) is { } first)
+        {
+            start = first.From;
+        }
+        foreach (Match m in FenceOpen.Matches(text))
+        {
+            if (m.Index >= start)
+            {
+                break;
+            }
+            var header = text.IndexOf('\n', m.Index + m.Length);
+            if (header < 0 || header >= start)
+            {
+                start = m.Index;
+                break;
+            }
+        }
+        if (FenceLineAround(text, end) is { } last)
+        {
+            end = last.From > start ? last.From : last.To;
+        }
+        if (end < start)
+        {
+            end = start;
+        }
+        var opened = new StringBuilder();
+        var open = new List<string>();
+        foreach (Match m in FenceOpen.Matches(text))
+        {
+            if (m.Index >= end)
+            {
+                break;
+            }
+            var close = $"<<end {m.Groups[1].Value} {m.Groups[2].Value}>>";
+            var closeAt = text.IndexOf(close, m.Index + m.Length, StringComparison.Ordinal);
+            if (closeAt < 0)
+            {
+                continue;
+            }
+            if (m.Index < start && closeAt >= start)
+            {
+                var lineEnd = text.IndexOf('\n', m.Index + m.Length) + 1;
+                opened.Append(text, m.Index, lineEnd - m.Index);
+            }
+            if (closeAt >= end)
+            {
+                open.Add(close);
+            }
+        }
+        var output = opened + text.Substring(start, end - start);
+        if (open.Count > 0)
+        {
+            open.Reverse();
+            output += (output.EndsWith("\n", StringComparison.Ordinal) || output.Length == 0 ? "" : "\n") + string.Join("\n", open);
+        }
+        return (output, start, end);
     }
 
     /// <summary>The shortest text a JSON result's longest text must have to stand for it in the preview, in characters.</summary>
