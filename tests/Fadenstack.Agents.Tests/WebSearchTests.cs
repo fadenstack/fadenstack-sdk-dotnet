@@ -119,6 +119,14 @@ public sealed class WebSearchTests : IDisposable
         Assert.DoesNotContain("elsewhere.example.net", all);
     }
 
+    // The client the apps use (no handler given) follows no redirect, so the 3xx above reaches the module (OWASP ASVS 5.0 V12).
+    [Fact]
+    public void Brave_s_own_handler_follows_no_redirect()
+    {
+        using var handler = WebSearchModule.BraveHandler();
+        Assert.False(handler.AllowAutoRedirect);
+    }
+
     [Fact]
     public async Task It_is_not_offered_until_the_person_picks_a_provider_with_what_it_needs()
     {

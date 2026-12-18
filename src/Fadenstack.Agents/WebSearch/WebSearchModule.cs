@@ -71,8 +71,11 @@ public sealed class WebSearchModule : IFadenstackModule, ICoreToolSource, IChang
         // app's own to configure; a 3xx it reports is refused below all the same. OWASP ASVS 5.0 V12, as the client's Redirected.
         _braveHttp = new Lazy<HttpClient>(() => _options.Handler is { } given
             ? new HttpClient(given, disposeHandler: false)
-            : new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }));
+            : new HttpClient(BraveHandler()));
     }
+
+    /// <summary>The handler of Brave's requests when the app gives none: it follows no redirect, so the key goes to Brave only.</summary>
+    internal static HttpClientHandler BraveHandler() => new() { AllowAutoRedirect = false };
 
     public string? Name => null;
 
