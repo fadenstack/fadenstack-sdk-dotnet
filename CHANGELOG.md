@@ -4,6 +4,51 @@ All notable changes to the Fadenstack .NET SDK. The format follows [Keep a Chang
 and the packages follow [Semantic Versioning](https://semver.org/): before 1.0, a minor version may break the API, and
 this file says where it does.
 
+## [0.3.4] - 2026-12-21
+
+0.3.4 fixes thinking levels on Ollama models without them, such as qwen3, and keeps long tool results in their
+fence. No breaking change.
+
+Code changed only in `Fadenstack.Client` and `Fadenstack.Agents`. `Fadenstack.Agents.Delegation` packs as
+0.3.4-preview.
+
+### Security fixes
+
+None.
+
+### New
+
+- **The check tries the thinking level `low`**, with one token. Its result, `EndpointReport.EffortLevels`, is `true`
+  when the server took it, `false` when Ollama refused it, and `null` otherwise. Also new:
+  `EndpointDialect.EffortLevels` and `DirectChatClient.EffortLevelsRefused`.
+
+### Fixed
+
+- **Low, Medium and High no longer make chats fail on Ollama models without thinking levels**, such as qwen3.
+  They now send no `reasoning_effort`, and a standalone agent offers only Auto and Off.
+- **When Ollama refuses a level the model lacks, the SDK sends the request once more without it**, and no level from
+  that client after that. Other errors stay errors. Nothing is generated twice.
+- **With thinking Off, qwen3:4b on Ollama no longer puts its reasoning into the answer.** The check marks it
+  `ThinksWhenOff`, and Off sends no field. The Off item says "This model thinks even when Off."
+- **As a hardening, a Brave search follows no redirect**, so the person's Brave key is not sent on to another address.
+  No such redirect is known. A `WebSearchOptions.Handler` that follows redirects itself still follows them.
+- **The SBOM follows no named standard.** Earlier release notes should not have named one. It lists each package's
+  own files, not the packages it depends on.
+- **A fenced tool result now stays inside its fence when cut, previewed or read with `read_result`.** The SDK's cut
+  note follows outside it.
+
+### Known limitations
+
+- The own-AI wizard's notice (`UiStrings.WizardOwnNotice`, which names Fadenstack) and its line
+  `UiStrings.WizardOwnBindingVersion` ("The German text is the binding version.") still speak for the maker of the
+  app. An app made by someone else overrides them.
+- **A machine policy's `server` that is not an http(s) address is ignored, with a warning** (`docs/machine-policy.md`).
+  Then `standalone`, `mcp`, `skills` and `webSearch` are `allowed`, unless the policy sets them. Check
+  `policy.Warnings` after loading a policy.
+
+Report a vulnerability to security@fadenstack.com, never in a public issue. Help: <https://fadenstack.com/support/>
+(German: <https://fadenstack.com/de/support/>).
+
 ## [0.3.3] - 2026-12-13
 
 0.3.2 with security fixes in the .NET packages it depends on. No API, data field or default changes.
