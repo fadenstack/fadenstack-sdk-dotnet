@@ -211,16 +211,111 @@ public sealed partial class ContextBuilder
     /// </summary>
     internal static string Preview(string text, string? tool, string callId)
     {
-        var (shown, field) = PreviewSource(text);
+        var fence = OwnFence(text);
+        var (shown, field) = fence is null ? PreviewSource(text) : FencedSource(fence);
         var first = shown.Substring(0, Math.Min(PreviewLength, shown.Length));
         if (first.Length > 0 && char.IsHighSurrogate(first[first.Length - 1]))
         {
             first = first.Substring(0, first.Length - 1);
         }
         var begins = field is null ? "It begins" : field.Length == 0 ? "It is JSON; its longest text begins" : $"It is JSON; its \"{field}\" text begins";
+        var quoted = fence is null ? first
+            : $"<<{fence.Kind} {fence.Tag}>> {fence.Header}{first}{(first.EndsWith("\n", StringComparison.Ordinal) ? "" : "\n")}<<end {fence.Kind} {fence.Tag}>>";
         return string.Format(CultureInfo.InvariantCulture,
             "[Earlier result, not repeated here: {0}, {1:N0} characters. {2}: \"{3}\"",
-            string.IsNullOrWhiteSpace(tool) ? "a tool" : tool, text.Length, begins, Contained(first)) + PreviewTail(callId) + MarksSentence(shown) + PreviewEnd;
+            string.IsNullOrWhiteSpace(tool) ? "a tool" : tool, text.Length, begins, Contained(quoted)) + PreviewTail(callId) + MarksSentence(shown) + PreviewEnd;
+    }
+
+    /// <summary>An SDK fence's opening line (<c>UntrustedContent.FenceText</c>): <c>&lt;&lt;kind TAG&gt;&gt; </c>, then its header. TS: <c>FENCE_OPEN</c>.</summary>
+    private static readonly Regex FenceOpen = new(@"<<([a-z0-9-]{1,64}) ([^\s<>]{1,64})>> ", RegexOptions.CultureInvariant);
+
+    /// <summary>An SDK fence's opening or closing line from its start, without the space after it. TS: <c>FENCE_LINE</c>.</summary>
+    private static readonly Regex FenceLine = new(@"^<<(?:end )?[a-z0-9-]{1,64} [^\s<>]{1,64}>>", RegexOptions.CultureInvariant);
+
+    private static readonly Regex FenceStart = new(@"^<<([a-z0-9-]{1,64}) ([^\s<>]{1,64})>> ", RegexOptions.CultureInvariant);
+
+    /// <summary>The SDK fence a result starts with (<c>UntrustedContent.Wrap</c>: MCP results, web search, <c>Fence</c>). TS: <c>OwnFence</c>.</summary>
+    /// <param name="Kind">The fence's kind.</param>
+    /// <param name="Tag">The fence's tag.</param>
+    /// <param name="Header">The header line after the tag, with its line break: the SDK's own words.</param>
+    /// <param name="Body">What the fence holds, already cleaned; the tag is not in it.</param>
+    internal sealed record SdkFence(string Kind, string Tag, string Header, string Body);
+
+    /// <summary>
+    /// The SDK fence that <paramref name="text"/> starts with, or null: none, or no closing line with its kind and tag after the header.
+    /// </summary>
+    internal static SdkFence? OwnFence(string text)
+    {
+        if (FenceStart.Match(text) is not { Success: true } open)
+        {
+            return null;
+        }
+        var kind = open.Groups[1].Value;
+        var tag = open.Groups[2].Value;
+        var from = open.Length;
+        var close = text.IndexOf($"<<end {kind} {tag}>>", from, StringComparison.Ordinal);
+        var line = text.IndexOf('\n', from);
+        if (close < 0 || line < 0 || line >= close)
+        {
+            return null;
+        }
+        var body = text.Substring(line + 1, close - line - 1);
+        if (body.EndsWith("\n", StringComparison.Ordinal))
+        {
+            body = body.Substring(0, body.Length - 1); // the line break the fence puts before the closing line
+        }
+        return new SdkFence(kind, tag, text.Substring(from, line + 1 - from), body);
+    }
+
+    /// <summary>
+    /// What a fenced result's preview shows: as <see cref="PreviewSource"/>, of the body. A JSON text is decoded, so it is cleaned as the
+    /// fence cleans, and where it holds the tag (an escape can spell it) the body itself is shown. The Nextcloud kit, 13 Dec: a fenced
+    /// result's preview was the header and the start of the wrapper, and its fence stayed open.
+    /// </summary>
+    private static (string Shown, string? Field) FencedSource(SdkFence fence)
+    {
+        var source = PreviewSource(fence.Body);
+        if (source.Field is null)
+        {
+            return source;
+        }
+        var shown = UntrustedContent.Clean(source.Shown);
+        return shown.Contains(fence.Tag) ? (fence.Body, null) : (shown, source.Field);
+    }
+
+    /// <summary>
+    /// The first <paramref name="at"/> characters of a tool result for a cut, with the closing line of every SDK fence the cut leaves open,
+    /// innermost first, so the cut note after them stands outside every fence (the Nextcloud kit, 13 Dec: the cut dropped the closing line,
+    /// and the note stood inside the fence). A cut inside a fence line goes back to the line's start. A fence counts as open when its
+    /// closing line comes after the cut. <c>At</c> is where the text goes on.
+    /// </summary>
+    internal static (string Kept, int At) KeptForCut(string text, int at)
+    {
+        var p = at > 0 ? text.LastIndexOf("<<", Math.Min(at, text.Length - 1), StringComparison.Ordinal) : -1;
+        if (p >= 0 && p < at && FenceLine.Match(text.Substring(p, Math.Min(140, text.Length - p))) is { Success: true } line && p + line.Length > at)
+        {
+            at = p;
+        }
+        var open = new List<string>();
+        foreach (Match m in FenceOpen.Matches(text))
+        {
+            if (m.Index >= at)
+            {
+                break;
+            }
+            var close = $"<<end {m.Groups[1].Value} {m.Groups[2].Value}>>";
+            if (text.IndexOf(close, m.Index + m.Length, StringComparison.Ordinal) >= at)
+            {
+                open.Add(close);
+            }
+        }
+        var kept = text.Substring(0, at);
+        if (open.Count > 0)
+        {
+            open.Reverse();
+            kept += (kept.EndsWith("\n", StringComparison.Ordinal) || kept.Length == 0 ? "" : "\n") + string.Join("\n", open);
+        }
+        return (kept, at);
     }
 
     /// <summary>The shortest text a JSON result's longest text must have to stand for it in the preview, in characters.</summary>
@@ -388,8 +483,8 @@ public sealed partial class ContextBuilder
     /// <summary>A tool result's text cut to <paramref name="tokens"/>, with the footer that says where and how to read on with read_result (part B).</summary>
     internal static string CutResultReadBack(string text, long tokens, string callId)
     {
-        var at = CutPoint(text, tokens);
-        return text.Substring(0, at) + "\n\n" + string.Format(CultureInfo.InvariantCulture,
+        var (kept, at) = KeptForCut(text, CutPoint(text, tokens));
+        return kept + "\n\n" + string.Format(CultureInfo.InvariantCulture,
             "[Cut at {0:N0} of {1:N0} characters. To read on, call read_result with id \"{2}\" and offset {3}; to go to a page, a heading or a term, use find, not a guessed offset.{4}]",
             at, text.Length, callId, at, MarksSentence(text));
     }
@@ -397,9 +492,9 @@ public sealed partial class ContextBuilder
     /// <summary>A tool result's text cut to <paramref name="tokens"/>, with the footer that says where and how to read on.</summary>
     internal static string CutResult(string text, long tokens, string? tool)
     {
-        var at = CutPoint(text, tokens);
+        var (kept, at) = KeptForCut(text, CutPoint(text, tokens));
         var name = string.IsNullOrWhiteSpace(tool) ? "the tool that gave it" : tool;
-        return text.Substring(0, at) + "\n\n" + string.Format(CultureInfo.InvariantCulture,
+        return kept + "\n\n" + string.Format(CultureInfo.InvariantCulture,
             "[Cut at {0:N0} of {1:N0} characters. For the part you need, call {2} again with a narrower range, or search in the source; do not answer details of the rest from memory.]",
             at, text.Length, name);
     }
