@@ -3289,7 +3289,7 @@ public class ConnectionWizardTests
 
         Assert.Equal(WizardStep.OwnResult, rig.Wizard.Step);
         var chats = fake.Requests.Where(IsChat).ToList();
-        Assert.Equal(3, chats.Count); // one chat probe, one tool probe, one vision probe
+        Assert.Equal(4, chats.Count); // one chat probe, one tool probe, one vision probe, one thinking-level probe
         Assert.All(chats, r => Assert.Equal("m2", r.Json.GetProperty("model").GetString()));
         Assert.Contains(chats, r => r.Body.Contains("image_url"));
         Assert.Equal("m2", rig.Wizard.Report!.Model);

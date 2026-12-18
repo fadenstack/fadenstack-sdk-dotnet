@@ -101,6 +101,15 @@ public sealed record EndpointDialect
     /// </summary>
     public bool ThinksWhenOff { get; init; }
 
+    /// <summary>
+    /// <c>false</c>: the model takes no <c>reasoning_effort</c> level, only the off switch (Ollama with qwen3 answers 400,
+    /// <c>think value "low" is not supported for this model</c>). Low, medium and high then send no field, so the model thinks as
+    /// it does by default; with <see cref="ThinksWhenOff"/> too, Off sends no field either. Set from the check's report
+    /// (<see cref="EndpointReport.EffortLevels"/>), or by the chat client after that answer; null means the levels are sent.
+    /// TypeScript: <c>EndpointDialect.effortLevels</c>.
+    /// </summary>
+    public bool? EffortLevels { get; init; }
+
     /// <summary>Any server that speaks the OpenAI chat completions API: nothing beyond the common fields.</summary>
     public static EndpointDialect OpenAICompatible { get; } = new();
 

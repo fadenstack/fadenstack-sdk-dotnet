@@ -39,9 +39,26 @@ internal static class EndpointWire
             switch (dialect.Thinking)
             {
                 case ThinkingSwitch.ReasoningEffort:
-                    // A model that thinks when told "none" (gpt-oss) has "low" as its lowest level: Off sends that.
-                    body["reasoning_effort"] = effort == "none" && dialect.ThinksWhenOff ? "low"
-                        : effort == "xhigh" && !dialect.ExtraHighEffort ? "high" : effort;
+                    var levels = dialect.EffortLevels != false;
+                    if (effort == "none")
+                    {
+                        // A model that thinks when told "none" (gpt-oss) has "low" as its lowest level: Off sends that. One with
+                        // no levels (qwen3 on Ollama) cannot stop: Off sends no field, so the server keeps the reasoning out of
+                        // the answer text.
+                        if (!dialect.ThinksWhenOff)
+                        {
+                            body["reasoning_effort"] = "none";
+                        }
+                        else if (levels)
+                        {
+                            body["reasoning_effort"] = "low";
+                        }
+                    }
+                    else if (levels)
+                    {
+                        body["reasoning_effort"] = effort == "xhigh" && !dialect.ExtraHighEffort ? "high" : effort;
+                    }
+                    // No levels: a level sends no field, and the model thinks as it does by default.
                     break;
                 case ThinkingSwitch.ChatTemplateKwargs:
                     body["chat_template_kwargs"] = new JsonObject { ["enable_thinking"] = effort != "none" };

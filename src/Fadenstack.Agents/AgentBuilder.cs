@@ -589,6 +589,11 @@ public sealed class AgentBuilder
             {
                 endpoint = endpoint with { Dialect = endpoint.Dialect with { ThinksWhenOff = true } };
             }
+            // The check found that the model takes no thinking level (qwen3 on Ollama): a level sends no field.
+            if (endpoint is not null && _endpointReport?.EffortLevels == false)
+            {
+                endpoint = endpoint with { Dialect = endpoint.Dialect with { EffortLevels = false } };
+            }
             var local = _localOptions ?? new LocalProfileOptions();
             local = local with
             {

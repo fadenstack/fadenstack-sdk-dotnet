@@ -113,6 +113,13 @@ public sealed record EndpointReport
     public bool? ThinksWhenOff { get; init; }
 
     /// <summary>
+    /// Whether the model takes a <c>reasoning_effort</c> level: false when the server answered <c>low</c> with a 400 that says the
+    /// model has none (Ollama with qwen3), true when it took it, null when not known (another error, a dialect without that
+    /// switch, or the probe did not run). Reports saved before this field read as null.
+    /// </summary>
+    public bool? EffortLevels { get; init; }
+
+    /// <summary>
     /// The context length that applies: the person's, else the server's running setting (Ollama: the model's <c>num_ctx</c>,
     /// else the length of the loaded model in <c>/api/ps</c>), else null (unknown).
     /// </summary>
@@ -307,10 +314,12 @@ public sealed class EndpointCheck
 
         // 3. The tool-call probe. It sends the dialect's own off switch (never the "lowest level" stand-in), and notes whether the
         // model reasoned anyway (ThinksWhenOff).
+        var offTaken = false;
         try
         {
             var (called, thinksWhenOff) = await ProbeToolsAsync(client, cancellationToken).ConfigureAwait(false);
             report = report with { ToolCalls = called, ThinksWhenOff = thinksWhenOff };
+            offTaken = true;
         }
         catch (FadenstackApiException e) when ((int)e.Status is 400 or 422 or 500)
         {
@@ -343,7 +352,14 @@ public sealed class EndpointCheck
             }
         }
 
-        // 5. The context length.
+        // 5. Thinking levels: where the off switch was taken, one token at "low". A model with no levels (qwen3 on Ollama) gets a
+        // 400 for it, and then Low, Medium and High send no field (EffortLevels).
+        if (endpoint.Dialect.Thinking == ThinkingSwitch.ReasoningEffort && offTaken)
+        {
+            report = report with { EffortLevels = await ProbeLevelsAsync(endpoint, cancellationToken).ConfigureAwait(false) };
+        }
+
+        // 6. The context length.
         var (running, maximum) = await ContextAsync(transport, server, listing, cancellationToken).ConfigureAwait(false);
         var context = options.ContextLength ?? running;
         report = report with { ContextLength = context, ModelContextLength = maximum };
@@ -458,6 +474,7 @@ public sealed class EndpointCheck
         var called = false;
         var finished = false;
         var reasoned = false;
+        var text = new StringBuilder();
         await foreach (var update in client.GetStreamingResponseAsync(
             [new ChatMessage(ChatRole.User, $"Call the tool {ProbeTool} now, with no arguments.")], options, cancellationToken)
             .ConfigureAwait(false))
@@ -465,9 +482,50 @@ public sealed class EndpointCheck
             called |= update.Contents.OfType<FunctionCallContent>().Any(c => c.Name == ProbeTool);
             finished |= update.FinishReason == ChatFinishReason.Stop;
             reasoned |= update.Contents.OfType<TextReasoningContent>().Any(r => !string.IsNullOrWhiteSpace(r.Text));
+            if (text.Length < ThinkEndScan)
+            {
+                foreach (var part in update.Contents.OfType<TextContent>())
+                {
+                    text.Append(part.Text);
+                }
+            }
+        }
+        // A model that cannot stop thinking, told "none", may write its reasoning into the answer, ended by </think> (qwen3:4b on
+        // Ollama 0.17): it reasoned too.
+        if (text.ToString().Contains(ThinkEnd, StringComparison.Ordinal))
+        {
+            reasoned = true;
         }
         bool? thinks = dialect.Thinking == ThinkingSwitch.None ? null : reasoned;
         return (called ? true : finished ? false : null, thinks);
+    }
+
+    /// <summary>The end of a reasoning block that a server left in the answer text.</summary>
+    private const string ThinkEnd = "</think>";
+
+    /// <summary>How much of the probe's answer text is searched for it (the probe allows <c>ToolProbeMaxTokens</c> tokens).</summary>
+    private const int ThinkEndScan = 64 * 1024;
+
+    /// <summary>
+    /// Whether the model takes a thinking level: one token at <c>low</c>. False when the endpoint refused it as a level the model
+    /// does not have (the chat client then sent the request again without it), true when it took it, null on any other error.
+    /// </summary>
+    private static async Task<bool?> ProbeLevelsAsync(ModelEndpoint endpoint, CancellationToken cancellationToken)
+    {
+        // Its own client, with the levels assumed and the real off switch, so the answer is about "low" itself.
+        var probe = endpoint with { Dialect = endpoint.Dialect with { ThinksWhenOff = false, EffortLevels = true } };
+        using var client = new DirectChatClient(new EndpointTransport(probe), ownsTransport: true);
+        try
+        {
+            await client.GetResponseAsync([new ChatMessage(ChatRole.User, "Reply with OK.")],
+                new ChatOptions { MaxOutputTokens = 1, Reasoning = new ReasoningOptions { Effort = ReasoningEffort.Low } },
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (FadenstackException)
+        {
+            return client.EffortLevelsRefused ? false : null;
+        }
+        return !client.EffortLevelsRefused;
     }
 
     /// <summary>

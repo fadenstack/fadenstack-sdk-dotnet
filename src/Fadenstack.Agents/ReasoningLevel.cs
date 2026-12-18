@@ -89,7 +89,8 @@ public static class ReasoningLevels
 /// with one that is not readable, all five are offered and Auto sends no field. With one, Auto means the maximum.
 /// <c>ui.reasoning.offered: false</c> (a standalone agent on a dialect with no thinking switch, F7) offers no level at all.
 /// <c>ui.reasoning.thinks_when_off</c> (<c>"lowest"</c>: Off sends the model's lowest level; <c>"always"</c>: the model thinks
-/// even when Off, F10) only changes what the Off item says.
+/// even when Off, F10) only changes what the Off item says. <c>ui.reasoning.effort_levels: false</c> (a standalone model that
+/// takes no level, such as qwen3 on Ollama) offers only Auto and Off.
 /// </summary>
 public sealed class ReasoningChoices
 {
@@ -137,6 +138,13 @@ public sealed class ReasoningChoices
         }
         var thinks = node.TryGetProperty("thinks_when_off", out var when) && when.ValueKind == JsonValueKind.String
             && when.GetString() is "lowest" or "always" ? when.GetString() : null;
+        if (node.TryGetProperty("effort_levels", out var levels) && levels.ValueKind == JsonValueKind.False)
+        {
+            // Low, Medium and High would send nothing; a maximum of none still leaves only Off and Auto (which then means Off).
+            var none = node.TryGetProperty("max", out var top) && top.ValueKind == JsonValueKind.String
+                && top.GetString()?.Trim().ToLowerInvariant() is "none" or "minimal";
+            return new ReasoningChoices([ReasoningLevel.Auto, ReasoningLevel.Off], none ? ReasoningEffort.None : null, thinks);
+        }
         var all = thinks is null ? Everything : new ReasoningChoices(ReasoningLevels.All, null, thinks);
         if (!node.TryGetProperty("max", out var raw) || raw.ValueKind != JsonValueKind.String)
         {

@@ -35,10 +35,11 @@ public class StandaloneThinkingTests : IDisposable
         }
     }
 
-    private static EndpointReport Report(bool? thinksWhenOff) => new()
+    private static EndpointReport Report(bool? thinksWhenOff, bool? effortLevels = null) => new()
     {
         BaseUrl = new Uri("http://localhost:11434/v1"), Model = "gpt-oss:20b", Server = EndpointServer.Ollama, Reachable = true,
         KeyAccepted = true, Models = ["gpt-oss:20b"], Chat = true, Usage = true, ToolCalls = true, ThinksWhenOff = thinksWhenOff,
+        EffortLevels = effortLevels,
     };
 
     private static (FadenstackAgent Agent, OpenAiFake Fake) With(EndpointDialect dialect, EndpointReport? report = null)
@@ -106,6 +107,44 @@ public class StandaloneThinkingTests : IDisposable
         await (await agent.StartSessionAsync()).SendAsync("Hi");
 
         Assert.Equal("none", LastChat(fake).GetProperty("reasoning_effort").GetString());
+    }
+
+    [Fact]
+    public async Task A_model_with_no_levels_that_thinks_anyway_qwen3_4b_offers_Auto_and_Off_and_Off_sends_nothing()
+    {
+        var (agent, fake) = With(EndpointDialect.Ollama, Report(true, false));
+        await agent.StartAsync();
+        Assert.Equal(new[] { ReasoningLevel.Auto, ReasoningLevel.Off }, agent.ReasoningChoices.Levels);
+        Assert.Equal("always", agent.ReasoningChoices.ThinksWhenOff);
+
+        await agent.SetReasoningAsync(ReasoningLevel.Off);
+        await (await agent.StartSessionAsync()).SendAsync("Hi");
+
+        Assert.False(LastChat(fake).TryGetProperty("reasoning_effort", out _));
+    }
+
+    [Fact]
+    public async Task A_model_with_no_levels_that_stops_when_told_qwen3_8b_sends_none_for_Off_and_nothing_for_a_saved_High()
+    {
+        var (agent, fake) = With(EndpointDialect.Ollama, Report(false, false));
+        await agent.StartAsync();
+        Assert.Equal(new[] { ReasoningLevel.Auto, ReasoningLevel.Off }, agent.ReasoningChoices.Levels);
+        Assert.Null(agent.ReasoningChoices.ThinksWhenOff);
+
+        await agent.SetReasoningAsync(ReasoningLevel.Off);
+        await (await agent.StartSessionAsync()).SendAsync("Hi");
+        Assert.Equal("none", LastChat(fake).GetProperty("reasoning_effort").GetString());
+
+        // A level picked before the check found none, or set by the app, goes out without the field.
+        var fake2 = new OpenAiFake();
+        using var app = FadenstackAgent.CreateBuilder()
+            .UseEndpoint(new ModelEndpoint { BaseUrl = new Uri("http://localhost:11434/v1"), Model = "qwen3:8b", Dialect = EndpointDialect.Ollama, Handler = fake2 }, Report(false, false))
+            .UseLocalProfile(AgentDefinition.FromJson(Definition)).UseReasoning(Microsoft.Extensions.AI.ReasoningEffort.High)
+            .UseSessionStore(new MemorySessionStore())
+            .UseApprovalStore(new MemoryApprovalStore())
+            .Build();
+        await (await app.StartSessionAsync()).SendAsync("Hi");
+        Assert.False(LastChat(fake2).TryGetProperty("reasoning_effort", out _));
     }
 
     [Fact]

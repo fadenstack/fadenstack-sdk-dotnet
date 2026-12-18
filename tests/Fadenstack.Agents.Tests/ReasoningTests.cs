@@ -70,6 +70,20 @@ public class ReasoningTests : IDisposable
     }
 
     [Fact]
+    public void Effort_levels_false_a_model_with_no_levels_offers_only_Auto_and_Off_and_keeps_the_note_on_Off()
+    {
+        var choices = ReasoningChoices.FromUi(Parsed(Ui("""{"effort_levels":false,"thinks_when_off":"always"}""")));
+        Assert.Equal(new[] { ReasoningLevel.Auto, ReasoningLevel.Off }, choices.Levels);
+        Assert.Null(choices.Max);
+        Assert.Equal("always", choices.ThinksWhenOff);
+        Assert.Equal(ReasoningEffort.None, ReasoningChoices.FromUi(Parsed(Ui("""{"effort_levels":false,"max":"none"}"""))).Max);
+        Assert.Equal(ReasoningEffort.None, ReasoningChoices.FromUi(Parsed(Ui("""{"effort_levels":false,"max":"minimal"}"""))).Max);
+        Assert.Null(ReasoningChoices.FromUi(Parsed(Ui("""{"effort_levels":false,"max":"high"}"""))).Max);
+        Assert.Equal(Ladder, ReasoningChoices.FromUi(Parsed(Ui("""{"effort_levels":true}"""))).Levels);
+        Assert.Equal(Ladder, ReasoningChoices.FromUi(Parsed(Ui("""{"effort_levels":"no"}"""))).Levels);
+    }
+
+    [Fact]
     public void The_top_of_the_gateways_scale_sets_no_cap()
     {
         // "max" (sdk/46 E2): the server lets the agent think as long as it likes; every level, no maximum.

@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Fadenstack.Chat;
 using Fadenstack.Http;
 using Microsoft.Extensions.AI;
@@ -25,6 +26,7 @@ public sealed class DirectChatClient : IChatClient
     private readonly bool _ownsTransport;
     private readonly ChatClientMetadata _metadata;
     private readonly ILogger _log;
+    private bool _levelsRefused;
 
     public DirectChatClient(ModelEndpoint endpoint) : this(new EndpointTransport(endpoint), ownsTransport: true)
     {
@@ -41,19 +43,33 @@ public sealed class DirectChatClient : IChatClient
     /// <summary>The endpoint this client talks to.</summary>
     public ModelEndpoint Endpoint => _transport.Endpoint;
 
-    private EndpointDialect Dialect => _transport.Endpoint.Dialect;
+    /// <summary>
+    /// Whether the endpoint refused a thinking level (Ollama with qwen3: 400, <c>think value "low" is not supported for this
+    /// model</c>), so this client sends no level from then on (<see cref="EndpointDialect.EffortLevels"/> false). The endpoint
+    /// check reads it. TypeScript: <c>DirectChatClient.effortLevelsRefused</c>.
+    /// </summary>
+    public bool EffortLevelsRefused => _levelsRefused;
+
+    /// <summary>The endpoint's dialect, without levels once the endpoint refused one.</summary>
+    private EndpointDialect Dialect =>
+        _levelsRefused && _transport.Endpoint.Dialect.EffortLevels != false
+            ? _transport.Endpoint.Dialect with { EffortLevels = false }
+            : _transport.Endpoint.Dialect;
+
+    // Ollama's answer to a thinking level the model does not have (0.17: think value "low" is not supported for this model).
+    private static readonly Regex NoLevels = new(@"think value\b[^\n]{0,40}\bis not supported",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     public async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
         CancellationToken cancellationToken = default)
     {
-        var body = EndpointWire.Request(messages, options, Model(options), stream: false, Dialect).ToJsonString();
-        using var response = await _transport.SendAsync(EndpointUrl.ChatCompletions(_transport.Base), url => Build(url, body),
-            HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-        var text = await EndpointTransport.TextOf(response, cancellationToken).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode)
+        var (opened, error) = await OpenAsync(messages, options, stream: false, cancellationToken).ConfigureAwait(false);
+        using var response = opened;
+        if (error is not null)
         {
-            throw EndpointTransport.ToException(response, text, Endpoint.Key is not null);
+            throw EndpointTransport.ToException(response, error, Endpoint.Key is not null);
         }
+        var text = await EndpointTransport.TextOf(response, cancellationToken).ConfigureAwait(false);
         var answer = Answer(text);
         Mark(answer.AdditionalProperties ??= new AdditionalPropertiesDictionary(), response, options);
         return answer;
@@ -62,12 +78,10 @@ public sealed class DirectChatClient : IChatClient
     public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages,
         ChatOptions? options = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var body = EndpointWire.Request(messages, options, Model(options), stream: true, Dialect).ToJsonString();
-        using var response = await _transport.SendAsync(EndpointUrl.ChatCompletions(_transport.Base), url => Build(url, body),
-            HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode)
+        var (opened, error) = await OpenAsync(messages, options, stream: true, cancellationToken).ConfigureAwait(false);
+        using var response = opened;
+        if (error is not null)
         {
-            var error = await EndpointTransport.TextOf(response, cancellationToken).ConfigureAwait(false);
             throw EndpointTransport.ToException(response, error, Endpoint.Key is not null);
         }
         var marking = new AdditionalPropertiesDictionary();
@@ -105,6 +119,70 @@ public sealed class DirectChatClient : IChatClient
             yield return update;
         }
         yield return new ChatResponseUpdate { AdditionalProperties = marking };
+    }
+
+    /// <summary>
+    /// Sends the request. A failed answer comes back with its text. After a 400 that says the model takes no thinking level the
+    /// request is sent once more without levels, when it then differs from the one refused (Off sends <c>none</c>, which stays, so
+    /// it is never sent twice and never loops). Nothing was generated, so nothing is sent twice. Same endpoint, same transport
+    /// (ASVS 5.0 V12). Any other answer stays an error.
+    /// </summary>
+    private async Task<(HttpResponseMessage Response, string? Error)> OpenAsync(IEnumerable<ChatMessage> messages, ChatOptions? options,
+        bool stream, CancellationToken cancellationToken)
+    {
+        var messageList = messages as IReadOnlyCollection<ChatMessage> ?? messages.ToList();
+        var body = EndpointWire.Request(messageList, options, Model(options), stream, Dialect).ToJsonString();
+        var response = await SendAsync(body, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (response.IsSuccessStatusCode)
+            {
+                return (response, null);
+            }
+            var error = await EndpointTransport.TextOf(response, cancellationToken).ConfigureAwait(false);
+            if (RefusesLevels(response, error, body, messageList, options, stream))
+            {
+                response.Dispose();
+                response = null!;
+                body = EndpointWire.Request(messageList, options, Model(options), stream, Dialect).ToJsonString();
+                response = await SendAsync(body, cancellationToken).ConfigureAwait(false);
+                if (response.IsSuccessStatusCode)
+                {
+                    return (response, null);
+                }
+                error = await EndpointTransport.TextOf(response, cancellationToken).ConfigureAwait(false);
+            }
+            return (response, error);
+        }
+        catch
+        {
+            response?.Dispose();
+            throw;
+        }
+    }
+
+    private Task<HttpResponseMessage> SendAsync(string body, CancellationToken cancellationToken) =>
+        _transport.SendAsync(EndpointUrl.ChatCompletions(_transport.Base), url => Build(url, body),
+            HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+
+    /// <summary>
+    /// After a 400 that says the model takes no thinking level: true, once, when the request without levels differs from the one
+    /// refused, so the caller sends it again.
+    /// </summary>
+    private bool RefusesLevels(HttpResponseMessage response, string text, string sent, IEnumerable<ChatMessage> messages,
+        ChatOptions? options, bool stream)
+    {
+        if (response.StatusCode != System.Net.HttpStatusCode.BadRequest || _levelsRefused || !NoLevels.IsMatch(text))
+        {
+            return false;
+        }
+        var without = _transport.Endpoint.Dialect with { EffortLevels = false };
+        if (EndpointWire.Request(messages, options, Model(options), stream, without).ToJsonString() == sent)
+        {
+            return false;
+        }
+        _levelsRefused = true;
+        return true;
     }
 
     /// <summary>A whole answer, read as an OpenAI chat completion; anything else is not compatible.</summary>

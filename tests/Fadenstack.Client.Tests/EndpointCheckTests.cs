@@ -409,6 +409,18 @@ public class EndpointCheckTests
         Assert.Equal(report.ToJson(), back.ToJson());
         Assert.Contains("\"watermark\":{\"status\":\"Never\"", report.ToJson());
         Assert.Equal(8192, back.ContextLength);
+        Assert.Equal(report.EffortLevels, back.EffortLevels);
+    }
+
+    [Fact]
+    public void The_report_writes_effort_levels_right_after_thinks_when_off_and_the_same_keys_as_the_TypeScript_SDK()
+    {
+        var json = JsonDocument.Parse(new EndpointReport { BaseUrl = new Uri("http://localhost:11434/v1") }.ToJson());
+        var keys = json.RootElement.EnumerateObject().Select(p => p.Name).ToList();
+        var at = keys.IndexOf("thinksWhenOff");
+        Assert.True(at >= 0);
+        Assert.Equal(new[] { "thinksWhenOff", "effortLevels", "contextLength", "modelContextLength", "pictures", "watermark", "problems" },
+            keys.Skip(at).ToArray());
     }
 
     [Fact]
@@ -608,6 +620,106 @@ public class EndpointCheckTests
         var without = json.Replace(",\"thinksWhenOff\":true", "");
         Assert.DoesNotContain("thinksWhenOff", without);
         Assert.Null(EndpointReport.FromJson(without).ThinksWhenOff);
+    }
+
+    // ---- thinking levels a model does not have (Ollama with qwen3, 18 Dec 2026) ----
+
+    private static HttpResponseMessage NoLevels() => OpenAiFake.Error(400,
+        new { error = new { message = "think value \"low\" is not supported for this model", type = "api_error", param = (string?)null, code = (string?)null } });
+
+    private static string? EffortOf(FakeRequest request) =>
+        request.Json.TryGetProperty("reasoning_effort", out var effort) ? effort.GetString() : null;
+
+    private static void RefuseLevels(OpenAiFake fake) =>
+        fake.Intercept = r => IsChat(r) && EffortOf(r) is "low" or "medium" or "high" ? NoLevels() : null;
+
+    private static void ProbeAnswers(OpenAiFake fake)
+    {
+        fake.Answers.Enqueue(OpenAiFake.Text("OK"));
+        fake.Answers.Enqueue(OpenAiFake.Calls(("call-1", "report_ready", "{}")));
+    }
+
+    [Fact]
+    public async Task A_400_for_low_gives_effort_levels_false_and_the_probe_asked_one_token_at_low_then_without_it()
+    {
+        var (check, fake) = Make();
+        RefuseLevels(fake);
+        ProbeAnswers(fake);
+
+        var report = await check.RunAsync();
+
+        Assert.False(report.EffortLevels);
+        Assert.True(report.Usable);
+        var probes = fake.Requests.Where(r => IsChat(r) && r.Json.TryGetProperty("max_tokens", out var m) && m.GetInt32() == 1
+            && EffortOf(r) is "low" or null).Select(EffortOf).ToList();
+        var probe = probes.Skip(probes.Count - 2).ToArray();
+        Assert.Equal(new string?[] { "low", null }, probe);
+    }
+
+    [Fact]
+    public async Task A_model_that_takes_low_gives_effort_levels_true()
+    {
+        var (check, fake) = Make();
+        ProbeAnswers(fake);
+
+        var report = await check.RunAsync();
+
+        Assert.True(report.EffortLevels);
+        Assert.Single(fake.Requests, r => IsChat(r) && EffortOf(r) == "low");
+    }
+
+    [Fact]
+    public async Task Another_error_leaves_effort_levels_unknown()
+    {
+        var (check, fake) = Make();
+        fake.Intercept = r => IsChat(r) && EffortOf(r) == "low" ? OpenAiFake.Error(500, new { error = new { message = "boom" } }) : null;
+        ProbeAnswers(fake);
+
+        Assert.Null((await check.RunAsync()).EffortLevels);
+    }
+
+    [Theory]
+    [InlineData("http://localhost:8000/v1", "Vllm")]
+    [InlineData("http://localhost:1234/v1", "LMStudio")]
+    public async Task A_dialect_without_reasoning_effort_sends_no_level_probe_and_leaves_it_unknown(string baseUrl, string dialect)
+    {
+        var (check, fake) = Make(baseUrl, dialect == "Vllm" ? EndpointDialect.Vllm : EndpointDialect.LMStudio);
+        ProbeAnswers(fake);
+
+        var report = await check.RunAsync();
+
+        Assert.Null(report.EffortLevels);
+        Assert.DoesNotContain(fake.Requests, r => IsChat(r) && EffortOf(r) == "low");
+    }
+
+    [Fact]
+    public async Task Reasoning_left_in_the_answer_text_ended_by_think_end_counts_as_thinking_when_off_qwen3_4b()
+    {
+        var (check, fake) = Make();
+        RefuseLevels(fake);
+        fake.Answers.Enqueue(OpenAiFake.Text("OK"));
+        fake.Answers.Enqueue(new FakeAnswer { ToolCalls = [("call-1", "report_ready", "{}")], Content = "Okay, the user wants a call.\n</think>\n\n" });
+
+        var report = await check.RunAsync();
+
+        Assert.True(report.ThinksWhenOff);
+        Assert.False(report.EffortLevels);
+    }
+
+    [Fact]
+    public async Task Effort_levels_round_trips_and_a_report_without_it_reads_as_null()
+    {
+        var (check, fake) = Make();
+        RefuseLevels(fake);
+        ProbeAnswers(fake);
+
+        var report = await check.RunAsync();
+
+        Assert.Contains("\"effortLevels\":false", report.ToJson());
+        Assert.False(EndpointReport.FromJson(report.ToJson()).EffortLevels);
+        var without = report.ToJson().Replace("\"effortLevels\":false,", "");
+        Assert.DoesNotContain("effortLevels", without);
+        Assert.Null(EndpointReport.FromJson(without).EffortLevels);
     }
 
     private static (EndpointCheck Check, OpenAiFake Fake) Listed(Dictionary<string, object?> fields)

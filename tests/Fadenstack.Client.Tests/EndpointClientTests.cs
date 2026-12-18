@@ -347,6 +347,110 @@ public class EndpointClientTests
         Assert.False(plain.TryGetProperty("reasoning_effort", out _)); // nothing asked, nothing sent
     }
 
+    // ---- thinking levels a model does not have (Ollama with qwen3) ----
+
+    // Ollama 0.17.1's answer to reasoning_effort "low" for qwen3 (measured 18 Dec 2026, also for "medium" and "high").
+    private static HttpResponseMessage NoLevels() => OpenAiFake.Error(400,
+        new { error = new { message = "think value \"low\" is not supported for this model", type = "api_error", param = (string?)null, code = (string?)null } });
+
+    private static string? EffortOf(FakeRequest request) =>
+        request.Json.TryGetProperty("reasoning_effort", out var effort) ? effort.GetString() : null;
+
+    private static List<FakeRequest> Chats(OpenAiFake fake) =>
+        fake.Requests.Where(r => r.Url.AbsolutePath.EndsWith("/chat/completions", StringComparison.Ordinal)).ToList();
+
+    private static ChatOptions Effort(ReasoningEffort effort) => new() { Reasoning = new ReasoningOptions { Effort = effort } };
+
+    [Theory]
+    [InlineData(ReasoningEffort.Low)]
+    [InlineData(ReasoningEffort.Medium)]
+    [InlineData(ReasoningEffort.High)]
+    [InlineData(ReasoningEffort.ExtraHigh)]
+    public async Task With_effort_levels_false_a_level_sends_no_field(ReasoningEffort effort)
+    {
+        var (client, fake) = Make(dialect: EndpointDialect.Ollama with { EffortLevels = false });
+
+        await StreamAsync(client, Effort(effort));
+
+        Assert.False(fake.Requests[0].Json.TryGetProperty("reasoning_effort", out _));
+    }
+
+    [Fact]
+    public async Task Off_sends_none_low_where_the_model_thinks_anyway_and_has_levels_and_nothing_where_it_has_none()
+    {
+        async Task<string?> Off(EndpointDialect dialect)
+        {
+            var (client, fake) = Make(dialect: dialect);
+            await StreamAsync(client, Effort(ReasoningEffort.None));
+            return EffortOf(fake.Requests[0]);
+        }
+
+        Assert.Equal("none", await Off(EndpointDialect.Ollama));
+        Assert.Equal("none", await Off(EndpointDialect.Ollama with { EffortLevels = false })); // qwen3:8b stops
+        Assert.Equal("low", await Off(EndpointDialect.Ollama with { ThinksWhenOff = true })); // gpt-oss
+        Assert.Null(await Off(EndpointDialect.Ollama with { ThinksWhenOff = true, EffortLevels = false })); // qwen3:4b
+    }
+
+    [Fact]
+    public async Task Streamed_the_refused_level_is_sent_once_more_without_the_field_and_never_again()
+    {
+        var (client, fake) = Make(dialect: EndpointDialect.Ollama);
+        fake.Intercept = r => EffortOf(r) is not null ? NoLevels() : null;
+        fake.Answers.Enqueue(OpenAiFake.Text("391"));
+        fake.Answers.Enqueue(OpenAiFake.Text("392"));
+
+        Assert.Equal("391", (await StreamAsync(client, Effort(ReasoningEffort.High))).Text);
+        Assert.Equal(new string?[] { "high", null }, Chats(fake).Select(EffortOf).ToArray());
+        Assert.True(client.EffortLevelsRefused);
+
+        Assert.Equal("392", (await StreamAsync(client, Effort(ReasoningEffort.Low))).Text);
+        Assert.Equal(new string?[] { "high", null, null }, Chats(fake).Select(EffortOf).ToArray());
+    }
+
+    [Fact]
+    public async Task Whole_answers_too()
+    {
+        var (client, fake) = Make(dialect: EndpointDialect.Ollama);
+        fake.Intercept = r => EffortOf(r) is not null ? NoLevels() : null;
+        fake.Answers.Enqueue(OpenAiFake.Text("391"));
+
+        var answer = await client.GetResponseAsync([new ChatMessage(ChatRole.User, "Hi")], Effort(ReasoningEffort.Medium));
+
+        Assert.Equal("391", answer.Text);
+        Assert.Equal(new string?[] { "medium", null }, Chats(fake).Select(EffortOf).ToArray());
+        Assert.True(client.EffortLevelsRefused);
+    }
+
+    [Fact]
+    public async Task It_is_not_sent_again_where_the_request_would_not_change_off_sends_none_nor_after_another_400()
+    {
+        var (off, offFake) = Make(dialect: EndpointDialect.Ollama);
+        offFake.Intercept = _ => NoLevels();
+        var refused = await Assert.ThrowsAsync<FadenstackApiException>(() => StreamAsync(off, Effort(ReasoningEffort.None)));
+        Assert.Equal(HttpStatusCode.BadRequest, refused.Status);
+        Assert.Single(Chats(offFake));
+        Assert.False(off.EffortLevelsRefused);
+
+        var (other, otherFake) = Make(dialect: EndpointDialect.Ollama);
+        otherFake.Intercept = _ => OpenAiFake.Error(400, new { error = new { message = "invalid request" } });
+        var invalid = await Assert.ThrowsAsync<FadenstackApiException>(() => StreamAsync(other, Effort(ReasoningEffort.Low)));
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.Status);
+        Assert.Single(Chats(otherFake));
+        Assert.False(other.EffortLevelsRefused);
+    }
+
+    [Fact]
+    public async Task A_second_refusal_after_the_retry_is_the_error()
+    {
+        var (client, fake) = Make(dialect: EndpointDialect.Ollama);
+        fake.Intercept = _ => NoLevels();
+
+        var e = await Assert.ThrowsAsync<FadenstackApiException>(() => StreamAsync(client, Effort(ReasoningEffort.Low)));
+
+        Assert.Equal(HttpStatusCode.BadRequest, e.Status);
+        Assert.Equal(2, Chats(fake).Count);
+    }
+
     [Fact]
     public async Task The_key_goes_in_the_dialects_header()
     {

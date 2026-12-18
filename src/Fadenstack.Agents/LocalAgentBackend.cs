@@ -53,8 +53,8 @@ internal sealed class LocalAgentBackend : IAgentBackend
 
     /// <summary>
     /// What the endpoint's dialect says about the thinking menu, for the profile's <c>ui.reasoning</c>: no level where the dialect
-    /// sends no thinking switch (F7); a note on Off where the check found the model thinks anyway (F10). Null: nothing to say, or
-    /// a host's own chat client (no dialect).
+    /// sends no thinking switch (F7); a note on Off where the check found the model thinks anyway (F10); only Auto and Off where
+    /// the model takes no level (<c>effort_levels: false</c>). Null: nothing to say, or a host's own chat client (no dialect).
     /// </summary>
     private Dictionary<string, object?>? ReasoningUi()
     {
@@ -66,12 +66,19 @@ internal sealed class LocalAgentBackend : IAgentBackend
         {
             return new Dictionary<string, object?> { ["offered"] = false };
         }
-        return _endpoint.Dialect.ThinksWhenOff || _report?.ThinksWhenOff == true
-            ? new Dictionary<string, object?>
-            {
-                ["thinks_when_off"] = _endpoint.Dialect.Thinking == ThinkingSwitch.ReasoningEffort ? "lowest" : "always",
-            }
-            : null;
+        var noLevels = _endpoint.Dialect.Thinking == ThinkingSwitch.ReasoningEffort
+            && (_endpoint.Dialect.EffortLevels == false || _report?.EffortLevels == false);
+        var ui = new Dictionary<string, object?>();
+        if (_endpoint.Dialect.ThinksWhenOff || _report?.ThinksWhenOff == true)
+        {
+            // Off sends the lowest level where the model has levels; with none it cannot stop.
+            ui["thinks_when_off"] = _endpoint.Dialect.Thinking == ThinkingSwitch.ReasoningEffort && !noLevels ? "lowest" : "always";
+        }
+        if (noLevels)
+        {
+            ui["effort_levels"] = false;
+        }
+        return ui.Count > 0 ? ui : null;
     }
 
     public AgentConnection Connection => AgentConnection.Standalone;
