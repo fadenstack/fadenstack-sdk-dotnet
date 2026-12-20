@@ -1,4 +1,4 @@
-# Copied unchanged from faden-agent-msoffice/skills/slide-design/faden.yaml (the Office agent's real skill); only this comment is added.
+# Copied unchanged from the Office agent's skills/slide-design/faden.yaml (its real skill); only this comment is added.
 title: Slide design
 tags: [powerpoint, presentations, design]
 activation: auto

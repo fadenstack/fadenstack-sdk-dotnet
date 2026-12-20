@@ -10,7 +10,7 @@ using Xunit;
 namespace Fadenstack.Architecture.Tests;
 
 /// <summary>
-/// A5 and A6 (fadenstack-dev sdk/52 §6, strict MVVM): a skin's code-behind holds view-only behaviour (focus, scrolling,
+/// A5 and A6 (design note sdk/52 §6, strict MVVM): a skin's code-behind holds view-only behaviour (focus, scrolling,
 /// animation), never logic, so each code-behind type's members are pinned in <c>codebehind-allowlist.json</c> and reviewed
 /// when they change; and a skin's XAML holds no text of its own -- every text comes from <c>UiStrings</c> through a binding.
 /// </summary>

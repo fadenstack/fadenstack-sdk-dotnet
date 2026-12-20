@@ -9,7 +9,7 @@ using static ArchUnitNET.Fluent.ArchRuleDefinition;
 namespace Fadenstack.Architecture.Tests;
 
 /// <summary>
-/// A2 and A3 (fadenstack-dev sdk/52 §6, strict MVVM): <c>Fadenstack.UI</c> holds the view models and depends on no UI
+/// A2 and A3 (design note sdk/52 §6, strict MVVM): <c>Fadenstack.UI</c> holds the view models and depends on no UI
 /// framework, and no view model shows a UI type in its API. View models expose bools, enums, numbers, strings and icon keys;
 /// the skins turn them into brushes, visibilities and images.
 /// </summary>

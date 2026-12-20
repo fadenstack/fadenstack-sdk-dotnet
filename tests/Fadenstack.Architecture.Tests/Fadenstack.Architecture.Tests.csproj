@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The architecture rules (fadenstack-dev sdk/52 §4 and §6, P5): layers, the light core, strict MVVM in the skins.
+  <!-- The architecture rules (design note sdk/52 §4 and §6, P5): layers, the light core, strict MVVM in the skins.
        net10.0-windows, so the WPF skin (net472; net8.0-windows) can be referenced and read; its rows are skipped elsewhere. -->
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>

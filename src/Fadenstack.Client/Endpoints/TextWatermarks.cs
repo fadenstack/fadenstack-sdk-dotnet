@@ -41,7 +41,7 @@ public sealed record EndpointWatermarkStatus
 }
 
 /// <summary>
-/// The sourced table by server type (sdk/51 F03 item 8), from fadenstack-dev <c>reports/AI Act marking in standalone tools.md</c>,
+/// The sourced table by server type (sdk/51 F03 item 8), from the project's report on AI Act marking in standalone tools,
 /// read 14 November 2026. Update the row and its source when a provider changes; never claim a mark the source does not give.
 /// </summary>
 internal static class TextWatermarks

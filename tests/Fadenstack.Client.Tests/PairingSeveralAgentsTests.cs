@@ -4,7 +4,7 @@ using Xunit;
 
 namespace Fadenstack.Client.Tests;
 
-/// <summary>One pairing for several agents (fadenstack-dev sdk/47): the wire, the local limits and the old-server fallback.</summary>
+/// <summary>One pairing for several agents (design note sdk/47): the wire, the local limits and the old-server fallback.</summary>
 public class PairingSeveralAgentsTests
 {
     private const string PairingCode = "PAIRING-SECRET-9f3a";

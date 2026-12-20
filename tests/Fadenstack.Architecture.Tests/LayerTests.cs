@@ -3,7 +3,7 @@ using Xunit;
 namespace Fadenstack.Architecture.Tests;
 
 /// <summary>
-/// A1 and A4 (fadenstack-dev sdk/52 §4): references point down only; a module never references another module or the UI
+/// A1 and A4 (design note sdk/52 §4): references point down only; a module never references another module or the UI
 /// layer; the UI layer references no module; heavy dependencies live in the module that needs them, so the core stays light
 /// enough for Outlook. Read twice: the project files (a reference the compiler drops still ships in the package) and the
 /// built assemblies (what the code really uses).

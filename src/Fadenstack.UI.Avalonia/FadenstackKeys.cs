@@ -35,7 +35,7 @@ public static class FadenstackKeys
 
     /// <summary>
     /// Outlines that identify a control (inputs, the composer, secondary buttons): at least 3:1 on Surface (WCAG 2.2
-    /// SC 1.4.11), darker than the console's MUI outline on purpose (fadenstack-dev desktop-agent/22 §3.1).
+    /// SC 1.4.11), darker than the console's MUI outline on purpose (design note desktop-agent/22 §3.1).
     /// </summary>
     public const string BorderStrong = P + "BorderStrong";
 

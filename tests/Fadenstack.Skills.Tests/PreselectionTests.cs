@@ -16,7 +16,7 @@ public class PreselectionTests
     private const string ActiveSlide = "=== ACTIVE SKILL: slide-design ===";
     private const string SlideBody = "One message per slide";
 
-    /// <summary>A folder of skills with the Office agent's real slide-design in it (copied from faden-agent-msoffice; see the Fixtures folder).</summary>
+    /// <summary>A folder of skills with the Office agent's real slide-design in it (copied from the Office agent; see the Fixtures folder).</summary>
     private static string SlideDesignIn(SkillFolders folders)
     {
         var target = Path.Combine(folders.Skills, "slide-design");

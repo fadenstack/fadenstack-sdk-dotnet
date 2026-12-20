@@ -1028,7 +1028,7 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
     /// sign out (the sign-in tokens stay; that is the host's call: <see cref="Auth.AgentTokenProvider.SignOutAsync"/>), and it
     /// leaves stores the host passed to their owner -- they may hold other people's data -- but says so: in its result and
     /// as a warning in the log, so a host never believes a person's data gone that its own store still keeps
-    /// (fadenstack-dev sdk/46 D-1). What the server keeps is for its operator to erase.
+    /// (design note sdk/46 D-1). What the server keeps is for its operator to erase.
     /// </summary>
     public Task<DataDeletion> DeleteMyDataAsync(CancellationToken cancellationToken = default) =>
         DeleteMyDataAsync(DataScope.ThisApp, cancellationToken);

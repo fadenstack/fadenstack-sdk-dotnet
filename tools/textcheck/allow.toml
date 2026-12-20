@@ -1,0 +1,7 @@
+# The text check's allow-list: hits a person checked against the code, each with its reason.
+
+[[allow]]
+rule = "absolute-words"
+path = "CHANGELOG.md"
+text = "never in a public issue"
+reason = "Where to report a vulnerability (SECURITY.md), not a claim about what the software does. Checked 21 Dec 2026."
