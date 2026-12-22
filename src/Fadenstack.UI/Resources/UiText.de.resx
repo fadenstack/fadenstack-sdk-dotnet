@@ -2893,6 +2893,12 @@
   <data name="MyDataEarlierServer" xml:space="preserve">
     <value>Eine frühere Serververbindung</value>
   </data>
+  <data name="MyDataSetAside" xml:space="preserve">
+    <value>Beiseitegelegte frühere Daten</value>
+  </data>
+  <data name="MyDataSetAsideDetail" xml:space="preserve">
+    <value>Nicht geöffnet, da die Daten zu einer anderen Anmeldung gehören können. Mit Haken wird alles davon entfernt. Chats: {0}</value>
+  </data>
   <data name="MyDataIdentityChats" xml:space="preserve">
     <value>Chats: {0}</value>
   </data>
@@ -2939,12 +2945,16 @@
     <value>Erneut prüfen</value>
   </data>
   <data name="EarlierDataSetAside" xml:space="preserve">
-    <value>Frühere Daten auf diesem Gerät gehören möglicherweise zu mehr als einer Anmeldung. Diese Daten wurden beiseitegelegt, nicht geöffnet und nicht gelöscht. Hier beginnen Sie neu. Wo die Daten liegen, steht in der Hilfe.</value>
-    <comment>Chat notice (top strip, one text, no title): earlier data on this device was set aside, not opened or deleted; the Help says where it is</comment>
+    <value>Frühere Daten auf diesem Gerät gehören möglicherweise zu mehr als einer Anmeldung. Diese Daten wurden beiseitegelegt, nicht geöffnet und nicht gelöscht. Wo die Daten liegen und wie Sie sie löschen, steht in der Hilfe.</value>
+    <comment>Chat notice (top strip, one text, no title): earlier data on this device was set aside, not opened or deleted; the Help says how to find or delete it</comment>
   </data>
   <data name="EarlierDataSetAsideDismiss" xml:space="preserve">
     <value>OK</value>
     <comment>The button of that notice: the person has seen it (same word as MyDataDismiss)</comment>
+  </data>
+  <data name="EarlierDataOtherAddress" xml:space="preserve">
+    <value>Auf diesem Gerät liegen frühere Daten zu einer anderen Serveradresse. Sie wurden nicht geöffnet und nicht gelöscht. Wie Sie die Daten öffnen oder löschen, steht in der Hilfe.</value>
+    <comment>Chat notice (top strip, one text, no title): earlier data for another server address is on this device, not opened or deleted; the Help says how to open or delete it</comment>
   </data>
   <data name="StopEverything" xml:space="preserve">
     <value>Alles stoppen</value>

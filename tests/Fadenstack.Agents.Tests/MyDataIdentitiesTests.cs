@@ -158,7 +158,7 @@ public sealed class MyDataIdentitiesTests : IDisposable
     }
 
     [Theory]
-    [InlineData("u-1")] // the identity in use: its own removal is the plain one
+    [InlineData("<in use>")] // the identity in use: its own removal is the plain one
     [InlineData(@"..\u-2")]
     [InlineData("../u-2")]
     [InlineData("nobody")]
@@ -167,11 +167,12 @@ public sealed class MyDataIdentitiesTests : IDisposable
         using var agent = AgentA();
         await agent.StartAsync();
         Seed();
-        Chats("u-1", Gateway.Slug, 2);
+        Chats(Gateway.Kept("u-1"), Gateway.Slug, 2);
+        var name = folder == "<in use>" ? Gateway.PersonSegment("u-1") : folder;
 
-        await Assert.ThrowsAsync<ArgumentException>(() => agent.DeleteMyDataAsync(DataScope.AllApps, new[] { new MyDataIdentity(folder) }));
+        await Assert.ThrowsAsync<ArgumentException>(() => agent.DeleteMyDataAsync(DataScope.AllApps, new[] { new MyDataIdentity(name) }));
 
-        Assert.True(Has("u-1"));
+        Assert.True(Has(Gateway.Kept("u-1")));
         Assert.True(Has("u-2"));
         Assert.True(Has("standalone"));
     }
@@ -257,7 +258,7 @@ public sealed class MyDataIdentitiesTests : IDisposable
 
         await agent.StartAsync();
 
-        Assert.Equal(new Uri("https://faden.test/"), MyDataApps.Recorded(FadenstackPaths.UserFolder("u-1"), AppA).Server);
+        Assert.Equal(new Uri("https://faden.test/"), MyDataApps.Recorded(Gateway.PersonFolder("u-1"), AppA).Server);
     }
 
     private sealed class Store : ITokenStore
@@ -286,25 +287,42 @@ public sealed class MyDataIdentitiesTests : IDisposable
         await Assert.ThrowsAsync<ArgumentException>(() => AgentTokenProvider.ForgetAsync(store, new Uri("/relative", UriKind.Relative), Gateway.Slug));
     }
 
-    [Fact]
-    public async Task The_listing_skips_folders_that_were_set_aside_and_folders_that_hold_the_shared_marker()
+    [Theory]
+    [InlineData(DataScope.ThisApp)]
+    [InlineData(DataScope.AllApps)]
+    public async Task Set_aside_and_marked_folders_are_offered_on_their_own_last_and_go_whole(DataScope scope)
     {
+        // Earlier data the SDK left unopened stays in reach of "Remove my data", in either scope (GDPR Art. 17; OWASP ASVS 5.0 V14).
         using var agent = AgentA();
         await agent.StartAsync();
         Chats("u-2", Gateway.Slug, 2);
+        MyDataApps.TryRecord(FadenstackPaths.UserFolder("u-2"), AppA, Gateway.Slug, DateTimeOffset.UtcNow, server: Earlier);
         var users = Path.Combine(FadenstackPaths.DataRoot, "users");
-        foreach (var name in new[] { "aside.20261201T000000Z.u-9", "u-8" })
+        foreach (var name in new[] { "aside.20261201T000000Z.u-9", "aside.20261202T000000Z.shared", "u-8" })
         {
-            var sessions = Path.Combine(users, name, "sessions", Gateway.Slug);
+            var sessions = Path.Combine(users, name, "sessions", AgentB); // another app's chats: still offered, the data is not opened
             Directory.CreateDirectory(sessions);
             File.WriteAllText(Path.Combine(sessions, "s0.jsonl"), "{}\n");
         }
         File.WriteAllText(Path.Combine(users, "u-8", "shared-folder.marker"), "marker");
 
-        var listed = await agent.MyDataIdentitiesAsync(DataScope.AllApps);
+        var listed = await agent.MyDataIdentitiesAsync(scope);
 
-        Assert.Equal(new[] { "u-2" }, listed.Select(i => i.Folder));
-        await Assert.ThrowsAsync<ArgumentException>(() => agent.DeleteMyDataAsync(DataScope.AllApps, new[] { new MyDataIdentity("u-8") }));
-        Assert.True(File.Exists(Path.Combine(users, "u-8", "sessions", Gateway.Slug, "s0.jsonl")));
+        Assert.Equal("u-2", listed[0].Folder);
+        Assert.False(listed[0].IsSetAside);
+        var aside = listed.Skip(1).ToList();
+        Assert.Equal(new[] { "aside.20261201T000000Z.u-9", "aside.20261202T000000Z.shared", "u-8" }, aside.Select(i => i.Folder).OrderBy(f => f, StringComparer.Ordinal));
+        Assert.All(aside, i => Assert.True(i.IsSetAside));
+        Assert.All(aside, i => Assert.Null(i.Server));
+        Assert.All(aside, i => Assert.Equal(1, i.Chats));
+        Assert.All(aside, i => Assert.False(i.SharesSignInWithCurrent));
+
+        var removed = await agent.DeleteMyDataAsync(scope, new[] { new MyDataIdentity("u-8"), new MyDataIdentity("aside.20261202T000000Z.shared") });
+
+        Assert.Equal(2, removed.OtherIdentitiesRemoved);
+        Assert.False(Directory.Exists(Path.Combine(users, "u-8")));
+        Assert.False(Directory.Exists(Path.Combine(users, "aside.20261202T000000Z.shared")));
+        Assert.True(File.Exists(Path.Combine(users, "aside.20261201T000000Z.u-9", "sessions", AgentB, "s0.jsonl"))); // not ticked: stays
+        Assert.True(Has("u-2"));
     }
 }

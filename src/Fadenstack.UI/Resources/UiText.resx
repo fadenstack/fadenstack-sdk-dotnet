@@ -3234,6 +3234,14 @@
     <value>An earlier server connection</value>
     <comment>An identity in the list whose server address was never recorded (data from before 0.3.1)</comment>
   </data>
+  <data name="MyDataSetAside" xml:space="preserve">
+    <value>Earlier data set aside</value>
+    <comment>An identity in the list: earlier data the SDK set aside unopened, because it may belong to another sign-in</comment>
+  </data>
+  <data name="MyDataSetAsideDetail" xml:space="preserve">
+    <value>Not opened, as it may belong to another sign-in. If you tick it, all of it is removed. Chats: {0}</value>
+    <comment>Under set-aside data: not opened because it may belong to another sign-in; a tick removes all of it; {0} its number of chats</comment>
+  </data>
   <data name="MyDataIdentityChats" xml:space="preserve">
     <value>Chats: {0}</value>
     <comment>Under an identity: {0} its number of chats</comment>
@@ -3295,12 +3303,16 @@
     <comment>The button under the turned-off notice: reads the agent's profile again</comment>
   </data>
   <data name="EarlierDataSetAside" xml:space="preserve">
-    <value>Earlier data on this device may belong to more than one sign-in. It was set aside, not opened or deleted. You start fresh here. The Help says where it is.</value>
-    <comment>Chat notice (top strip, one text, no title): earlier data on this device was set aside, not opened or deleted; the Help says where it is</comment>
+    <value>Earlier data on this device may belong to more than one sign-in. It was set aside, not opened or deleted. To find or delete it, see the Help.</value>
+    <comment>Chat notice (top strip, one text, no title): earlier data on this device was set aside, not opened or deleted; the Help says how to find or delete it</comment>
   </data>
   <data name="EarlierDataSetAsideDismiss" xml:space="preserve">
     <value>OK</value>
     <comment>The button of that notice: the person has seen it (same word as MyDataDismiss)</comment>
+  </data>
+  <data name="EarlierDataOtherAddress" xml:space="preserve">
+    <value>This device has earlier data for another server address. It was not opened or deleted. To open or delete it, see the Help.</value>
+    <comment>Chat notice (top strip, one text, no title): earlier data for another server address is on this device, not opened or deleted; the Help says how to open or delete it</comment>
   </data>
   <data name="StopEverything" xml:space="preserve">
     <value>Stop everything</value>

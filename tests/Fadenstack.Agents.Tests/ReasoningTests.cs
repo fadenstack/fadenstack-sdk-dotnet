@@ -300,7 +300,7 @@ public class ReasoningTests : IDisposable
         using var second = Plain(new Gateway { Principal = Principal }).Build();
         await second.StartAsync();
         Assert.Equal(ReasoningLevel.High, second.ReasoningChoice);
-        Assert.True(File.Exists(Path.Combine(_temporary, "data", "users", "u-1", "preferences", "reasoning.json")));
+        Assert.True(File.Exists(Path.Combine(_temporary, "data", "users", Gateway.PersonSegment("u-1"), "preferences", "reasoning.json")));
         Assert.Equal(ReasoningLevel.High, (await second.StartSessionAsync()).Reasoning);
     }
 
@@ -320,7 +320,7 @@ public class ReasoningTests : IDisposable
     [Fact]
     public async Task Each_agent_keeps_its_own_choice()
     {
-        var file = Path.Combine(_temporary, "data", "users", "u-1", "preferences", "reasoning.json");
+        var file = Path.Combine(_temporary, "data", "users", Gateway.PersonSegment("u-1"), "preferences", "reasoning.json");
         using (var first = Plain(new Gateway { Principal = Principal }).Build())
         {
             await first.SetReasoningAsync(ReasoningLevel.High);
@@ -347,7 +347,7 @@ public class ReasoningTests : IDisposable
     [Fact]
     public async Task A_damaged_file_means_no_choice()
     {
-        var folder = FadenstackPaths.User("u-1", "preferences");
+        var folder = FadenstackPaths.User(Gateway.Kept("u-1"), "preferences");
         File.WriteAllText(Path.Combine(folder, "reasoning.json"), "{not json");
         using var agent = Plain(new Gateway { Principal = Principal }).Build();
         await agent.StartAsync();
@@ -360,6 +360,6 @@ public class ReasoningTests : IDisposable
         using var agent = Plain(new Gateway { Principal = Principal }).Build();
         await agent.SetReasoningAsync(ReasoningLevel.High);
         await agent.DeleteMyDataAsync();
-        Assert.False(File.Exists(Path.Combine(_temporary, "data", "users", "u-1", "preferences", "reasoning.json")));
+        Assert.False(File.Exists(Path.Combine(_temporary, "data", "users", Gateway.PersonSegment("u-1"), "preferences", "reasoning.json")));
     }
 }

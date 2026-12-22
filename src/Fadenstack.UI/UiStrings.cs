@@ -458,6 +458,12 @@ public sealed class UiStrings
     /// <summary>The button of that notice: "OK".</summary>
     public string EarlierDataSetAsideDismiss => Text();
 
+    /// <summary>
+    /// The notice at the top of the chat: earlier data for another server address is on this device, not opened or deleted; the Help says how
+    /// to open or delete it (one text, no title, the button of <see cref="EarlierDataSetAsideDismiss"/>).
+    /// </summary>
+    public string EarlierDataOtherAddress => Text();
+
     /// <summary>The emergency stop's accessible name.</summary>
     public string StopEverything => Text();
 
@@ -2551,6 +2557,12 @@ public sealed class UiStrings
     public string MyDataOwnAi => Text();
 
     public string MyDataEarlierServer => Text();
+
+    /// <summary>An identity in the list that is earlier data the SDK set aside unopened (<see cref="MyDataIdentity.IsSetAside"/>).</summary>
+    public string MyDataSetAside => Text();
+
+    /// <summary>Under set-aside data: why it was not opened, that a tick removes all of it, and its number of chats.</summary>
+    public string MyDataSetAsideDetail(int chats) => Fill(chats);
 
     public string MyDataIdentityChats(int chats) => Fill(chats);
 

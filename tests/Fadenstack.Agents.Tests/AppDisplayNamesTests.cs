@@ -38,7 +38,7 @@ public sealed class AppDisplayNamesTests : IDisposable
         }
     }
 
-    private static string Person => FadenstackPaths.UserFolder("u-1");
+    private static string Person => Gateway.PersonFolder("u-1");
 
     private static FadenstackAgent Agent(Gateway gateway, AppDescription app) => gateway.Builder().DescribeApp(app).Build();
 

@@ -73,18 +73,22 @@ public sealed class MyDataIdentityChoice : ObservableObject
     public MyDataIdentity Identity { get; }
 
     /// <summary>
-    /// The app's own name for it (<see cref="MyDataSettingsViewModel.IdentityName"/>), else "Your own AI" (a further person's with a number),
-    /// the server's host (and port, when not the default), or "An earlier server connection".
+    /// "Earlier data set aside" for data the SDK set aside unopened; else the app's own name for it (<see cref="MyDataSettingsViewModel.IdentityName"/>),
+    /// else "Your own AI" (a further person's with a number), the server's host (and port, when not the default), or "An earlier server connection".
     /// </summary>
     public string Name
     {
         get
         {
+            var s = _strings();
+            if (Identity.IsSetAside)
+            {
+                return s.MyDataSetAside;
+            }
             if (_name?.Invoke(Identity) is { } named)
             {
                 return named;
             }
-            var s = _strings();
             return Identity.IsOwnAi ? s.MyDataOwnAi
                 : Identity.Server is { } server ? (server.IsDefaultPort ? server.Host : server.Host + ":" + server.Port.ToString(System.Globalization.CultureInfo.InvariantCulture))
                 : s.MyDataEarlierServer;
@@ -97,6 +101,10 @@ public sealed class MyDataIdentityChoice : ObservableObject
         get
         {
             var s = _strings();
+            if (Identity.IsSetAside)
+            {
+                return s.MyDataSetAsideDetail(Identity.Chats);
+            }
             return Identity.LastSeen is { } seen
                 ? s.MyDataIdentityChatsUsed(Identity.Chats, seen.ToLocalTime().ToString("d", s.FormatCulture))
                 : s.MyDataIdentityChats(Identity.Chats);

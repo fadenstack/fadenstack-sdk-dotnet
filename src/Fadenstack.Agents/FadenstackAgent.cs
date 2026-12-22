@@ -176,31 +176,62 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
     /// <summary>
     /// True when the SDK set earlier data of this person's id aside, and the app has not yet shown that to the person. It happens when
     /// an older version kept the data of two ids in one folder, or a folder could not be told to belong to this id. The SDK moved that
-    /// folder as it was, without opening it, and started a fresh one. Check it after <see cref="StartAsync"/>, show a notice once, then
-    /// call <see cref="AcknowledgeEarlierDataSetAside"/>. False when nobody is signed in, or when nothing was set aside.
+    /// folder as it was, without opening it, and started a fresh one. Check it after <see cref="StartAsync"/>, show a notice, then
+    /// call <see cref="AcknowledgeEarlierDataSetAside"/>. Each app shows it: an OK in one app does not answer for another (apps tell
+    /// themselves apart by their name, <see cref="AgentBuilder.DescribeApp"/>). False when nobody is signed in, when nothing was set aside,
+    /// or once "Remove my data" took what was set aside.
     /// </summary>
     public bool EarlierDataSetAside =>
-        ProfileOrNull?.Principal is { } principal && File.Exists(PersonFolderPreparer.NoticeFile(FadenstackPaths.UserFolder(principal.UserId)));
+        ProfileOrNull?.Principal is { } principal && Untold(PersonFolderPreparer.NoticeFile(FadenstackPaths.UserFolder(principal.UserId)))
+        && PersonFolderPreparer.SetAsideLeft(Path.Combine(FadenstackPaths.DataRoot, "users"));
 
-    /// <summary>
-    /// Says the person has seen the notice (<see cref="EarlierDataSetAside"/>): removes the flag, so the property is false from now on.
-    /// It does nothing when there is no flag, and it never touches the set-aside folder.
-    /// </summary>
-    public void AcknowledgeEarlierDataSetAside()
+    // Whether the notice flag is there and this app has not told the person of it yet.
+    private bool Untold(string flag) => File.Exists(flag) && !File.Exists(PersonFolderPreparer.ToldFile(flag, AppName));
+
+    // Notes that this app told the person of the notice; where that fails, the notice shows again at the next start.
+    private void Told(Func<string, string> flagOf)
     {
         if (ProfileOrNull?.Principal is not { } principal)
         {
             return;
         }
+        var flag = flagOf(FadenstackPaths.UserFolder(principal.UserId));
+        if (!File.Exists(flag))
+        {
+            return;
+        }
         try
         {
-            File.Delete(PersonFolderPreparer.NoticeFile(FadenstackPaths.UserFolder(principal.UserId)));
+            PersonFolderPreparer.MarkTold(flag, AppName);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            // The flag stays; the notice shows again at the next start.
+            // The notice shows again at the next start.
         }
     }
+
+    /// <summary>
+    /// Says the person has seen the notice (<see cref="EarlierDataSetAside"/>) in this app: the property is false from now on for this app,
+    /// and other apps still show it. It does nothing when there is no notice, and it never touches the set-aside folder.
+    /// </summary>
+    public void AcknowledgeEarlierDataSetAside() => Told(PersonFolderPreparer.NoticeFile);
+
+    /// <summary>
+    /// True when this server's person started in a new folder while earlier data of the same user id is on the device for another server
+    /// address: the folder an earlier version kept, whose app records name only other servers, or a folder of the same id keyed by another
+    /// address. The SDK did not open or delete it; "Remove my data" offers it, named by the address its records name. Check it after <see cref="StartAsync"/>, show a notice, then call
+    /// <see cref="AcknowledgeEarlierDataOtherAddress"/>. Each app shows it, as <see cref="EarlierDataSetAside"/>. False when nobody is
+    /// signed in, when there is no such data, or once "Remove my data" took it.
+    /// </summary>
+    public bool EarlierDataOtherAddress =>
+        ProfileOrNull?.Principal is { } principal && Untold(PersonFolderPreparer.OtherAddressNoticeFile(FadenstackPaths.UserFolder(principal.UserId)))
+        && PersonFolderPreparer.OtherAddressLeft(FadenstackPaths.DataRoot, principal.UserId);
+
+    /// <summary>
+    /// Says the person has seen the notice (<see cref="EarlierDataOtherAddress"/>) in this app: the property is false from now on for this
+    /// app, and other apps still show it. It does nothing when there is no notice, and it never touches the other data.
+    /// </summary>
+    public void AcknowledgeEarlierDataOtherAddress() => Told(PersonFolderPreparer.OtherAddressNoticeFile);
 
     /// <summary>The tools the agent runs, with their effective classes, once started.</summary>
     public IReadOnlyList<AgentTool> Tools => _tools;
@@ -386,7 +417,7 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
                 // The server too, so another identity's "Remove my data" can name this one by its address (0.3.1); none for the own AI.
                 // And the app's own folders (0.3.1-rc.4), so a removal from another identity or app knows them.
                 MyDataApps.TryRecord(FadenstackPaths.UserFolder(person.UserId), AppName, Slug, Clock(), RecordedDisplayNames(profile.Name), SignInServer,
-                    _settings.PersonFolders, _settings.ExportedFolders);
+                    _settings.PersonFolders, _settings.ExportedFolders, _settings.Backend.ServerClient?.Options.ServerUrl);
             }
             _tools = tools;
             _profile = profile;
@@ -1202,6 +1233,7 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
                 // The apps' own folders go on their own first, so one still in use leaves only itself (0.3.1-rc.4).
                 var folder = FadenstackPaths.UserFolder(principal.UserId);
                 (removed, left) = PersonFolders.RemoveWhole(folder, MyDataApps.AllAppFolders(folder, _settings.PersonFolders));
+                ForgetFolderIfGone(principal.UserId, folder);
             }
             Log.DataDeleted(Logger, removed);
             var deletion = new DataDeletion(removed, _settings.Sessions is not null, _settings.ApprovalStore is not null) { Scope = DataScope.AllApps, PersonFoldersLeft = left };
@@ -1222,6 +1254,18 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
 
     // This app's part (DataScope.ThisApp). From a gateway that names no user, the shared folders of an older SDK: this agent's
     // sessions, "Allow always" and thinking level only (MyDataPlan.NoUser); the other agents' data and the shared preferences stay.
+    /// <summary>
+    /// Once the person's folder went, the next use decides it again (<see cref="PersonFolderPreparer.Forget"/>): an earlier folder kept in
+    /// place that another server's app made anew is not taken up without its records (OWASP ASVS 5.0 V8.2.2).
+    /// </summary>
+    private static void ForgetFolderIfGone(string userId, string folder)
+    {
+        if (!Directory.Exists(folder))
+        {
+            PersonFolderPreparer.Forget(FadenstackPaths.DataRoot, userId);
+        }
+    }
+
     private DataDeletion DeleteThisAppsData(AgentPrincipal? principal)
     {
         try
@@ -1249,6 +1293,7 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
                 var folder = FadenstackPaths.UserFolder(principal.UserId);
                 plan = MyDataApps.Plan(folder, AppName, Slug, _settings.PersonFolders);
                 (removed, left) = MyDataApps.Remove(folder, AppName, plan);
+                ForgetFolderIfGone(principal.UserId, folder);
             }
             Log.DataDeleted(Logger, removed);
             if (plan.OwnAgents.Contains(Slug, StringComparer.Ordinal))

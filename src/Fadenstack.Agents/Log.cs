@@ -62,6 +62,10 @@ internal static partial class Log
         Message = "The earlier sessions and approvals could not move into the user's own folder ({ErrorType}); they stay where they are")]
     internal static partial void DataAdoptionFailed(ILogger logger, string errorType);
 
+    [LoggerMessage(EventId = 2100, Level = LogLevel.Information,
+        Message = "The earlier shared sessions and approvals ({Folders} folders) were set aside unopened: no record names their server")]
+    internal static partial void DataSetAside(ILogger logger, int folders);
+
     [LoggerMessage(EventId = 2006, Level = LogLevel.Information,
         Message = "The user's data on this device was exported: {Agents} agents, {Sessions} sessions, {Approvals} approvals, {Unreadable} unreadable")]
     internal static partial void DataExported(ILogger logger, int agents, int sessions, int approvals, int unreadable);

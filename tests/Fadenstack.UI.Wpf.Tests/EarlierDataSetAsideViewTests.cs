@@ -37,7 +37,7 @@ public class EarlierDataSetAsideViewTests
 
     [Theory]
     [MemberData(nameof(Each))]
-    public void The_chat_shows_the_strip_with_its_text_and_button_and_the_button_hides_it_and_removes_the_flag(string language) => Sta.Run(() =>
+    public void The_chat_shows_the_strip_with_its_text_and_button_and_the_button_hides_it_for_this_app(string language) => Sta.Run(() =>
     {
         var user = "set-aside-" + Guid.NewGuid().ToString("N");
         var folder = FadenstackPaths.UserFolder(user);
@@ -67,12 +67,53 @@ public class EarlierDataSetAsideViewTests
         Assert.Equal(strings.EarlierDataSetAsideDismiss, button.Content);
         Assert.Equal(strings.EarlierDataSetAsideDismiss, AutomationProperties.GetName(button));
         Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(text));
-        Assert.True(File.Exists(Path.Combine(folder, "notices", "earlier-data-set-aside")));
+        var kept = FadenstackPaths.UserFolder(FadenstackPaths.ServerUserId(new Uri("https://demo.invalid"), user)); // the folder keyed by the server
+        Assert.True(File.Exists(Path.Combine(kept, "notices", "earlier-data-set-aside")));
 
         button.Command.Execute(null);
         view.UpdateLayout();
 
         Assert.Equal(Visibility.Collapsed, notice.Visibility);
-        Assert.False(File.Exists(Path.Combine(folder, "notices", "earlier-data-set-aside")));
+        Assert.True(File.Exists(Path.Combine(kept, "notices", "earlier-data-set-aside"))); // it stays for the person's other apps
+    });
+
+    [Theory]
+    [MemberData(nameof(Each))]
+    public void Earlier_data_for_another_address_shows_its_own_strip_and_the_button_hides_it_for_this_app(string language) => Sta.Run(() =>
+    {
+        var user = "other-address-" + Guid.NewGuid().ToString("N");
+        FadenstackPaths.User(FadenstackPaths.ServerUserId(new Uri("https://other.invalid"), user)); // the same id, under another address
+        var broker = new ApprovalBroker();
+        using var agent = FadenstackAgent.CreateBuilder()
+            .UseServer(new Uri("https://demo.invalid"), new StaticTokenProvider("demo"), o => o.HttpClient = new HttpClient(new Server { User = user }))
+            .UseAgent("word").UseSessionStore(new MemorySessionStore()).UseApprovalStore(new MemoryApprovalStore()).UseApprovals(broker).Build();
+        var chat = new AgentChatViewModel(agent, broker, new WpfDispatcher(), new AgentChatOptions
+        {
+            AutomaticLanguage = new System.Globalization.CultureInfo(language), Preferences = new MemoryPreferenceStore(), RenderInterval = TimeSpan.Zero,
+        });
+        chat.InitializeAsync().GetAwaiter().GetResult();
+        var view = new ChatView { DataContext = chat, Width = 420, Height = 560 };
+        view.Measure(new Size(420, 560));
+        view.Arrange(new Rect(0, 0, 420, 560));
+        view.UpdateLayout();
+        var strings = chat.Strings;
+        var notice = (Border)view.FindName("EarlierDataOtherAddressNotice");
+        var text = (TextBlock)view.FindName("EarlierDataOtherAddressText");
+        var button = (Button)view.FindName("EarlierDataOtherAddressDismiss");
+
+        Assert.Equal(Visibility.Visible, notice.Visibility);
+        Assert.Equal(Visibility.Collapsed, ((Border)view.FindName("EarlierDataSetAsideNotice")).Visibility); // nothing was set aside
+        Assert.Equal(strings.EarlierDataOtherAddress, text.Text);
+        Assert.Equal(strings.EarlierDataSetAsideDismiss, button.Content);
+        Assert.Equal(strings.EarlierDataSetAsideDismiss, AutomationProperties.GetName(button));
+        Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(text));
+        var kept = FadenstackPaths.UserFolder(FadenstackPaths.ServerUserId(new Uri("https://demo.invalid"), user));
+        Assert.True(File.Exists(Path.Combine(kept, "notices", "earlier-data-other-address")));
+
+        button.Command.Execute(null);
+        view.UpdateLayout();
+
+        Assert.Equal(Visibility.Collapsed, notice.Visibility);
+        Assert.True(File.Exists(Path.Combine(kept, "notices", "earlier-data-other-address"))); // it stays for the person's other apps
     });
 }

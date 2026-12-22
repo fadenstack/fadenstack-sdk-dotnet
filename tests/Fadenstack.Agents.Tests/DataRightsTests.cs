@@ -100,7 +100,7 @@ public class DataRightsTests : IDisposable
         using var agent = Plain(new Gateway { Principal = Principal }).Build();
         await agent.StartAsync();
         var mine = await agent.StartSessionAsync();
-        await Seed("u-1", "other-agent", "s9", "hello from another agent", approval: true);
+        await Seed(Gateway.Kept("u-1"), "other-agent", "s9", "hello from another agent", approval: true);
         await Seed("u-2", Gateway.Slug, "s1", "somebody else's secret");
         await agent.ApprovalStore.AddAsync(Gateway.Slug, new StoredApproval("stamp", ToolClass.Write, DateTimeOffset.UtcNow));
         KeepAToken();
@@ -179,7 +179,7 @@ public class DataRightsTests : IDisposable
     {
         using var agent = Plain(new Gateway { Principal = Principal }).Build();
         await agent.StartAsync();
-        SeedPersonsFiles("u-1");
+        SeedPersonsFiles(Gateway.Kept("u-1"));
         SeedPersonsFiles("u-2");
 
         var zip = new MemoryStream();
@@ -254,14 +254,14 @@ public class DataRightsTests : IDisposable
         var session = await agent.StartSessionAsync();
         await session.SendAsync("Hi");
         await agent.ApprovalStore.AddAsync(Gateway.Slug, new StoredApproval("stamp", ToolClass.Write, DateTimeOffset.UtcNow));
-        await Seed("u-1", "other-agent", "s9", "also mine");
+        await Seed(Gateway.Kept("u-1"), "other-agent", "s9", "also mine");
         await Seed("u-2", Gateway.Slug, "s1", "somebody else's");
         KeepAToken();
 
         var deletion = await agent.DeleteMyDataAsync(DataScope.AllApps); // every app's: the whole folder
 
         Assert.False(deletion.HostStoresLeft); // the SDK's own stores: nothing left anywhere
-        Assert.False(Directory.Exists(Data("users", "u-1")));
+        Assert.False(Directory.Exists(Gateway.PersonFolder("u-1")));
         Assert.True(File.Exists(Data("users", "u-2", "sessions", Gateway.Slug, "s1.jsonl")));
         Assert.Equal(TokenSecret, File.ReadAllText(Data("tokens", "agent.bin")));
         Assert.Empty(await agent.ListSessionsAsync());
@@ -318,14 +318,14 @@ public class DataRightsTests : IDisposable
     public async Task A_host_removal_that_fails_never_keeps_the_sdks_data()
     {
         // The SDK's removal runs first (GDPR Art. 17): a host callback that throws comes after it, and its error reaches the caller.
-        await Seed("u-1", "other-agent", "s9", "also mine");
+        await Seed(Gateway.Kept("u-1"), "other-agent", "s9", "also mine");
         using var agent = Plain(new Gateway { Principal = Principal })
             .UseHostData((_, _) => throw new InvalidOperationException("the host's store is locked")).Build();
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => agent.DeleteMyDataAsync(DataScope.AllApps));
 
         Assert.Equal("the host's store is locked", error.Message);
-        Assert.False(Directory.Exists(Data("users", "u-1")));
+        Assert.False(Directory.Exists(Gateway.PersonFolder("u-1")));
     }
 
     [Fact]
@@ -369,11 +369,12 @@ public class DataRightsTests : IDisposable
     {
         using var agent = Plain(new Gateway { Principal = """{"tenant_id":"t","user_id":"../..","agent_id":"a"}""" }).Build();
         await agent.StartSessionAsync();
-        Assert.True(Directory.Exists(Data("users", FadenstackPaths.UserSegment("../.."))));
+        Assert.True(Directory.Exists(Gateway.PersonFolder("../..")));
+        Assert.Equal(Data("users"), Path.GetDirectoryName(Gateway.PersonFolder("../..")));
 
         await agent.DeleteMyDataAsync();
 
-        Assert.False(Directory.Exists(Data("users", FadenstackPaths.UserSegment("../.."))));
+        Assert.False(Directory.Exists(Gateway.PersonFolder("../..")));
         Assert.True(Directory.Exists(Data()));
     }
 

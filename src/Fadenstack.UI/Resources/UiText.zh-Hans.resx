@@ -2893,6 +2893,14 @@
   <data name="MyDataEarlierServer" xml:space="preserve">
     <value>以前的服务器连接</value>
   </data>
+  <data name="MyDataSetAside" xml:space="preserve">
+    <value>Earlier data set aside</value>
+    <comment>TODO-WRITER: English stand-in, translation needed</comment>
+  </data>
+  <data name="MyDataSetAsideDetail" xml:space="preserve">
+    <value>Not opened, as it may belong to another sign-in. If you tick it, all of it is removed. Chats: {0}</value>
+    <comment>TODO-WRITER: English stand-in, translation needed</comment>
+  </data>
   <data name="MyDataIdentityChats" xml:space="preserve">
     <value>聊天：{0}</value>
   </data>
@@ -2939,12 +2947,16 @@
     <value>重新检查</value>
   </data>
   <data name="EarlierDataSetAside" xml:space="preserve">
-    <value>此设备上的早期数据可能属于多个登录账户。这些数据已被搁置，未被打开或删除。您将在此重新开始。数据所在位置请参见帮助。</value>
-    <comment>Chat notice (top strip, one text, no title): earlier data on this device was set aside, not opened or deleted; the Help says where it is</comment>
+    <value>此设备上的早期数据可能属于多个登录账户。这些数据已被搁置，未被打开或删除。如需查找或删除，请参见帮助。</value>
+    <comment>Chat notice (top strip, one text, no title): earlier data on this device was set aside, not opened or deleted; the Help says how to find or delete it</comment>
   </data>
   <data name="EarlierDataSetAsideDismiss" xml:space="preserve">
     <value>确定</value>
     <comment>The button of that notice: the person has seen it (same word as MyDataDismiss)</comment>
+  </data>
+  <data name="EarlierDataOtherAddress" xml:space="preserve">
+    <value>此设备上有另一个服务器地址的早期数据。这些数据未被打开或删除。如需打开或删除，请参见帮助。</value>
+    <comment>Chat notice (top strip, one text, no title): earlier data for another server address is on this device, not opened or deleted; the Help says how to open or delete it</comment>
   </data>
   <data name="StopEverything" xml:space="preserve">
     <value>全部停止</value>

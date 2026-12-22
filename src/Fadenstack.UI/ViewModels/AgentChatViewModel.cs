@@ -50,6 +50,8 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
     private bool _isReady;
     private bool _earlierDataSetAside;
     private bool _earlierDataSetAsideSeen;
+    private bool _earlierDataOtherAddress;
+    private bool _earlierDataOtherAddressSeen;
     private bool _isBusy;
     private Opening? _opening; // the chat picked last while it is read; a later pick ("new chat", another chat, deleting it) drops it
     private bool _isHistoryOpen;
@@ -94,6 +96,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         _agent.TurnedOffChanged += OnAgentTurnedOffChanged;
         CheckAgainCommand = new AsyncRelayCommand(CheckAgainAsync);
         DismissEarlierDataSetAsideCommand = new RelayCommand(DismissEarlierDataSetAside);
+        DismissEarlierDataOtherAddressCommand = new RelayCommand(DismissEarlierDataOtherAddress);
         Grants = new GrantsViewModel(agent, approvals, dispatcher, _strings, Stop, () => _session, async () => { await StartBypassAsync(); });
         ContentLogging = new ContentLoggingBandViewModel(ContentLoggingSource.For(agent), dispatcher, () => Strings, _options.Clock);
         Grants.BypassEnded += OnBypassEnded;
@@ -515,6 +518,48 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>
+    /// Earlier data of this person's user id is on the device for another server address (<see cref="FadenstackAgent.EarlierDataOtherAddress"/>):
+    /// the chat shows <see cref="EarlierDataOtherAddressText"/> in a strip at the top, with one button
+    /// (<see cref="DismissEarlierDataOtherAddressCommand"/>). Read once the agent has started; false again once the person dismissed it.
+    /// </summary>
+    public bool IsEarlierDataOtherAddress => _earlierDataOtherAddress;
+
+    /// <summary>The strip's text, in the panel's language. It names nothing of the data.</summary>
+    public string EarlierDataOtherAddressText => Strings.EarlierDataOtherAddress;
+
+    /// <summary>The label of the strip's button ("OK").</summary>
+    public string EarlierDataOtherAddressDismissText => Strings.EarlierDataSetAsideDismiss;
+
+    /// <summary>
+    /// The strip's button: the person has seen the notice. It removes the SDK's flag and hides the strip. If the flag cannot be removed
+    /// (an I/O or access error), the strip is hidden for this run anyway, and it shows again at the next start.
+    /// </summary>
+    public IRelayCommand DismissEarlierDataOtherAddressCommand { get; }
+
+    private void DismissEarlierDataOtherAddress()
+    {
+        _earlierDataOtherAddressSeen = true;
+        try
+        {
+            _agent.AcknowledgeEarlierDataOtherAddress();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // the flag stays; the strip is hidden for this run and shows again at the next start
+        }
+        SetEarlierDataOtherAddress(false);
+    }
+
+    private void SetEarlierDataOtherAddress(bool value)
+    {
+        if (_earlierDataOtherAddress != value)
+        {
+            _earlierDataOtherAddress = value;
+            OnPropertyChanged(nameof(IsEarlierDataOtherAddress));
+        }
+    }
+
     /// <summary>The composer takes input: the chat is ready and the agent is not off.</summary>
     public bool IsInputEnabled => _isReady && !IsAgentOff;
 
@@ -896,6 +941,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
             await _agent.StartAsync();
             // the SDK set the flag during its start, after it adopted the person's stores: this is the first moment it can be read
             SetEarlierDataSetAside(!_earlierDataSetAsideSeen && _agent.EarlierDataSetAside);
+            SetEarlierDataOtherAddress(!_earlierDataOtherAddressSeen && _agent.EarlierDataOtherAddress);
             await RefreshGrantsAsync();
             var profile = _agent.Profile;
             _profile = profile;
@@ -1739,6 +1785,8 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CheckAgainText));
         OnPropertyChanged(nameof(EarlierDataSetAsideText));
         OnPropertyChanged(nameof(EarlierDataSetAsideDismissText));
+        OnPropertyChanged(nameof(EarlierDataOtherAddressText));
+        OnPropertyChanged(nameof(EarlierDataOtherAddressDismissText));
         foreach (var turn in Turns)
         {
             turn.Retext(strings);

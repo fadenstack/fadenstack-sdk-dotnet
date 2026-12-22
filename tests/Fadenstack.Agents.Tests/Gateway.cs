@@ -10,6 +10,21 @@ namespace Fadenstack.Agents.Tests;
 public sealed class Gateway
 {
     public const string Slug = "docs-assistant";
+
+    /// <summary>The address the tests' agents use.</summary>
+    public static readonly Uri Address = new("https://faden.test");
+
+    /// <summary>
+    /// The user id as the SDK keeps it for this gateway's person <paramref name="serverGiven"/> (the server's key in front), which names the
+    /// person's folder (OWASP ASVS 5.0 V8.2.2).
+    /// </summary>
+    public static string Kept(string serverGiven) => Fadenstack.Storage.FadenstackPaths.ServerUserId(Address, serverGiven);
+
+    /// <summary>The folder of this gateway's person <paramref name="serverGiven"/>.</summary>
+    public static string PersonFolder(string serverGiven) => Fadenstack.Storage.FadenstackPaths.UserFolder(Kept(serverGiven));
+
+    /// <summary>That folder's name below <c>users</c>.</summary>
+    public static string PersonSegment(string serverGiven) => Path.GetFileName(PersonFolder(serverGiven));
     public const string Chat = "/v1/agents/docs-assistant/chat/completions";
 
     /// <summary>The test tools' contract, with the classes they declare (<c>stamp</c> has no risk: unclassified).</summary>

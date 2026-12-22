@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using Fadenstack.Auth;
@@ -117,9 +118,11 @@ public static class FadenstackPaths
     }
 
     /// <summary>
-    /// The person's folder (<c>DataRoot/users/&lt;name&gt;</c>), not created. The name follows the SDK's own rule: an id of 1 to 64 lowercase
-    /// letters, digits, <c>-</c> and <c>_</c> is its own name, any other id gets a name with a hash of the exact id, and a further own-AI
-    /// person's folder is <c>standalone.&lt;name&gt;</c>. An app asks here instead of keeping its own copy of the rule.
+    /// The person's folder (<c>DataRoot/users/&lt;name&gt;</c>), not created. The name follows the SDK's own rule: a server's person
+    /// (<see cref="ServerUserId"/>) has <c>s.&lt;server key&gt;.&lt;name&gt;</c>, or the folder an earlier version kept when every app record in
+    /// it names this server; for the name, an id of 1 to 64 lowercase letters, digits, <c>-</c> and <c>_</c> is its own name, any other id
+    /// gets a name with a hash of the exact id, and a further own-AI person's folder is <c>standalone.&lt;name&gt;</c>. An app asks here
+    /// instead of keeping its own copy of the rule.
     /// </summary>
     /// <param name="userId">The person's id as the SDK keeps it: the profile's <c>Principal.UserId</c>.</param>
     public static string UserFolder(string userId) => Path.Combine(DataRoot, "users", UserSegment(userId));
@@ -142,7 +145,7 @@ public static class FadenstackPaths
 
     /// <summary>
     /// Whether a folder name below <c>users</c> is an own-AI person's. A plain id has no dot, and any other server user's folder starts
-    /// with <c>h.</c> or <c>governed.</c>, so no server's user has one.
+    /// with <c>s.</c>, <c>h.</c> or <c>governed.</c>, so no server's user has one.
     /// </summary>
     internal static bool IsStandaloneFolder(string name) =>
         string.Equals(name, StandaloneUserId, StringComparison.Ordinal) || name.StartsWith(StandaloneUserId + ".", StringComparison.Ordinal);
@@ -156,13 +159,101 @@ public static class FadenstackPaths
     /// AI's chats, keys and skills with it, and could delete them with "Remove my data". Such an id gets <see cref="GovernedMarker"/>
     /// in front, so its folder is <c>users/governed.standalone/</c> (see <see cref="UserSegment"/>). So does an id that already starts
     /// with the marker (sdk 0.3.1-rc.4; the lanes session's review, 21 Nov): a server id that is literally <c>governed:standalone</c>
-    /// would otherwise get that same folder; it gets <c>users/governed.governed_standalone/</c>. Any other id stays as it is.
+    /// would otherwise get that same folder; it gets <c>users/governed.governed_standalone/</c>. So does an id that starts with
+    /// <see cref="ServerMarker"/>, which only the SDK puts in front of a server's id (<see cref="ServerUserId"/>). Any other id stays as it is.
     /// </summary>
     internal static string GovernedUserId(string userId) =>
+        userId.StartsWith(ServerMarker, StringComparison.Ordinal) ? GovernedMarker + userId : EarlierGovernedUserId(userId);
+
+    /// <summary>
+    /// <see cref="GovernedUserId"/> as versions before the server key had it: the id an earlier version kept for a server's user, whose
+    /// folder (<see cref="IdSegment"/>) a server's person may keep in place. Ids that start with <see cref="ServerMarker"/> were not marked then.
+    /// </summary>
+    internal static string EarlierGovernedUserId(string userId) =>
         string.Equals(SafeName(userId), StandaloneUserId, StringComparison.OrdinalIgnoreCase) || userId.StartsWith(GovernedMarker, StringComparison.Ordinal)
             || userId.StartsWith(StandaloneMarker, StringComparison.OrdinalIgnoreCase)
             ? GovernedMarker + userId
             : userId;
+
+    /// <summary>The server's own user id from one the profile's reader kept (<see cref="GovernedUserId"/> puts one marker in front, or none).</summary>
+    internal static string ServerGivenUserId(string keptByReader) =>
+        keptByReader.StartsWith(GovernedMarker, StringComparison.Ordinal) ? keptByReader.Substring(GovernedMarker.Length) : keptByReader;
+
+    /// <summary>What stands in front of a server's person's id as the SDK keeps it: <c>s.&lt;server key&gt;.&lt;user id&gt;</c> (<see cref="ServerUserId"/>).</summary>
+    internal const string ServerMarker = "s.";
+
+    /// <summary>The length of a server key: 24 lowercase hex characters, 96 bits of a SHA-256.</summary>
+    internal const int ServerKeyLength = 24;
+
+    /// <summary>
+    /// The key of a server on this device, the same in the TypeScript and Python SDKs: the first 24 lowercase hex characters of the SHA-256
+    /// of its address as <see cref="NormalServer"/> writes it (UTF-8). Two servers that give a person the same user id get separate folders
+    /// by it (OWASP ASVS 5.0 V8.2.2: a person's data stays apart per identity, and a server chooses the user ids it gives).
+    /// </summary>
+    /// <param name="server">The gateway address that gives the profile and so names the person: the client's <c>ServerUrl</c>, never its <c>ApiUrl</c>.</param>
+    /// <exception cref="ArgumentException">Not an absolute http or https address.</exception>
+    public static string ServerKey(Uri server) => PersonFolderPreparer.Sha256Hex(NormalServer(server)).Substring(0, ServerKeyLength);
+
+    /// <summary>
+    /// A server's address as its key reads it: scheme and host in lower case (a name in ASCII, as <see cref="Uri.IdnHost"/> gives it; an IPv6
+    /// address in brackets), the port only when it is not the scheme's default, the path without trailing slashes; no user info, query or
+    /// fragment. <c>https://Example.COM:443/</c> reads <c>https://example.com</c>.
+    /// </summary>
+    /// <exception cref="ArgumentException">Not an absolute http or https address.</exception>
+    internal static string NormalServer(Uri server)
+    {
+        if (server is null)
+        {
+            throw new ArgumentNullException(nameof(server));
+        }
+        if (!server.IsAbsoluteUri || (server.Scheme != Uri.UriSchemeHttps && server.Scheme != Uri.UriSchemeHttp))
+        {
+            throw new ArgumentException("A server's absolute http or https address is required.", nameof(server));
+        }
+        var host = server.HostNameType == UriHostNameType.IPv6 ? server.Host : server.IdnHost;
+        var port = server.IsDefaultPort ? "" : ":" + server.Port.ToString(CultureInfo.InvariantCulture);
+        return server.Scheme.ToLowerInvariant() + "://" + host.ToLowerInvariant() + port + server.AbsolutePath.TrimEnd('/');
+    }
+
+    /// <summary>
+    /// The id the SDK keeps for the user <paramref name="userId"/> of <paramref name="server"/>: <c>s.&lt;server key&gt;.&lt;user id&gt;</c>. A profile's
+    /// <c>Principal.UserId</c> holds it once the SDK has read the profile, and an app passes it to <c>McpServerStore.ForUser</c>,
+    /// <c>WebSearchStore.ForUser</c> and <c>McpHost.UseUserAsync</c>. An app that knows only the server's own id (a sign-in without a profile)
+    /// makes it here: the server's id alone would open the folder an earlier version kept for that id, whichever server gave it.
+    /// </summary>
+    /// <param name="server">The gateway address that gives the profile and so names the person: the client's <c>ServerUrl</c>, never its <c>ApiUrl</c>.</param>
+    /// <param name="userId">The user id the server gave.</param>
+    /// <exception cref="ArgumentException">No user id, or not an absolute http or https address.</exception>
+    public static string ServerUserId(Uri server, string userId)
+    {
+        if (string.IsNullOrEmpty(userId))
+        {
+            throw new ArgumentException("A user id is required.", nameof(userId));
+        }
+        return ServerMarker + ServerKey(server) + "." + userId;
+    }
+
+    /// <summary>Whether <paramref name="userId"/> is a server's person's id as the SDK keeps it (<see cref="ServerUserId"/>); then its key and the server's own id.</summary>
+    internal static bool TryServerUser(string userId, out string key, out string serverGiven)
+    {
+        key = serverGiven = "";
+        var dot = ServerMarker.Length + ServerKeyLength;
+        if (userId is null || userId.Length <= dot + 1 || !userId.StartsWith(ServerMarker, StringComparison.Ordinal) || userId[dot] != '.')
+        {
+            return false;
+        }
+        for (var i = ServerMarker.Length; i < dot; i++)
+        {
+            var c = userId[i];
+            if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')))
+            {
+                return false;
+            }
+        }
+        key = userId.Substring(ServerMarker.Length, ServerKeyLength);
+        serverGiven = userId.Substring(dot + 1);
+        return true;
+    }
 
     /// <summary>The longest id that keeps its own name as its folder: 64 characters of <c>a-z</c>, <c>0-9</c>, <c>-</c> and <c>_</c>.</summary>
     private const int PlainIdMaxLength = 64;
@@ -189,14 +280,25 @@ public static class FadenstackPaths
     }
 
     /// <summary>
-    /// The folder name of a user below <c>users/</c>. A plain id (<see cref="IsPlainId"/>) is its own name. Any other id gets
+    /// The folder name of a user below <c>users/</c>. A server's person (<see cref="ServerUserId"/>) gets <see cref="NewServerSegment"/>, or the
+    /// folder an earlier version kept for the server's id when every app record in it names this server (decided once per process,
+    /// <see cref="PersonFolderPreparer.ServerSegment"/>). Any other id: <see cref="IdSegment"/>.
+    /// </summary>
+    internal static string UserSegment(string userId) =>
+        TryServerUser(userId, out var key, out var serverGiven) ? PersonFolderPreparer.ServerSegment(DataRoot, userId, key, serverGiven) : IdSegment(userId);
+
+    /// <summary>The folder of a server's person that no earlier version made: <c>s.&lt;server key&gt;.</c> and the server's id by <see cref="IdSegment"/>'s rule for a name.</summary>
+    internal static string NewServerSegment(string key, string serverGiven) => ServerMarker + key + "." + HashedOrPlain(serverGiven);
+
+    /// <summary>
+    /// The folder name of an id that is not a server's person's as the SDK keeps it now. A plain id (<see cref="IsPlainId"/>) is its own name. Any other id gets
     /// <c>h.</c>, the first 20 lowercase hex characters of the SHA-256 of the id exactly as given (UTF-8), a dot, and its
     /// <see cref="SafeName"/> cut to 64 characters (a space left at the end becomes <c>_</c>): one folder per exact id, so ids that differ only in
     /// letter case, or in a dot against an underscore, never share one. An id that starts with <see cref="GovernedMarker"/> gets
     /// <c>governed.</c> and the same rule applied to the rest; one that starts with <see cref="StandaloneMarker"/> (a further own-AI
     /// person) gets <c>standalone.</c> and the same rule. No plain id has a dot, so no name here equals another id's.
     /// </summary>
-    internal static string UserSegment(string userId) =>
+    internal static string IdSegment(string userId) =>
         userId.StartsWith(GovernedMarker, StringComparison.Ordinal) ? "governed." + HashedOrPlain(userId.Substring(GovernedMarker.Length))
         : userId.StartsWith(StandaloneMarker, StringComparison.Ordinal) ? "standalone." + HashedOrPlain(userId.Substring(StandaloneMarker.Length))
         : HashedOrPlain(userId);
