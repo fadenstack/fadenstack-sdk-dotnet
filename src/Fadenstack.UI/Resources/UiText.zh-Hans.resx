@@ -2876,12 +2876,10 @@
     <value>以前的服务器连接</value>
   </data>
   <data name="MyDataSetAside" xml:space="preserve">
-    <value>Earlier data set aside</value>
-    <comment>TODO-WRITER: English stand-in, translation needed</comment>
+    <value>已搁置的早期数据</value>
   </data>
   <data name="MyDataSetAsideDetail" xml:space="preserve">
-    <value>Not opened, as it may belong to another sign-in. If you tick it, all of it is removed. Chats: {0}</value>
-    <comment>TODO-WRITER: English stand-in, translation needed</comment>
+    <value>未打开，因为这些数据可能属于其他登录账户。勾选后，将全部删除。聊天：{0}</value>
   </data>
   <data name="MyDataIdentityChats" xml:space="preserve">
     <value>聊天：{0}</value>

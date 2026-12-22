@@ -55,7 +55,6 @@ public class UiStringsTests
     /// </summary>
     private static readonly HashSet<string> AwaitingTranslation = new(StringComparer.Ordinal)
     {
-        "MyDataSetAside", "MyDataSetAsideDetail",
     };
 
     public static TheoryData<string> Translations() => new() { "de", "fr", "es", "zh-Hans" };
