@@ -35,14 +35,17 @@ public sealed class AgentResource
     }
 
     /// <summary>
-    /// The principal as the SDK keeps it: the user id with this server's key in front (<see cref="FadenstackPaths.ServerUserId"/>, from the
-    /// client's <c>ApiUrl</c>, else its <c>ServerUrl</c>), so two servers that give the same user id never share the person's data on the
-    /// device (OWASP ASVS 5.0 V8.2.2). The id the server gave stays in <see cref="AgentPrincipal.ServerUserId"/>; the SDK sends neither.
+    /// The principal as the SDK keeps it: the user id with the key of the gateway that names the person in front (the client's
+    /// <c>ServerUrl</c>, <see cref="FadenstackPaths.ServerUserId"/>), so two servers that give the same user id never share the person's data
+    /// on the device (OWASP ASVS 5.0 V8.2.2). An app's record that names the client's <c>ApiUrl</c> counts as this server's too
+    /// (<see cref="PersonFolderPreparer.AlsoThisServer"/>). The id the server gave stays in <see cref="AgentPrincipal.ServerUserId"/>; the SDK
+    /// sends neither.
     /// </summary>
     private AgentPrincipal Kept(AgentPrincipal principal)
     {
         var given = FadenstackPaths.ServerGivenUserId(principal.UserId);
-        return principal with { UserId = FadenstackPaths.ServerUserId(_transport.ApiUrl, given), ServerUserId = given };
+        PersonFolderPreparer.AlsoThisServer(_transport.ServerUrl, _transport.ApiUrl);
+        return principal with { UserId = FadenstackPaths.ServerUserId(_transport.ServerUrl, given), ServerUserId = given };
     }
 
     /// <summary>

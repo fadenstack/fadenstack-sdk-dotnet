@@ -41,10 +41,21 @@ public sealed class ServerPersonTests : IDisposable
         }
     }
 
-    private static FadenstackAgent On(Uri server) => FadenstackAgent.CreateBuilder()
-        .UseServer(server, new StaticTokenProvider("agent-token"), o => o.HttpClient = new HttpClient(new Gateway { Principal = Principal }.Server))
+    private static readonly Uri ApiOfA = new("https://api.a.example/backend");
+
+    private static FadenstackAgent On(Uri server, Uri? api = null) => FadenstackAgent.CreateBuilder()
+        .UseServer(server, new StaticTokenProvider("agent-token"), o =>
+        {
+            o.HttpClient = new HttpClient(new Gateway { Principal = Principal }.Server);
+            o.ApiUrl = api;
+        })
         .UseAgent(Gateway.Slug)
         .Build();
+
+    private static string Users => Path.Combine(FadenstackPaths.DataRoot, "users");
+
+    private static string[] RecordFiles(string folder) =>
+        Directory.GetFiles(Path.Combine(folder, "apps"), "*.json").Select(f => Path.GetFileName(f)!).OrderBy(f => f, StringComparer.Ordinal).ToArray();
 
     [Fact]
     public async Task The_kept_id_names_the_server_and_the_servers_own_id_stays_beside_it()
@@ -56,6 +67,76 @@ public sealed class ServerPersonTests : IDisposable
         Assert.Equal("s." + FadenstackPaths.ServerKey(A) + ".u-1", principal.UserId);
         Assert.Equal("u-1", principal.ServerUserId);
         Assert.Equal(("t-1", "a-1"), (principal.TenantId, principal.AgentId));
+    }
+
+    [Fact]
+    public async Task The_key_comes_from_the_gateway_address_that_names_the_person_never_from_the_api_address()
+    {
+        // One person on one server, from an app that sets an API address and one that does not, has one folder.
+        using var withApi = On(A, ApiOfA);
+        await withApi.StartAsync();
+        PersonFolderPreparer.ResetForTests();
+        using var without = On(A);
+        await without.StartAsync();
+
+        Assert.Equal("s." + FadenstackPaths.ServerKey(A) + ".u-1", withApi.Profile.Principal!.UserId);
+        Assert.Equal(withApi.Profile.Principal.UserId, without.Profile.Principal!.UserId);
+    }
+
+    [Fact]
+    public async Task An_earlier_folder_with_records_of_the_api_and_the_gateway_address_is_kept_in_place()
+    {
+        var earlier = Path.Combine(Users, "u-1");
+        EarlierFolder(earlier, ApiOfA.AbsoluteUri); // an app of an earlier version that set the API address recorded that one
+        File.WriteAllText(Path.Combine(earlier, "apps", "desktop.json"), "{\"app\":\"Desktop\",\"server\":\"https://a.example/\"}");
+        using var agent = On(A, ApiOfA);
+
+        await agent.StartAsync();
+
+        Assert.Equal(earlier, FadenstackPaths.UserFolder(agent.Profile.Principal!.UserId));
+        Assert.Empty(Directory.GetDirectories(Users, "aside.*"));
+        Assert.False(agent.EarlierDataSetAside);
+    }
+
+    [Fact]
+    public async Task Without_its_api_address_an_app_cannot_tell_such_a_record_is_this_servers_and_sets_the_folder_aside()
+    {
+        var earlier = Path.Combine(Users, "u-1");
+        EarlierFolder(earlier, ApiOfA.AbsoluteUri);
+        File.WriteAllText(Path.Combine(earlier, "apps", "desktop.json"), "{\"app\":\"Desktop\",\"server\":\"https://a.example/\"}");
+        using var agent = On(A);
+
+        await agent.StartAsync();
+
+        Assert.NotEqual(earlier, FadenstackPaths.UserFolder(agent.Profile.Principal!.UserId));
+        Assert.Single(Directory.GetDirectories(Users, "aside.*"));
+        Assert.True(agent.EarlierDataSetAside);
+    }
+
+    [Theory]
+    [InlineData(null, true)] // no record: set aside
+    [InlineData("https://b.example/", false)] // another server's only: untouched
+    public async Task The_folder_is_decided_on_the_earlier_records_before_this_app_writes_its_own(string? server, bool setAside)
+    {
+        var earlier = Path.Combine(Users, "u-1");
+        EarlierFolder(earlier, server ?? "");
+        if (server is null)
+        {
+            Directory.Delete(Path.Combine(earlier, "apps"), true);
+            Directory.CreateDirectory(Path.Combine(earlier, "apps"));
+        }
+        var before = RecordFiles(earlier);
+        using var agent = On(A);
+
+        await agent.StartAsync();
+
+        var folder = FadenstackPaths.UserFolder(agent.Profile.Principal!.UserId);
+        var left = setAside ? Assert.Single(Directory.GetDirectories(Users, "aside.*")) : earlier;
+        Assert.Equal(!setAside, Directory.Exists(earlier));
+        Assert.Equal(before, RecordFiles(left)); // this app's record went to the person's own folder, never into the earlier one
+        Assert.NotEqual(earlier, folder);
+        Assert.NotEmpty(RecordFiles(folder));
+        Assert.Equal(setAside, agent.EarlierDataSetAside);
     }
 
     [Fact]

@@ -189,7 +189,7 @@ public static class FadenstackPaths
     /// of its address as <see cref="NormalServer"/> writes it (UTF-8). Two servers that give a person the same user id get separate folders
     /// by it (OWASP ASVS 5.0 V8.2.2: a person's data stays apart per identity, and a server chooses the user ids it gives).
     /// </summary>
-    /// <param name="server">The address the app connects to: the client's <c>ApiUrl</c>, else its <c>ServerUrl</c>.</param>
+    /// <param name="server">The gateway address that gives the profile and so names the person: the client's <c>ServerUrl</c>, never its <c>ApiUrl</c>.</param>
     /// <exception cref="ArgumentException">Not an absolute http or https address.</exception>
     public static string ServerKey(Uri server) => PersonFolderPreparer.Sha256Hex(NormalServer(server)).Substring(0, ServerKeyLength);
 
@@ -220,7 +220,7 @@ public static class FadenstackPaths
     /// <c>WebSearchStore.ForUser</c> and <c>McpHost.UseUserAsync</c>. An app that knows only the server's own id (a sign-in without a profile)
     /// makes it here: the server's id alone would open the folder an earlier version kept for that id, whichever server gave it.
     /// </summary>
-    /// <param name="server">The address the app connects to: the client's <c>ApiUrl</c>, else its <c>ServerUrl</c>.</param>
+    /// <param name="server">The gateway address that gives the profile and so names the person: the client's <c>ServerUrl</c>, never its <c>ApiUrl</c>.</param>
     /// <param name="userId">The user id the server gave.</param>
     /// <exception cref="ArgumentException">No user id, or not an absolute http or https address.</exception>
     public static string ServerUserId(Uri server, string userId)

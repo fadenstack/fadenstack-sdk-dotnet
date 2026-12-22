@@ -172,6 +172,20 @@ public class ServerFolderTests : IDisposable
     }
 
     [Fact]
+    public void A_record_of_the_api_address_counts_as_this_servers_once_the_client_said_so()
+    {
+        var api = new Uri("https://api.a.example/backend/");
+        var earlier = Earlier("u-1", "https://api.a.example/backend", "https://a.example/");
+        PersonFolderPreparer.AlsoThisServer(A, api);
+        PersonFolderPreparer.AlsoThisServer(A, A); // the same address: nothing to add
+
+        Assert.Equal(earlier, FadenstackPaths.User(FadenstackPaths.ServerUserId(A, "u-1")));
+        Assert.Empty(Aside());
+        // The API address never keys a folder of its own, and counts for this gateway only.
+        Assert.Equal(PersonFolderPreparer.EarlierRecords.OtherServers, PersonFolderPreparer.RecordsOf(earlier, FadenstackPaths.ServerKey(B)));
+    }
+
+    [Fact]
     public void Another_server_that_gives_the_same_id_never_opens_or_moves_that_folder()
     {
         var earlier = Earlier("u-1", "https://a.example");

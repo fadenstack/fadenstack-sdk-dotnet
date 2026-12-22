@@ -32,6 +32,7 @@ internal static class PersonFolderPreparer
 
     /// <summary>The folder chosen for each server's person, by data root and id: decided once per process, so one run never splits a person's data.</summary>
     private static readonly Dictionary<string, string> Chosen = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, HashSet<string>> AlsoKeys = new(StringComparer.Ordinal);
 
     /// <summary>The folder of the app records in a person's folder (<c>MyDataApps.Folder</c> in Fadenstack.Agents).</summary>
     internal const string AppRecordsFolder = "apps";
@@ -54,6 +55,43 @@ internal static class PersonFolderPreparer
         {
             Done.Clear();
             Chosen.Clear();
+            AlsoKeys.Clear();
+        }
+    }
+
+    /// <summary>
+    /// An app's record that names <paramref name="also"/> (the client's API address) counts as a record of <paramref name="server"/> (the
+    /// gateway address that keys the person's folder): an app of an earlier version recorded the API address when one was set. Told before
+    /// the person's folder is first decided (the profile is read first).
+    /// </summary>
+    internal static void AlsoThisServer(Uri server, Uri also)
+    {
+        var key = FadenstackPaths.ServerKey(server);
+        var other = FadenstackPaths.ServerKey(also);
+        if (string.Equals(key, other, StringComparison.Ordinal))
+        {
+            return;
+        }
+        lock (Gate)
+        {
+            if (!AlsoKeys.TryGetValue(key, out var keys))
+            {
+                AlsoKeys[key] = keys = new HashSet<string>(StringComparer.Ordinal);
+            }
+            keys.Add(other);
+        }
+    }
+
+    /// <summary>Whether a record that names the server of <paramref name="recorded"/> is a record of the server keyed <paramref name="key"/>.</summary>
+    private static bool IsThisServer(string recorded, string key)
+    {
+        if (string.Equals(recorded, key, StringComparison.Ordinal))
+        {
+            return true;
+        }
+        lock (Gate)
+        {
+            return AlsoKeys.TryGetValue(key, out var keys) && keys.Contains(recorded);
         }
     }
 
@@ -126,7 +164,10 @@ internal static class PersonFolderPreparer
         Mixed,
     }
 
-    /// <summary>Which servers the app records in <paramref name="folder"/> name, measured against the key <paramref name="key"/>.</summary>
+    /// <summary>
+    /// Which servers the app records in <paramref name="folder"/> name, measured against the key <paramref name="key"/> and the addresses
+    /// that count as the same server (<see cref="AlsoThisServer"/>).
+    /// </summary>
     internal static EarlierRecords RecordsOf(string folder, string key)
     {
         var apps = Path.Combine(folder, AppRecordsFolder);
@@ -151,7 +192,7 @@ internal static class PersonFolderPreparer
             {
                 unknown = true;
             }
-            else if (string.Equals(FadenstackPaths.ServerKey(server), key, StringComparison.Ordinal))
+            else if (IsThisServer(FadenstackPaths.ServerKey(server), key))
             {
                 mine = true;
             }
