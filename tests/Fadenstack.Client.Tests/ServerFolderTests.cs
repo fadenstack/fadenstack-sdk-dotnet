@@ -185,6 +185,31 @@ public class ServerFolderTests : IDisposable
         Assert.Equal(PersonFolderPreparer.EarlierRecords.OtherServers, PersonFolderPreparer.RecordsOf(earlier, FadenstackPaths.ServerKey(B)));
     }
 
+    [Theory]
+    [InlineData("https://api.a.example/backend", "https://a.example/", "ThisServer")] // an unknown API address, this gateway
+    [InlineData(null, "https://a.example", "ThisServer")]
+    [InlineData("not an address", "https://a.example/", "ThisServer")]
+    [InlineData("https://a.example/", "https://a.example/ ", "ThisServer")] // a padded gateway names none
+    [InlineData("https://api.a.example/backend", "https://b.example/", "OtherServers")]
+    [InlineData("https://api.a.example/backend", null, "OtherServers")] // 0.3.4: the API address only
+    [InlineData(null, "ftp://a.example/", "Mixed")] // names no server at all
+    public void A_record_of_this_gateway_counts_as_this_servers_whatever_API_address_it_names(string? server, string? gateway, string expected)
+    {
+        var folder = Path.Combine(Users, "u-1");
+        var fields = new List<string> { "\"app\":\"Office\"" };
+        if (server is not null)
+        {
+            fields.Add("\"server\":\"" + server + "\"");
+        }
+        if (gateway is not null)
+        {
+            fields.Add("\"gateway\":\"" + gateway + "\"");
+        }
+        Put(folder, Path.Combine("apps", "office.json"), "{" + string.Join(",", fields) + "}");
+
+        Assert.Equal(expected, PersonFolderPreparer.RecordsOf(folder, FadenstackPaths.ServerKey(A)).ToString());
+    }
+
     [Fact]
     public void Earlier_data_whose_records_name_only_another_server_flags_the_other_address_notice_and_stays_unopened()
     {

@@ -415,7 +415,7 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
                 // The server too, so another identity's "Remove my data" can name this one by its address (0.3.1); none for the own AI.
                 // And the app's own folders (0.3.1-rc.4), so a removal from another identity or app knows them.
                 MyDataApps.TryRecord(FadenstackPaths.UserFolder(person.UserId), AppName, Slug, Clock(), RecordedDisplayNames(profile.Name), SignInServer,
-                    _settings.PersonFolders, _settings.ExportedFolders);
+                    _settings.PersonFolders, _settings.ExportedFolders, _settings.Backend.ServerClient?.Options.ServerUrl);
             }
             _tools = tools;
             _profile = profile;

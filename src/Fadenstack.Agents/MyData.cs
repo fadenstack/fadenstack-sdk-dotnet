@@ -146,6 +146,13 @@ internal static class MyDataApps
         public string? Server { get; set; }
 
         /// <summary>
+        /// The gateway address of that server (the client's <c>ServerUrl</c>, 0.3.5 and later), which keys the person's folder. Another app
+        /// that does not know this app's API address still knows the record is its server's. An older SDK reading the file ignores it.
+        /// </summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Gateway { get; set; }
+
+        /// <summary>
         /// The folders the app keeps for itself in the person's folder (<c>AgentBuilder.UsePersonFolders</c>, 0.3.1-rc.4 and
         /// later; the latest start's), so a removal from another identity or another app knows them. An older SDK ignores it.
         /// </summary>
@@ -168,7 +175,7 @@ internal static class MyDataApps
     /// </summary>
     internal static void TryRecord(string personFolder, string app, string agent, DateTimeOffset now,
         IReadOnlyDictionary<string, string>? displayNames = null, Uri? server = null, IReadOnlyList<string>? personFolders = null,
-        IReadOnlyList<string>? exportedFolders = null)
+        IReadOnlyList<string>? exportedFolders = null, Uri? gateway = null)
     {
         try
         {
@@ -185,6 +192,10 @@ internal static class MyDataApps
             if (server is not null)
             {
                 record.Server = server.AbsoluteUri;
+            }
+            if (gateway is not null)
+            {
+                record.Gateway = gateway.AbsoluteUri;
             }
             var folders = PersonFolders.Valid(personFolders).ToList(); // the latest start says which folders the app keeps now
             record.PersonFolders = folders.Count > 0 ? folders : null;

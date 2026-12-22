@@ -191,11 +191,11 @@ internal static class PersonFolderPreparer
                 unknown = true;
                 break;
             }
-            if (ServerKeyOf(file) is not { } recorded)
+            if (ServerKeysOf(file) is not { } recorded)
             {
                 unknown = true;
             }
-            else if (IsThisServer(recorded, key))
+            else if (recorded.Any(r => IsThisServer(r, key)))
             {
                 mine = true;
             }
@@ -211,11 +211,12 @@ internal static class PersonFolderPreparer
     }
 
     /// <summary>
-    /// The key of the server an app record names (<c>server</c>, an absolute http or https address, as an SDK writes it); null when it
-    /// names none or cannot be read. A value with white space, a control character or a backslash names none: no SDK writes one, and URL
-    /// parsers differ on it (OWASP ASVS 5.0 V2.2.1, V8.2.2). Nothing a record holds stops the person's folder from opening.
+    /// The keys of the server an app record names: its <c>server</c> (the address the app connects to, its API address when one is set)
+    /// and its <c>gateway</c> (0.3.5 and later), each an absolute http or https address as an SDK writes it. Null when it names none or
+    /// cannot be read. A value with white space, a control character or a backslash names none: no SDK writes one, and URL parsers
+    /// differ on it (OWASP ASVS 5.0 V2.2.1, V8.2.2). Nothing a record holds stops the person's folder from opening.
     /// </summary>
-    private static string? ServerKeyOf(string file)
+    private static IReadOnlyList<string>? ServerKeysOf(string file)
     {
         try
         {
@@ -225,12 +226,12 @@ internal static class PersonFolderPreparer
                 return null;
             }
             using var document = JsonDocument.Parse(File.ReadAllBytes(file));
-            return document.RootElement.ValueKind == JsonValueKind.Object
-                && document.RootElement.TryGetProperty("server", out var value) && value.ValueKind == JsonValueKind.String
-                && value.GetString() is { Length: > 0 } text && !text.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || c == '\\')
-                && Uri.TryCreate(text, UriKind.Absolute, out var server) && (server.Scheme == Uri.UriSchemeHttps || server.Scheme == Uri.UriSchemeHttp)
-                ? FadenstackPaths.ServerKey(server)
-                : null;
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+            var keys = new[] { "server", "gateway" }.Select(name => KeyOf(document.RootElement, name)).OfType<string>().ToList();
+            return keys.Count > 0 ? keys : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException or InvalidOperationException
             or UriFormatException or NotSupportedException)
@@ -238,6 +239,14 @@ internal static class PersonFolderPreparer
             return null;
         }
     }
+
+    // The key of the address in the string property <paramref name="name"/>; null when there is none or it is not one an SDK writes.
+    private static string? KeyOf(JsonElement record, string name) =>
+        record.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+        && value.GetString() is { Length: > 0 } text && !text.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || c == '\\')
+        && Uri.TryCreate(text, UriKind.Absolute, out var server) && (server.Scheme == Uri.UriSchemeHttps || server.Scheme == Uri.UriSchemeHttp)
+            ? FadenstackPaths.ServerKey(server)
+            : null;
 
     /// <summary>Whether an earlier folder may be used or set aside: listed by its exact name, not a link, no shared marker, no owner record of another id.</summary>
     private static bool Usable(string users, string earlier, string earlierId)

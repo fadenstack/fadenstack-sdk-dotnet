@@ -113,6 +113,36 @@ public sealed class ServerPersonTests : IDisposable
         Assert.True(agent.EarlierDataSetAside);
     }
 
+    [Fact]
+    public async Task Once_an_app_with_an_api_address_recorded_the_gateway_an_app_without_one_keeps_the_folder_too()
+    {
+        // IT set an API address for one app (Office) and none for another (Desktop) on the same server. The first app's 0.3.4 record
+        // names only the API address; its first 0.3.5 start adds the gateway, and the second app then knows the record is its server's.
+        var earlier = Path.Combine(Users, "u-1");
+        Directory.CreateDirectory(Path.Combine(earlier, "apps"));
+        var own = Path.Combine(earlier, "apps", Gateway.Slug + ".json");
+        File.WriteAllText(own, "{\"app\":\"" + Gateway.Slug + "\",\"server\":\"" + ApiOfA.AbsoluteUri + "\"}");
+        File.WriteAllText(Path.Combine(earlier, "apps", "desktop.json"), "{\"app\":\"Desktop\",\"server\":\"https://a.example/\"}");
+        using (var withApi = On(A, ApiOfA))
+        {
+            await withApi.StartAsync();
+            Assert.Equal(earlier, FadenstackPaths.UserFolder(withApi.Profile.Principal!.UserId));
+        }
+        using (var record = System.Text.Json.JsonDocument.Parse(File.ReadAllText(own)))
+        {
+            Assert.Equal((ApiOfA.AbsoluteUri, A.AbsoluteUri),
+                (record.RootElement.GetProperty("server").GetString(), record.RootElement.GetProperty("gateway").GetString()));
+        }
+        PersonFolderPreparer.ResetForTests(); // the second app is another process: it does not know the API address
+        using var without = On(A);
+
+        await without.StartAsync();
+
+        Assert.Equal(earlier, FadenstackPaths.UserFolder(without.Profile.Principal!.UserId));
+        Assert.Empty(Directory.GetDirectories(Users, "aside.*"));
+        Assert.False(without.EarlierDataSetAside);
+    }
+
     [Theory]
     [InlineData(null, true)] // no record: set aside
     [InlineData("https://b.example/", false)] // another server's only: untouched
