@@ -171,7 +171,12 @@ public static class ReaderText
                 visit(new HtmlPiece(HtmlPieceKind.Text, text, end));
             }
         }
-        int[]? ends = null; // TagEnds, once a tag was never closed: a text of unclosed tags is read in one pass
+        // Each "<" that is not a tag would otherwise read on to the end again: lastGt ends the search for a ">" at once, nameFrom and
+        // nameTo keep where the last tag name read ends (a "<" inside it ends there too), and ends gives where each tag closes once one
+        // was never closed. The TypeScript SDK reads tags the same way.
+        var lastGt = html.LastIndexOf('>');
+        int nameFrom = -1, nameTo = -1;
+        int[]? ends = null;
         var i = 0;
         while (i < n && (i = html.IndexOf('<', i)) >= 0)
         {
@@ -188,7 +193,7 @@ public static class ReaderText
             if (next is '!' or '?')
             {
                 // <!DOCTYPE ...>, <![CDATA[...]]>, <?xml ...?>: to the next ">"
-                var gt = html.IndexOf('>', i + 2);
+                var gt = i + 2 > lastGt ? -1 : html.IndexOf('>', i + 2);
                 if (gt < 0)
                 {
                     i++;
@@ -207,9 +212,17 @@ public static class ReaderText
                 continue;
             }
             var j = nameAt;
-            while (j < n && !EndsTagName(html[j]))
+            if (nameAt > nameFrom && nameAt < nameTo)
             {
-                j++;
+                j = nameTo;
+            }
+            else
+            {
+                while (j < n && !EndsTagName(html[j]))
+                {
+                    j++;
+                }
+                (nameFrom, nameTo) = (nameAt, j);
             }
             var close = ends is null ? TagEnd(html, j) : ends[j];
             if (close < 0)

@@ -100,6 +100,9 @@ public class ReaderTextLinearTests
         { "text/markdown", new string('[', 200_000) + new string(']', 200_000) },
         { "text/markdown", Repeat("`a``b") },
         { "text/html", Repeat("<a x=\"") },
+        { "text/html", Repeat("<a") },
+        { "text/html", Repeat("<!") },
+        { "text/markdown", Repeat("<a") },
         { "text/markdown", "[x]: /u\n" + new string('[', 200_000) + "x" + new string(']', 200_000) },
         { "text/markdown", "[" + new string('x', 1_000) + "]: /u\n" + new string('[', 200_000) + new string('x', 1_000) + new string(']', 200_000) },
     };
