@@ -28,6 +28,9 @@ internal static class PersonFolderPreparer
     /// <summary>The flag that earlier data for another address of a server is on the device (<see cref="OtherAddressNoticeFile"/>).</summary>
     internal static readonly string[] OtherAddressNoticeParts = { "notices", "earlier-data-other-address" };
 
+    /// <summary>The folder beside the flags that holds each app's marks that it told the person (<see cref="ToldFile"/>).</summary>
+    internal const string ToldFolder = "told";
+
     /// <summary>The prefix of a folder that was set aside whole.</summary>
     internal const string AsidePrefix = "aside.";
 
@@ -435,7 +438,7 @@ internal static class PersonFolderPreparer
     /// notice whose flag is <paramref name="flag"/>: <c>notices/told/&lt;app&gt;/&lt;flag name&gt;</c>. It lives as long as the flag.
     /// </summary>
     internal static string ToldFile(string flag, string app) =>
-        Path.Combine(Path.GetDirectoryName(flag)!, "told", FadenstackPaths.SafeName(app), Path.GetFileName(flag));
+        Path.Combine(Path.GetDirectoryName(flag)!, ToldFolder, FadenstackPaths.SafeName(app), Path.GetFileName(flag));
 
     /// <summary>Notes that the app <paramref name="app"/> told the person of the notice <paramref name="flag"/> (<see cref="ToldFile"/>).</summary>
     internal static void MarkTold(string flag, string app) => Flag(ToldFile(flag, app));

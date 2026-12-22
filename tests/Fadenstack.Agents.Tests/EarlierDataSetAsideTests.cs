@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using Fadenstack.Auth;
 using Fadenstack.Client.Tests;
 using Fadenstack.Storage;
@@ -142,5 +143,60 @@ public sealed class EarlierDataSetAsideTests : IDisposable
         using var agent = NewAgent();
         await agent.StartAsync();
         Assert.False(agent.EarlierDataSetAside);
+    }
+
+    private static async Task<ZipArchive> ExportAsync(FadenstackAgent agent, DataScope scope)
+    {
+        var zip = new MemoryStream();
+        await agent.ExportMyDataAsync(zip, scope);
+        return new ZipArchive(new MemoryStream(zip.ToArray()), ZipArchiveMode.Read);
+    }
+
+    private static string Text(ZipArchive zip, string name) => new StreamReader(zip.GetEntry(name)!.Open()).ReadToEnd();
+
+    private static string Told(string folder, string app) =>
+        Path.Combine(folder, "notices", "told", FadenstackPaths.SafeName(app), "earlier-data-set-aside");
+
+    [Fact]
+    public async Task Export_carries_the_owner_record_the_flag_and_the_apps_OK_at_its_time_and_says_what_each_means()
+    {
+        // Compliance (22 Dec): the id hash and the OK marks are data about the person; an access export holds them, each with its time.
+        SharedEarlierFolder();
+        using var agent = NewAgent("Desktop");
+        await agent.StartAsync();
+        agent.AcknowledgeEarlierDataSetAside();
+        var folder = FadenstackPaths.UserFolder(agent.Profile.Principal!.UserId);
+        var when = new DateTime(2026, 12, 22, 18, 30, 0, DateTimeKind.Local);
+        File.SetLastWriteTime(Told(folder, "Desktop"), when);
+
+        using var zip = await ExportAsync(agent, DataScope.AllApps);
+
+        Assert.Equal(PersonFolderPreparer.Sha256Hex(agent.Profile.Principal!.UserId), Text(zip, "owner.sha256"));
+        Assert.NotNull(zip.GetEntry("notices/earlier-data-set-aside"));
+        var mark = zip.GetEntry($"notices/told/{FadenstackPaths.SafeName("Desktop")}/earlier-data-set-aside");
+        Assert.NotNull(mark);
+        Assert.Equal(when, mark!.LastWriteTime.DateTime);
+        var readme = Text(zip, "README.txt");
+        Assert.Contains("- owner.sha256: the SHA-256 of your user id.", readme);
+        Assert.Contains("notices/told/<app>/<notice>: you selected OK on that notice in that", readme);
+        Assert.DoesNotContain("not known to this version", readme);
+    }
+
+    [Fact]
+    public async Task This_apps_export_carries_its_own_OK_and_leaves_the_shared_files_and_the_other_apps_OK()
+    {
+        SharedEarlierFolder();
+        Assert.True(await ShownAtStartAsync("Desktop", sayOk: true));
+        PersonFolderPreparer.ResetForTests();
+        using var word = NewAgent("Word add-in");
+        await word.StartAsync();
+        word.AcknowledgeEarlierDataSetAside();
+
+        using var zip = await ExportAsync(word, DataScope.ThisApp);
+
+        Assert.NotNull(zip.GetEntry($"notices/told/{FadenstackPaths.SafeName("Word add-in")}/earlier-data-set-aside"));
+        Assert.Null(zip.GetEntry($"notices/told/{FadenstackPaths.SafeName("Desktop")}/earlier-data-set-aside"));
+        Assert.Null(zip.GetEntry("owner.sha256")); // shared: the export of all apps holds it
+        Assert.Null(zip.GetEntry("notices/earlier-data-set-aside"));
     }
 }

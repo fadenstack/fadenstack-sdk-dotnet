@@ -249,9 +249,18 @@ internal static class DataExport
             "provenance" when parts.Length == 3 && parts[1] == "records" && name.EndsWith(".json", StringComparison.Ordinal) => Kind.Copy,
             "provenance" when parts.Length == 2 && IsLog(name, "placements.jsonl") => Kind.Copy,
             "provenance" when relative == "provenance/policies.json" => Kind.Copy, // the marking rule each server gave last (0.3.5)
+            PersonFolderPreparer.OwnerRecordName when parts.Length == 1 => Kind.Copy, // the SHA-256 of the person's id (0.3.5)
+            "notices" when IsNotice(parts) => Kind.Copy, // the earlier-data flags and each app's told marks (0.3.5)
             _ => Kind.Unknown,
         };
     }
+
+    /// <summary><c>notices/&lt;flag&gt;</c>, or <c>notices/told/&lt;app&gt;/&lt;flag&gt;</c>: a flag that earlier data is on the device, or an app's mark that it told the person.</summary>
+    private static bool IsNotice(string[] parts) =>
+        (parts.Length == 2 && IsNoticeName(parts[1])) || (parts.Length == 4 && parts[1] == PersonFolderPreparer.ToldFolder && IsNoticeName(parts[3]));
+
+    private static bool IsNoticeName(string name) =>
+        name == PersonFolderPreparer.NoticeParts[1] || name == PersonFolderPreparer.OtherAddressNoticeParts[1];
 
     /// <summary>The log or one of its rotations (<c>.1</c>, <c>.2</c>, ...).</summary>
     private static bool IsLog(string name, string log) =>
@@ -468,6 +477,7 @@ internal static class DataExport
             {
                 AddOwnReasoning(zip, Path.Combine(folder, "preferences", "reasoning.json"), scope.Plan.OwnAgents);
             }
+            AddOwnToldMarks(zip, folder, scope.App);
             foreach (var own in scope.Plan.OwnFolders.Where(f => Directory.Exists(Path.Combine(folder, f))))
             {
                 if (_exported.Contains(own))
@@ -477,6 +487,26 @@ internal static class DataExport
                 else
                 {
                     AppFolders.Add(own); // what this app's removal takes, but never exported
+                }
+            }
+        }
+
+        /// <summary>This app's marks that it told the person of earlier data (<c>notices/told/&lt;app&gt;/</c>); the flags and other apps' marks are shared.</summary>
+        private void AddOwnToldMarks(ZipArchive zip, string folder, string app)
+        {
+            var notices = PersonFolderPreparer.NoticeParts[0];
+            var safe = FadenstackPaths.SafeName(app);
+            foreach (var flag in new[] { PersonFolderPreparer.NoticeParts[1], PersonFolderPreparer.OtherAddressNoticeParts[1] })
+            {
+                if (PersonFolders.LinkOn(folder, notices, PersonFolderPreparer.ToldFolder, safe, flag) is { } linked)
+                {
+                    Leave(linked);
+                    continue;
+                }
+                var path = Path.Combine(folder, notices, PersonFolderPreparer.ToldFolder, safe, flag);
+                if (File.Exists(path))
+                {
+                    Copy(zip, path, string.Join("/", notices, PersonFolderPreparer.ToldFolder, safe, flag));
                 }
             }
         }
@@ -530,12 +560,31 @@ internal static class DataExport
                 Left.Add(relative);
                 return;
             }
-            using (var entry = zip.CreateEntry(relative).Open())
+            var entry = zip.CreateEntry(relative);
+            KeepTime(entry, path);
+            using (var stream = entry.Open())
             {
-                entry.Write(bytes, 0, bytes.Length);
+                stream.Write(bytes, 0, bytes.Length);
             }
             Count++;
             Kinds.Add(relative.Split('/')[0]);
+        }
+
+        /// <summary>The file's own time in the ZIP (a told mark says when the person was told); a time a ZIP cannot hold stays the export's.</summary>
+        private static void KeepTime(ZipArchiveEntry entry, string path)
+        {
+            try
+            {
+                var written = File.GetLastWriteTime(path);
+                if (written.Year >= 1980 && written.Year <= 2107)
+                {
+                    entry.LastWriteTime = new DateTimeOffset(written);
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                // the export's time stays
+            }
         }
 
         // The list is decrypted as the MCP store decrypts it; each server goes out with the keys that hold no secret, the address
@@ -656,7 +705,12 @@ internal static class DataExport
                     "  environment variables and headers. Argument values, environment values, header values, and a user, password, query or",
                     "  fragment in an address are left out: they can hold passwords or tokens. mcp/audit.jsonl: when you switched plain http",
                     "  on or off for a server."),
-                "provenance" => "- provenance/: the records of where your own AI's text went, as this device keeps them, and their log.",
+                "provenance" => "- provenance/: the records of where your own AI's text went, as this device keeps them, their log, and the last marking rule each server gave (policies.json).",
+                PersonFolderPreparer.OwnerRecordName => "- owner.sha256: the SHA-256 of your user id. The SDK checks it so that no other id opens your folder.",
+                "notices" => string.Join(Environment.NewLine,
+                    "- notices/: earlier-data-set-aside says that earlier data was set aside unopened; earlier-data-other-address says that data",
+                    "  for another address of your server is on this device. notices/told/<app>/<notice>: you selected OK on that notice in that",
+                    "  app. Each file's time in this ZIP is when it was written."),
                 _ => $"- {kind}/",
             });
         }
