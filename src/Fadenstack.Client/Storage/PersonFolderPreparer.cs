@@ -191,11 +191,11 @@ internal static class PersonFolderPreparer
                 unknown = true;
                 break;
             }
-            if (ServerOf(file) is not { } server)
+            if (ServerKeyOf(file) is not { } recorded)
             {
                 unknown = true;
             }
-            else if (IsThisServer(FadenstackPaths.ServerKey(server), key))
+            else if (IsThisServer(recorded, key))
             {
                 mine = true;
             }
@@ -210,8 +210,12 @@ internal static class PersonFolderPreparer
             : EarlierRecords.OtherServers;
     }
 
-    /// <summary>The server an app record names (<c>server</c>, an absolute http or https address); null when it names none or cannot be read.</summary>
-    private static Uri? ServerOf(string file)
+    /// <summary>
+    /// The key of the server an app record names (<c>server</c>, an absolute http or https address, as an SDK writes it); null when it
+    /// names none or cannot be read. A value with white space, a control character or a backslash names none: no SDK writes one, and URL
+    /// parsers differ on it (OWASP ASVS 5.0 V2.2.1, V8.2.2). Nothing a record holds stops the person's folder from opening.
+    /// </summary>
+    private static string? ServerKeyOf(string file)
     {
         try
         {
@@ -223,11 +227,13 @@ internal static class PersonFolderPreparer
             using var document = JsonDocument.Parse(File.ReadAllBytes(file));
             return document.RootElement.ValueKind == JsonValueKind.Object
                 && document.RootElement.TryGetProperty("server", out var value) && value.ValueKind == JsonValueKind.String
-                && Uri.TryCreate(value.GetString(), UriKind.Absolute, out var server) && (server.Scheme == Uri.UriSchemeHttps || server.Scheme == Uri.UriSchemeHttp)
-                ? server
+                && value.GetString() is { Length: > 0 } text && !text.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || c == '\\')
+                && Uri.TryCreate(text, UriKind.Absolute, out var server) && (server.Scheme == Uri.UriSchemeHttps || server.Scheme == Uri.UriSchemeHttp)
+                ? FadenstackPaths.ServerKey(server)
                 : null;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException or InvalidOperationException
+            or UriFormatException or NotSupportedException)
         {
             return null;
         }
@@ -293,7 +299,7 @@ internal static class PersonFolderPreparer
             {
                 // The name an earlier version gave a non-plain id may be another id's folder too: marked, as before the server key.
                 notice |= !FadenstackPaths.IsPlainId(earlierId) && !Directory.Exists(Path.Combine(users, earlier)) && MarkEarlierName(users, earlierId);
-                notice |= SetAsideUnclaimed(users, earlier, earlierId, key, out var theirs);
+                notice |= SetAsideUnclaimed(users, earlier, earlierId, key, folder, out var theirs);
                 otherAddress = theirs || HasOtherAddressFolder(users, segment);
             }
         }
@@ -356,7 +362,11 @@ internal static class PersonFolderPreparer
     /// folder, or one with another id's owner record, goes aside unread, as an earlier version did with it. One whose records name only
     /// other servers is theirs and stays untouched; so does a link (OWASP ASVS 5.0 V8.2.2).
     /// </summary>
-    private static bool SetAsideUnclaimed(string users, string earlier, string earlierId, string key, out bool theirs)
+    /// <remarks>
+    /// The person is told before the folder moves (the flag in <paramref name="personFolder"/>, made owner only): should the move fail,
+    /// as when another program holds a file in it open, the folder stays where it is, unopened, and the notice still shows.
+    /// </remarks>
+    private static bool SetAsideUnclaimed(string users, string earlier, string earlierId, string key, string personFolder, out bool theirs)
     {
         theirs = false;
         var folder = Path.Combine(users, earlier);
@@ -370,6 +380,9 @@ internal static class PersonFolderPreparer
             theirs = records == EarlierRecords.OtherServers;
             return false;
         }
+        Directory.CreateDirectory(personFolder);
+        SecretProtection.OwnerOnly(personFolder, directory: true);
+        FlagNotice(personFolder);
         SetAside(users, folder, earlier);
         return true;
     }
