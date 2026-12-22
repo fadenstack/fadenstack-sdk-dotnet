@@ -285,4 +285,26 @@ public sealed class MyDataIdentitiesTests : IDisposable
         Assert.Equal(new[] { AgentTokenProvider.KeyOf(Earlier, Gateway.Slug) }, store.Deleted);
         await Assert.ThrowsAsync<ArgumentException>(() => AgentTokenProvider.ForgetAsync(store, new Uri("/relative", UriKind.Relative), Gateway.Slug));
     }
+
+    [Fact]
+    public async Task The_listing_skips_folders_that_were_set_aside_and_folders_that_hold_the_shared_marker()
+    {
+        using var agent = AgentA();
+        await agent.StartAsync();
+        Chats("u-2", Gateway.Slug, 2);
+        var users = Path.Combine(FadenstackPaths.DataRoot, "users");
+        foreach (var name in new[] { "aside.20261201T000000Z.u-9", "u-8" })
+        {
+            var sessions = Path.Combine(users, name, "sessions", Gateway.Slug);
+            Directory.CreateDirectory(sessions);
+            File.WriteAllText(Path.Combine(sessions, "s0.jsonl"), "{}\n");
+        }
+        File.WriteAllText(Path.Combine(users, "u-8", "shared-folder.marker"), "marker");
+
+        var listed = await agent.MyDataIdentitiesAsync(DataScope.AllApps);
+
+        Assert.Equal(new[] { "u-2" }, listed.Select(i => i.Folder));
+        await Assert.ThrowsAsync<ArgumentException>(() => agent.DeleteMyDataAsync(DataScope.AllApps, new[] { new MyDataIdentity("u-8") }));
+        Assert.True(File.Exists(Path.Combine(users, "u-8", "sessions", Gateway.Slug, "s0.jsonl")));
+    }
 }

@@ -59,13 +59,17 @@ internal static class PlainMigration
         }
     }
 
+    /// <summary>A folder set aside whole (<c>aside.*</c>), or one that holds the shared-folder marker, is left unopened.</summary>
+    private static bool NotSetAside(string folder) =>
+        !Path.GetFileName(folder).StartsWith("aside.", StringComparison.OrdinalIgnoreCase) && !File.Exists(Path.Combine(folder, "shared-folder.marker"));
+
     /// <summary>The files the owner-only protector writes: sign-ins, approvals and their seal key (shared, and in each person's folder).</summary>
     private static IEnumerable<string> Candidates(string dataRoot)
     {
         IEnumerable<string> In(string folder, string pattern) =>
             Directory.Exists(folder) ? Directory.EnumerateFiles(folder, pattern) : Enumerable.Empty<string>();
         var people = Directory.Exists(Path.Combine(dataRoot, "users"))
-            ? Directory.EnumerateDirectories(Path.Combine(dataRoot, "users")).ToList()
+            ? Directory.EnumerateDirectories(Path.Combine(dataRoot, "users")).Where(NotSetAside).ToList()
             : new List<string>();
         return In(Path.Combine(dataRoot, "tokens"), "*.token")
             .Concat(In(Path.Combine(dataRoot, "approvals"), "*.json"))

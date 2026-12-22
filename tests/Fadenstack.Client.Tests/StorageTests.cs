@@ -110,7 +110,8 @@ public class StorageTests : IDisposable
     {
         FadenstackPaths.RootForTests = _temporary;
         var sessions = FadenstackPaths.User("../u:1", "sessions");
-        Assert.Equal(Path.Combine(_temporary, "data", "users", "___u_1", "sessions"), sessions);
+        Assert.Equal(Path.Combine(_temporary, "data", "users", FadenstackPaths.UserSegment("../u:1"), "sessions"), sessions);
+        Assert.EndsWith(".___u_1", FadenstackPaths.UserSegment("../u:1"));
         Assert.True(Directory.Exists(sessions));
         Assert.NotEqual(FadenstackPaths.User("u-2", "sessions"), FadenstackPaths.User("u-1", "sessions"));
 

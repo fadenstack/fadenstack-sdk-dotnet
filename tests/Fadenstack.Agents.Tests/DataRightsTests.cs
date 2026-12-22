@@ -343,11 +343,11 @@ public class DataRightsTests : IDisposable
     {
         using var agent = Plain(new Gateway { Principal = """{"tenant_id":"t","user_id":"../..","agent_id":"a"}""" }).Build();
         await agent.StartSessionAsync();
-        Assert.True(Directory.Exists(Data("users", "_____")));
+        Assert.True(Directory.Exists(Data("users", FadenstackPaths.UserSegment("../.."))));
 
         await agent.DeleteMyDataAsync();
 
-        Assert.False(Directory.Exists(Data("users", "_____")));
+        Assert.False(Directory.Exists(Data("users", FadenstackPaths.UserSegment("../.."))));
         Assert.True(Directory.Exists(Data()));
     }
 

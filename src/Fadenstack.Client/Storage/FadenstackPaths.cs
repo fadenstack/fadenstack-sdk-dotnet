@@ -88,12 +88,15 @@ public static class FadenstackPaths
     public static string Data(params string[] parts) => Ensure(DataRoot, parts);
 
     /// <summary>A folder of one user's own content (<c>DataRoot/users/&lt;user&gt;/...</c>), created, owner only.</summary>
-    public static string User(string userId, params string[] parts) =>
-        Ensure(DataRoot, new[] { "users", UserSegment(userId) }.Concat(parts));
+    public static string User(string userId, params string[] parts)
+    {
+        PersonFolderPreparer.Prepare(DataRoot, userId);
+        return Ensure(DataRoot, new[] { "users", UserSegment(userId) }.Concat(parts));
+    }
 
     /// <summary>The log folder, or one user's below it; created, owner only.</summary>
     public static string Logs(string? userId) =>
-        Ensure(LogRoot, userId is null ? Array.Empty<string>() : new[] { SafeName(userId) });
+        Ensure(LogRoot, userId is null ? Array.Empty<string>() : new[] { UserSegment(userId) });
 
     /// <summary>
     /// A log folder a host chose: <see cref="LogRoot"/> itself or a folder below it, created, owner only. Anywhere else is
@@ -134,12 +137,64 @@ public static class FadenstackPaths
             ? GovernedMarker + userId
             : userId;
 
+    /// <summary>The longest id that keeps its own name as its folder: 64 characters of <c>a-z</c>, <c>0-9</c>, <c>-</c> and <c>_</c>.</summary>
+    private const int PlainIdMaxLength = 64;
+
     /// <summary>
-    /// The folder name of a user below <c>users/</c>: the safe name, but for an id that starts with <see cref="GovernedMarker"/> a
-    /// <c>governed.</c> in front of the safe name of the rest. <see cref="SafeName"/> turns every dot into an underscore, so no safe
-    /// name has one and this name cannot equal the folder of any other id, <c>standalone</c> included.
+    /// Whether an id is plain: 1 to 64 characters, only <c>a-z</c>, <c>0-9</c>, <c>-</c> and <c>_</c>, and <see cref="SafeName"/> leaves it as it is
+    /// (so a device name such as <c>con</c> is not plain). A plain id is its own folder name. A server's ids are lowercase UUIDs, so they
+    /// are plain, and so is <c>standalone</c>.
     /// </summary>
-    private static string UserSegment(string userId) =>
+    internal static bool IsPlainId(string userId)
+    {
+        if (userId is null || userId.Length == 0 || userId.Length > PlainIdMaxLength)
+        {
+            return false;
+        }
+        foreach (var c in userId)
+        {
+            if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_'))
+            {
+                return false;
+            }
+        }
+        return SafeName(userId) == userId;
+    }
+
+    /// <summary>
+    /// The folder name of a user below <c>users/</c>. A plain id (<see cref="IsPlainId"/>) is its own name. Any other id gets
+    /// <c>h.</c>, the first 20 lowercase hex characters of the SHA-256 of the id exactly as given (UTF-8), a dot, and its
+    /// <see cref="SafeName"/> cut to 64 characters (a space left at the end becomes <c>_</c>): one folder per exact id, so ids that differ only in
+    /// letter case, or in a dot against an underscore, never share one. An id that starts with <see cref="GovernedMarker"/> gets
+    /// <c>governed.</c> and the same rule applied to the rest. No plain id has a dot, so no name here equals another id's.
+    /// </summary>
+    internal static string UserSegment(string userId) =>
+        userId.StartsWith(GovernedMarker, StringComparison.Ordinal) ? "governed." + HashedOrPlain(userId.Substring(GovernedMarker.Length)) : HashedOrPlain(userId);
+
+    private static string HashedOrPlain(string id)
+    {
+        if (IsPlainId(id))
+        {
+            return id;
+        }
+        var tail = SafeName(id);
+        var cut = 0;
+        var kept = 0;
+        while (cut < tail.Length && kept < PlainIdMaxLength)
+        {
+            cut += char.IsHighSurrogate(tail[cut]) && cut + 1 < tail.Length ? 2 : 1;
+            kept++;
+        }
+        tail = tail.Substring(0, cut);
+        if (tail[tail.Length - 1] == ' ')
+        {
+            tail = tail.Substring(0, tail.Length - 1) + "_";
+        }
+        return "h." + PersonFolderPreparer.Sha256Hex(id).Substring(0, 20) + "." + tail;
+    }
+
+    /// <summary>The folder name an earlier SDK gave a user: the safe name (<c>governed.</c> and the safe name of the rest for a governed id). Not one-to-one; used only to find a folder two ids may share.</summary>
+    internal static string LegacyUserSegment(string userId) =>
         userId.StartsWith(GovernedMarker, StringComparison.Ordinal) ? "governed." + SafeName(userId.Substring(GovernedMarker.Length)) : SafeName(userId);
 
     /// <summary>

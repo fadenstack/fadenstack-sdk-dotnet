@@ -166,6 +166,35 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
 
     internal AgentProfile? ProfileOrNull => _profile;
 
+    /// <summary>
+    /// True when the SDK set earlier data of this person's id aside, and the app has not yet shown that to the person. It happens when
+    /// an older version kept the data of two ids in one folder, or a folder could not be told to belong to this id. The SDK moved that
+    /// folder as it was, without opening it, and started a fresh one. Check it after <see cref="StartAsync"/>, show a notice once, then
+    /// call <see cref="AcknowledgeEarlierDataSetAside"/>. False when nobody is signed in, or when nothing was set aside.
+    /// </summary>
+    public bool EarlierDataSetAside =>
+        ProfileOrNull?.Principal is { } principal && File.Exists(PersonFolderPreparer.NoticeFile(FadenstackPaths.UserFolder(principal.UserId)));
+
+    /// <summary>
+    /// Says the person has seen the notice (<see cref="EarlierDataSetAside"/>): removes the flag, so the property is false from now on.
+    /// It does nothing when there is no flag, and it never touches the set-aside folder.
+    /// </summary>
+    public void AcknowledgeEarlierDataSetAside()
+    {
+        if (ProfileOrNull?.Principal is not { } principal)
+        {
+            return;
+        }
+        try
+        {
+            File.Delete(PersonFolderPreparer.NoticeFile(FadenstackPaths.UserFolder(principal.UserId)));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // The flag stays; the notice shows again at the next start.
+        }
+    }
+
     /// <summary>The tools the agent runs, with their effective classes, once started.</summary>
     public IReadOnlyList<AgentTool> Tools => _tools;
 
@@ -541,6 +570,10 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
         if (principal is not null && (_settings.Sessions is null || _settings.ApprovalStore is null))
         {
             UserDataMigration.Adopt(principal.UserId, Logger);
+        }
+        if (principal is not null)
+        {
+            FadenstackPaths.User(principal.UserId); // gets the person's folder ready, after the older data was adopted: one folder per exact id, a shared one set aside
         }
         string Folder(string name) => principal is null ? FadenstackPaths.Data(name) : FadenstackPaths.User(principal.UserId, name);
         if (_sessions is null && _settings.Sessions is null)

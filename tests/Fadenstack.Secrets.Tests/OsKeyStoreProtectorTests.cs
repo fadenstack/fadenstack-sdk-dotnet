@@ -160,6 +160,36 @@ public class OsKeyStoreProtectorTests
     }
 
     [Fact]
+    public void The_move_leaves_set_aside_and_shared_folders_unopened()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "faden-plainmove-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            void Plant(string relative)
+            {
+                var path = Path.Combine(root, relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllBytes(path, Plain);
+            }
+            Plant("users/u-1/approvals/docs.json");
+            Plant("users/aside.20261201T000000Z.u-2/approvals/docs.json");
+            Plant("users/u-3/approvals/docs.json");
+            Plant("users/u-3/shared-folder.marker");
+
+            Assert.True(PlainMigration.Run(Make(), root));
+
+            Assert.True(OsKeyStoreProtector.IsEncrypted(File.ReadAllBytes(Path.Combine(root, "users/u-1/approvals/docs.json"))));
+            Assert.Equal(Plain, File.ReadAllBytes(Path.Combine(root, "users/aside.20261201T000000Z.u-2/approvals/docs.json")));
+            Assert.Equal(Plain, File.ReadAllBytes(Path.Combine(root, "users/u-3/approvals/docs.json")));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Empty_old_content_is_read_as_empty()
     {
         Assert.Empty(Make().Unprotect(Array.Empty<byte>()));

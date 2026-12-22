@@ -46,7 +46,7 @@ public class StandaloneFolderTests : IDisposable
         var principal = Governed(user);
         var folder = FadenstackPaths.UserFolder(principal.UserId);
         Assert.False(string.Equals(Users("standalone"), folder, StringComparison.OrdinalIgnoreCase));
-        Assert.Equal(Users("governed." + user), folder);
+        Assert.Equal(Users(FadenstackPaths.UserSegment(principal.UserId)), folder);
         Assert.Equal(folder, FadenstackPaths.UserFolder(Governed(user).UserId)); // deterministic
         Assert.Equal(Path.Combine(folder, "sessions"), FadenstackPaths.User(principal.UserId, "sessions"));
         Assert.False(Directory.Exists(Users("standalone")));
@@ -60,7 +60,7 @@ public class StandaloneFolderTests : IDisposable
     public void Another_user_id_keeps_its_safe_name(string user)
     {
         Assert.Equal(user, Governed(user).UserId);
-        Assert.Equal(Users(FadenstackPaths.SafeName(user)), FadenstackPaths.UserFolder(Governed(user).UserId));
+        Assert.Equal(Users(FadenstackPaths.UserSegment(user)), FadenstackPaths.UserFolder(Governed(user).UserId));
         Assert.False(string.Equals(Users("standalone"), FadenstackPaths.UserFolder(Governed(user).UserId), StringComparison.OrdinalIgnoreCase));
     }
 
@@ -71,10 +71,11 @@ public class StandaloneFolderTests : IDisposable
         // the governed person named "standalone". It gets the marker once more, so its folder is its own.
         var literal = Governed("governed:standalone").UserId;
         Assert.Equal("governed:governed:standalone", literal);
-        Assert.Equal(Users("governed.governed_standalone"), FadenstackPaths.UserFolder(literal));
+        Assert.Equal(Users(FadenstackPaths.UserSegment(literal)), FadenstackPaths.UserFolder(literal));
+        Assert.StartsWith("governed.h.", Path.GetFileName(FadenstackPaths.UserFolder(literal)));
         Assert.NotEqual(FadenstackPaths.UserFolder(Governed("standalone").UserId), FadenstackPaths.UserFolder(literal));
         Assert.Equal(Users("governed.standalone"), FadenstackPaths.UserFolder(Governed("standalone").UserId)); // unchanged
-        Assert.Equal(Users("Governed_x"), FadenstackPaths.UserFolder(Governed("Governed:x").UserId)); // another case: no marker, as before
+        Assert.Equal(Users(FadenstackPaths.UserSegment("Governed:x")), FadenstackPaths.UserFolder(Governed("Governed:x").UserId)); // another case: no marker, as before
     }
 
     [Fact]

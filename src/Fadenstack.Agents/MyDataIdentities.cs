@@ -77,7 +77,7 @@ internal static class MyDataIdentities
         foreach (var folder in Directory.EnumerateDirectories(Users))
         {
             var name = Path.GetFileName(folder);
-            if (string.Equals(name, current, StringComparison.OrdinalIgnoreCase) || IsLink(folder) || !Directory.EnumerateFileSystemEntries(folder).Any())
+            if (string.Equals(name, current, StringComparison.OrdinalIgnoreCase) || IsLink(folder) || !PersonFolderPreparer.IsListable(folder) || !Directory.EnumerateFileSystemEntries(folder).Any())
             {
                 continue;
             }
