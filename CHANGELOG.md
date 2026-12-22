@@ -20,13 +20,24 @@ this file says where it does.
 - **Slow text handling on crafted input (affects `Fadenstack.Provenance` 0.3.0-rc.1 to 0.3.4).** Patterns in the
   Markdown reader took up to 4 seconds on 50 KB of crafted text. This hit table rows and heading ends. They now run in one
   pass, with the same results. Update.
+- **Characters that hide text could reach the AI (affects `Fadenstack.Agents` 0.2.0-rc.1 to 0.3.4).**
+  The list for fenced content missed variation selectors and other such characters. It now covers them. Attachment
+  titles, kinds, sources, references and content are now cleaned with it. A surrogate half without its pair now counts as hidden and is removed. Update.
 
 ### New
 
-- A folder that two ids may have shared is set aside as `users/aside.<UTC time>.<name>`. It is not opened or deleted.
-  The person starts with a fresh folder, and `FadenstackAgent.EarlierDataSetAside` is true.
-- The .NET panel then shows a notice once. An app without the panel should tell the person itself, then call
-  `AcknowledgeEarlierDataSetAside()`.
+- Each server's data now has its own folders: `users/s.<server key>.<user id>`, keyed by `ServerUrl`, not `ApiUrl`.
+  This covers chats, "Allow always", thinking levels, app records and provenance. The own AI's folder is unchanged.
+- An earlier folder `users/<user id>` stays in place when all its app records name this server. If they name only other
+  servers, it is left untouched, and `FadenstackAgent.EarlierDataOtherAddress` is true.
+- Any other earlier folder is set aside unopened as `users/aside.<UTC time>.<id>`, and `EarlierDataSetAside` is true. So
+  is a folder that two ids may have shared. The person starts with a fresh folder.
+- The .NET panel shows each notice until the person selects OK in that app, or until its data is gone. Without the panel,
+  tell the person, then call `AcknowledgeEarlierDataSetAside()` or `AcknowledgeEarlierDataOtherAddress()`.
+- "Remove my data…" lists such data unticked (`MyDataIdentity.IsSetAside`, `MyDataIdentity.Server`) and removes what the
+  person ticks.
+- An app record now also keeps `gateway`. It counts as this server's when its `server` or `gateway` names it.
+  `provenance/policies.json` keeps each server's last marking rule; "Export my data" copies it.
 - `FadenstackPaths.UserFolder(string)` is now public.
 
 ### Fixed
@@ -34,6 +45,13 @@ this file says where it does.
 - Answers the SDK reads whole are now limited to 32 MiB. A larger one throws a `FadenstackException`: "The server's
   answer was larger than the SDK accepts." MCP connections over HTTP are not covered.
 - A time-stamp authority's answer over 1 MiB now counts as no answer. The record then keeps the labelled device clock.
+- "Remove my data" now removes a link in the person's folder as a link and never follows it. The rest of the removal
+  still runs.
+
+### Known limitations
+
+- An app without `ApiUrl` keeps the person's folder only once an app with `ApiUrl` has started on 0.3.5. Start that app
+  first.
 
 ## [0.3.4] - 2026-12-21
 
