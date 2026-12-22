@@ -2920,6 +2920,14 @@
   <data name="AgentTurnedOffCheckAgain" xml:space="preserve">
     <value>Erneut prüfen</value>
   </data>
+  <data name="EarlierDataSetAside" xml:space="preserve">
+    <value>Frühere Daten auf diesem Gerät gehören möglicherweise zu mehr als einer Anmeldung. Diese Daten wurden beiseitegelegt, nicht geöffnet und nicht gelöscht. Hier beginnen Sie neu. Wo die Daten liegen, steht in der Hilfe.</value>
+    <comment>Chat notice (top strip, one text, no title): earlier data on this device was set aside, not opened or deleted; the Help says where it is</comment>
+  </data>
+  <data name="EarlierDataSetAsideDismiss" xml:space="preserve">
+    <value>OK</value>
+    <comment>The button of that notice: the person has seen it (same word as MyDataDismiss)</comment>
+  </data>
   <data name="StopEverything" xml:space="preserve">
     <value>Alles stoppen</value>
   </data>

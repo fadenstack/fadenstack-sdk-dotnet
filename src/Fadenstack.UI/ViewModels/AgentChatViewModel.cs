@@ -48,6 +48,8 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
     private bool _isSettingsOpen;
     private string _input = "";
     private bool _isReady;
+    private bool _earlierDataSetAside;
+    private bool _earlierDataSetAsideSeen;
     private bool _isBusy;
     private Opening? _opening; // the chat picked last while it is read; a later pick ("new chat", another chat, deleting it) drops it
     private bool _isHistoryOpen;
@@ -91,6 +93,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         _approvals.Requested += OnApprovalRequested;
         _agent.TurnedOffChanged += OnAgentTurnedOffChanged;
         CheckAgainCommand = new AsyncRelayCommand(CheckAgainAsync);
+        DismissEarlierDataSetAsideCommand = new RelayCommand(DismissEarlierDataSetAside);
         Grants = new GrantsViewModel(agent, approvals, dispatcher, _strings, Stop, () => _session, async () => { await StartBypassAsync(); });
         ContentLogging = new ContentLoggingBandViewModel(ContentLoggingSource.For(agent), dispatcher, () => Strings, _options.Clock);
         Grants.BypassEnded += OnBypassEnded;
@@ -470,6 +473,48 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
     /// <summary>The label of the button under the notice.</summary>
     public string CheckAgainText => Strings.AgentTurnedOffCheckAgain;
 
+    /// <summary>
+    /// The SDK set a person's earlier data folder aside at start (<see cref="FadenstackAgent.EarlierDataSetAside"/>): the chat shows
+    /// <see cref="EarlierDataSetAsideText"/> in a strip at the top, with one button (<see cref="DismissEarlierDataSetAsideCommand"/>).
+    /// Read once the agent has started, because the SDK sets the flag during its start; false again once the person dismissed it.
+    /// </summary>
+    public bool IsEarlierDataSetAside => _earlierDataSetAside;
+
+    /// <summary>The strip's text, in the panel's language.</summary>
+    public string EarlierDataSetAsideText => Strings.EarlierDataSetAside;
+
+    /// <summary>The label of the strip's button.</summary>
+    public string EarlierDataSetAsideDismissText => Strings.EarlierDataSetAsideDismiss;
+
+    /// <summary>
+    /// The strip's button: the person has seen the notice. It removes the SDK's flag and hides the strip. If the flag cannot be removed
+    /// (an I/O or access error), the strip is hidden for this run anyway, and it shows again at the next start.
+    /// </summary>
+    public IRelayCommand DismissEarlierDataSetAsideCommand { get; }
+
+    private void DismissEarlierDataSetAside()
+    {
+        _earlierDataSetAsideSeen = true;
+        try
+        {
+            _agent.AcknowledgeEarlierDataSetAside();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // the flag stays; the strip is hidden for this run and shows again at the next start
+        }
+        SetEarlierDataSetAside(false);
+    }
+
+    private void SetEarlierDataSetAside(bool value)
+    {
+        if (_earlierDataSetAside != value)
+        {
+            _earlierDataSetAside = value;
+            OnPropertyChanged(nameof(IsEarlierDataSetAside));
+        }
+    }
+
     /// <summary>The composer takes input: the chat is ready and the agent is not off.</summary>
     public bool IsInputEnabled => _isReady && !IsAgentOff;
 
@@ -847,6 +892,8 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         try
         {
             await _agent.StartAsync();
+            // the SDK set the flag during its start, after it adopted the person's stores: this is the first moment it can be read
+            SetEarlierDataSetAside(!_earlierDataSetAsideSeen && _agent.EarlierDataSetAside);
             await RefreshGrantsAsync();
             var profile = _agent.Profile;
             _profile = profile;
@@ -1688,6 +1735,8 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(SessionTitle));
         OnPropertyChanged(nameof(AgentOffText));
         OnPropertyChanged(nameof(CheckAgainText));
+        OnPropertyChanged(nameof(EarlierDataSetAsideText));
+        OnPropertyChanged(nameof(EarlierDataSetAsideDismissText));
         foreach (var turn in Turns)
         {
             turn.Retext(strings);

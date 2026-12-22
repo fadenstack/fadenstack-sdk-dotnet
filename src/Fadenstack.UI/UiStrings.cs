@@ -452,6 +452,12 @@ public sealed class UiStrings
     /// <summary>The button under that notice: reads the agent's profile again.</summary>
     public string AgentTurnedOffCheckAgain => Text();
 
+    /// <summary>The notice at the top of the chat: earlier data on this device was set aside, not opened or deleted (one text, no title).</summary>
+    public string EarlierDataSetAside => Text();
+
+    /// <summary>The button of that notice: "OK".</summary>
+    public string EarlierDataSetAsideDismiss => Text();
+
     /// <summary>The emergency stop's accessible name.</summary>
     public string StopEverything => Text();
 

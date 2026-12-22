@@ -35,7 +35,7 @@ public class UiStringsTests
         // The web search settings: product names (Brave, SearXNG) and a state line of a name and a host.
         "WebSearchStateBrave", "WebSearchStateSearxng", "WebSearchChoiceBrave", "WebSearchChoiceSearxng",
         // "Your data on this device": "OK" and the comma between names read the same in several languages.
-        "MyDataDismiss", "MyDataListSeparator",
+        "MyDataDismiss", "MyDataListSeparator", "EarlierDataSetAsideDismiss",
         // The other connections in its confirmation (0.3.1): "Chats: {0}" is the same word in German and Spanish.
         "MyDataIdentityChats",
         // "Stop everything": "1 chat" is the same word in Spanish.

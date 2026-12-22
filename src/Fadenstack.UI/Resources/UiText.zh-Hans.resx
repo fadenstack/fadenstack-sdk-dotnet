@@ -2920,6 +2920,14 @@
   <data name="AgentTurnedOffCheckAgain" xml:space="preserve">
     <value>重新检查</value>
   </data>
+  <data name="EarlierDataSetAside" xml:space="preserve">
+    <value>此设备上的早期数据可能属于多个登录账户。这些数据已被搁置，未被打开或删除。您将在此重新开始。数据所在位置请参见帮助。</value>
+    <comment>Chat notice (top strip, one text, no title): earlier data on this device was set aside, not opened or deleted; the Help says where it is</comment>
+  </data>
+  <data name="EarlierDataSetAsideDismiss" xml:space="preserve">
+    <value>确定</value>
+    <comment>The button of that notice: the person has seen it (same word as MyDataDismiss)</comment>
+  </data>
   <data name="StopEverything" xml:space="preserve">
     <value>全部停止</value>
   </data>

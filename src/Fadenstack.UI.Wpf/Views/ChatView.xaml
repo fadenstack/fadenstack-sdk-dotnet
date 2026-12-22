@@ -227,6 +227,16 @@
                 <TextBlock Text="{Binding AgentOffText}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Assertive" />
             </DockPanel>
         </Border>
+        <!-- The SDK set the person's earlier data aside: one wrapped text and one button (OK), no title. Shown while the flag is there. -->
+        <Border x:Name="EarlierDataSetAsideNotice" Padding="12,6" BorderBrush="{DynamicResource Fadenstack.Border}" BorderThickness="0,0,0,1"
+                Background="{DynamicResource Fadenstack.InfoBackground}"
+                Visibility="{Binding IsEarlierDataSetAside, Converter={StaticResource Fadenstack.BoolToVisibility}}">
+            <DockPanel>
+                <Button x:Name="EarlierDataSetAsideDismiss" DockPanel.Dock="Right" Style="{StaticResource Fadenstack.SecondaryButton}" Content="{Binding EarlierDataSetAsideDismissText}"
+                        AutomationProperties.Name="{Binding EarlierDataSetAsideDismissText}" Command="{Binding DismissEarlierDataSetAsideCommand}" Margin="8,0,0,0" Padding="8,2" />
+                <TextBlock x:Name="EarlierDataSetAsideText" Text="{Binding EarlierDataSetAsideText}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+            </DockPanel>
+        </Border>
         </StackPanel>
 
         <!-- Conversation -->

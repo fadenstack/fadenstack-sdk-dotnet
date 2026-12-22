@@ -3270,6 +3270,14 @@
     <value>Check again</value>
     <comment>The button under the turned-off notice: reads the agent's profile again</comment>
   </data>
+  <data name="EarlierDataSetAside" xml:space="preserve">
+    <value>Earlier data on this device may belong to more than one sign-in. It was set aside, not opened or deleted. You start fresh here. The Help says where it is.</value>
+    <comment>Chat notice (top strip, one text, no title): earlier data on this device was set aside, not opened or deleted; the Help says where it is</comment>
+  </data>
+  <data name="EarlierDataSetAsideDismiss" xml:space="preserve">
+    <value>OK</value>
+    <comment>The button of that notice: the person has seen it (same word as MyDataDismiss)</comment>
+  </data>
   <data name="StopEverything" xml:space="preserve">
     <value>Stop everything</value>
     <comment>The emergency stop: its accessible name and tooltip title</comment>
