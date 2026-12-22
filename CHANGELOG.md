@@ -11,6 +11,29 @@ this file says where it does.
 - **Sending while a chat opens (affects `Fadenstack.UI` 0.2.0 to 0.3.4).** A message sent while an earlier chat
   was opening could go out in that chat. The host's checks had run for the chat on screen. Now nothing is sent until
   the chat picked last is shown. Update; your app needs no change.
+- **Two sign-ins could share one device folder (affects `Fadenstack.Client` 0.3.0-rc.2 to 0.3.4).** On Windows
+  and macOS, ids that differed only in case or a replaced character got one folder. One person could then see
+  another's chats, approvals, skills and keys. Now each exact id has its own folder. Apps without the .NET panel: see New.
+- **A server could reach the own AI's folder on macOS and Windows (affects `Fadenstack.Client` 0.3.0-rc.2 to
+  0.3.4).** Through its user id, its agent could use or delete the own AI's data and keys. Fadenstack servers give
+  UUIDs as user ids and are not affected. If you signed in to another server, replace your own-AI keys.
+- **Slow text handling on crafted input (affects `Fadenstack.Provenance` 0.3.0-rc.1 to 0.3.4).** Patterns in the
+  Markdown reader took up to 4 seconds on 50 KB of crafted text. This hit table rows and heading ends. They now run in one
+  pass, with the same results. Update.
+
+### New
+
+- A folder that two ids may have shared is set aside as `users/aside.<UTC time>.<name>`. It is not opened or deleted.
+  The person starts with a fresh folder, and `FadenstackAgent.EarlierDataSetAside` is true.
+- The .NET panel then shows a notice once. An app without the panel should tell the person itself, then call
+  `AcknowledgeEarlierDataSetAside()`.
+- `FadenstackPaths.UserFolder(string)` is now public.
+
+### Fixed
+
+- Answers the SDK reads whole are now limited to 32 MiB. A larger one throws a `FadenstackException`: "The server's
+  answer was larger than the SDK accepts." MCP connections over HTTP are not covered.
+- A time-stamp authority's answer over 1 MiB now counts as no answer. The record then keeps the labelled device clock.
 
 ## [0.3.4] - 2026-12-21
 
