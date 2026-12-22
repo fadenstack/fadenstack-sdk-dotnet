@@ -27,6 +27,14 @@ public sealed class SimilarityEditClassifier : IEditClassifier
     /// <summary>Above this many word pairs (or sentence pairs) the texts are not compared: <c>rewritten</c>.</summary>
     private const long MaxCells = 4_000_000;
 
+    /// <summary>
+    /// Above this many character pairs in the words that are compared character by character (words of lengths at most three apart),
+    /// the texts are not compared either: <c>rewritten</c>. Word pairs alone do not bound the work, since one long word compares every
+    /// character with every character of another: 20 s for two words of 25,000 characters. Prose within
+    /// <see cref="MaxCells"/> stays well below it. 0.3.5. TS: <c>MAX_CHARACTER_CELLS</c>.
+    /// </summary>
+    private const long MaxCharacterCells = 256_000_000;
+
     public EditDecision Classify(EditInput input)
     {
         if (input.Declared is not (EditKind.Rewritten or EditKind.Corrected) || input.Original is null || input.Output is null)
@@ -151,16 +159,47 @@ public sealed class SimilarityEditClassifier : IEditClassifier
         {
             return (0, 0);
         }
-        if ((long)a.Count * b.Count > MaxCells)
+        if ((long)a.Count * b.Count > MaxCells || CharacterCells(a, b) > MaxCharacterCells)
         {
             return null;
         }
-        return (Distance(a, b, WordCost), longest);
+        return (WordDistance(a, b), longest);
     }
 
-    /// <summary>Edit distance between two sequences, two rows; <paramref name="cost"/> prices a substitution (0 to 1).</summary>
-    private static double Distance<T>(IReadOnlyList<T> a, IReadOnlyList<T> b, Func<T, T, double> cost)
+    /// <summary>
+    /// At most how many character pairs the word costs compare for every word of <paramref name="a"/> against every word of
+    /// <paramref name="b"/>: the products of the lengths of the words at most three characters apart in length. TS: <c>characterCells</c>.
+    /// </summary>
+    private static long CharacterCells(IReadOnlyList<string> a, IReadOnlyList<string> b)
     {
+        var byLength = new Dictionary<int, long>(); // length: the sum of the lengths of b's words of that length
+        foreach (var w in b)
+        {
+            byLength[w.Length] = (byLength.TryGetValue(w.Length, out var sum) ? sum : 0) + w.Length;
+        }
+        long cells = 0;
+        foreach (var w in a)
+        {
+            for (var d = -3; d <= 3; d++)
+            {
+                cells += w.Length * (byLength.TryGetValue(w.Length + d, out var sum) ? sum : 0);
+            }
+            if (cells > MaxCharacterCells)
+            {
+                break;
+            }
+        }
+        return cells;
+    }
+
+    /// <summary>
+    /// The word-level edit distance, two rows. Replacing one word by another costs how far apart they are in characters, so a typo
+    /// fixed costs a fraction: 0 for the same word, 1 for words more than three characters apart in length, else their edit distance by
+    /// character over the longer word's length. The character rows are kept for the next pair. TS: <c>wordDistance</c>.
+    /// </summary>
+    private static double WordDistance(IReadOnlyList<string> a, IReadOnlyList<string> b)
+    {
+        var characters = new CharacterRows();
         var previous = new double[b.Count + 1];
         var current = new double[b.Count + 1];
         for (var j = 0; j <= b.Count; j++)
@@ -170,27 +209,51 @@ public sealed class SimilarityEditClassifier : IEditClassifier
         for (var i = 1; i <= a.Count; i++)
         {
             current[0] = i;
+            var x = a[i - 1];
             for (var j = 1; j <= b.Count; j++)
             {
-                current[j] = Math.Min(Math.Min(previous[j] + 1, current[j - 1] + 1), previous[j - 1] + cost(a[i - 1], b[j - 1]));
+                var y = b[j - 1];
+                var cost = string.Equals(x, y, StringComparison.Ordinal) ? 0
+                    : Math.Abs(x.Length - y.Length) > 3 ? 1
+                    : Math.Min(1, characters.Distance(x, y) / (double)Math.Max(x.Length, y.Length));
+                current[j] = Math.Min(Math.Min(previous[j] + 1, current[j - 1] + 1), previous[j - 1] + cost);
             }
             (previous, current) = (current, previous);
         }
         return previous[b.Count];
     }
 
-    /// <summary>What replacing one word by another costs: how far apart they are in characters, so a typo fixed costs a fraction.</summary>
-    private static double WordCost(string x, string y)
+    /// <summary>The edit distance of two words' characters, in two rows kept for the next pair. TS: <c>CharacterRows</c>.</summary>
+    private sealed class CharacterRows
     {
-        if (string.Equals(x, y, StringComparison.Ordinal))
+        private int[] _previous = new int[64];
+        private int[] _current = new int[64];
+
+        public int Distance(string a, string b)
         {
-            return 0;
+            if (_previous.Length <= b.Length)
+            {
+                _previous = new int[b.Length + 1];
+                _current = new int[b.Length + 1];
+            }
+            var previous = _previous;
+            var current = _current;
+            for (var j = 0; j <= b.Length; j++)
+            {
+                previous[j] = j;
+            }
+            for (var i = 1; i <= a.Length; i++)
+            {
+                current[0] = i;
+                var ai = a[i - 1];
+                for (var j = 1; j <= b.Length; j++)
+                {
+                    current[j] = Math.Min(Math.Min(previous[j] + 1, current[j - 1] + 1), previous[j - 1] + (ai == b[j - 1] ? 0 : 1));
+                }
+                (previous, current) = (current, previous);
+            }
+            return previous[b.Length];
         }
-        if (Math.Abs(x.Length - y.Length) > 3)
-        {
-            return 1;
-        }
-        return Math.Min(1, Distance(x.ToCharArray(), y.ToCharArray(), (p, q) => p == q ? 0 : 1) / Math.Max(x.Length, y.Length));
     }
 
     /// <summary>A word of a text: in lower case, where it starts in the text, and which of its sentences it is in (from 0).</summary>

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Fadenstack.Http;
@@ -117,11 +118,11 @@ public static class Labels
 /// <summary>Finds what looks like data about a person, so it never goes into a mark or a fact.</summary>
 internal static class PersonalData
 {
-    // The TypeScript SDK's findPersonalData has the same patterns, in the same order.
-    private static readonly Regex Email = new(@"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}", RegexOptions.CultureInvariant);
+    // The TypeScript SDK's findPersonalData finds the same, in the same order. Mail addresses and phone numbers are found in one pass
+    // each (Emails, Phones): their patterns read a long run without a match again from each of its characters, seconds for 50 KB
+    // (ASVS 5.0 V1.3.12: no pattern that backtracks over untrusted input). The patterns with bounded repetition stay patterns.
     private static readonly Regex Iban = new(@"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\b", RegexOptions.CultureInvariant);
     private static readonly Regex Ip = new(@"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b", RegexOptions.CultureInvariant);
-    private static readonly Regex Phone = new(@"(?<![\w.:-])\+?\d[\d ()/.-]{5,}\d(?![\w-])", RegexOptions.CultureInvariant);
     private static readonly Regex Uuid = new(@"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", RegexOptions.CultureInvariant);
     private static readonly Regex Time = new(@"\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?", RegexOptions.CultureInvariant);
 
@@ -132,7 +133,7 @@ internal static class PersonalData
     public static string? Find(string value)
     {
         value = Time.Replace(Uuid.Replace(value, " "), " ");
-        if (Email.IsMatch(value))
+        if (Emails(value).Count > 0)
         {
             return "e-mail address";
         }
@@ -146,7 +147,125 @@ internal static class PersonalData
         }
         // What the patterns before found is no phone number (an IBAN's digits).
         value = Ip.Replace(Iban.Replace(value, " "), " ");
-        return Phone.Matches(value).Cast<Match>().Any(m => m.Value.Count(char.IsDigit) >= 7) ? "phone number" : null;
+        return Phones(value).Any(m => value.Substring(m.Start, m.End - m.Start).Count(char.IsDigit) >= 7) ? "phone number" : null;
+    }
+
+    private static bool IsAsciiLetter(char c) => c is >= 'a' and <= 'z' or >= 'A' and <= 'Z';
+
+    private static bool IsLabel(char c) => IsAsciiLetter(c) || c is >= '0' and <= '9' or '-';
+
+    private static bool IsLocal(char c) => IsLabel(c) || c is '.' or '_' or '%' or '+';
+
+    /// <summary>The pattern's <c>\w</c>: a letter, a non-spacing mark, a decimal digit of any script, or a connector such as <c>_</c>.</summary>
+    private static bool IsWord(char c) =>
+        char.IsLetter(c) || char.IsDigit(c) || CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.NonSpacingMark or UnicodeCategory.ConnectorPunctuation;
+
+    /// <summary>
+    /// Mail addresses, as <c>[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}</c> finds them, in linear time: start and
+    /// end of each. A match starts where the run of local characters before an "@" starts (not before the last match's end). Its domain
+    /// is a label, then as many ".label" as there are; it ends after the letters at the start of the last of them that starts with two
+    /// letters or more. TS: <c>emails</c>.
+    /// </summary>
+    internal static List<(int Start, int End)> Emails(string text)
+    {
+        var found = new List<(int Start, int End)>();
+        var last = 0;
+        for (var at = text.IndexOf('@'); at >= 0; at = at + 1 < text.Length ? text.IndexOf('@', at + 1) : -1)
+        {
+            var start = at;
+            while (start > last && IsLocal(text[start - 1]))
+            {
+                start--;
+            }
+            if (start == at)
+            {
+                continue;
+            }
+            var k = at + 1;
+            while (k < text.Length && IsLabel(text[k]))
+            {
+                k++;
+            }
+            if (k == at + 1)
+            {
+                continue;
+            }
+            var end = -1;
+            while (k + 1 < text.Length && text[k] == '.' && IsLabel(text[k + 1]))
+            {
+                var label = k + 1;
+                var letters = label;
+                while (letters < text.Length && IsAsciiLetter(text[letters]))
+                {
+                    letters++;
+                }
+                k = label;
+                while (k < text.Length && IsLabel(text[k]))
+                {
+                    k++;
+                }
+                if (letters - label >= 2)
+                {
+                    end = letters; // a later label that qualifies wins
+                }
+            }
+            if (end < 0)
+            {
+                continue;
+            }
+            found.Add((start, end));
+            last = end;
+            at = Math.Max(at, end - 1);
+        }
+        return found;
+    }
+
+    /// <summary>
+    /// Phone numbers, as <c>(?&lt;![\w.:-])\+?\d[\d ()/.-]{5,}\d(?![\w-])</c> finds them, in linear time: start and end of each. A
+    /// match starts at a digit (or a "+" and a digit) that no word character, ".", ":" or "-" comes before, and ends after the last
+    /// digit of the run of digits and separators after it that no word character or "-" follows, with five characters or more between
+    /// them. TS: <c>phones</c>.
+    /// </summary>
+    internal static List<(int Start, int End)> Phones(string text)
+    {
+        var n = text.Length;
+        // For each place: the last digit in its run of digits and separators that may end a match, or -1.
+        var lastEnd = new int[n + 1];
+        lastEnd[n] = -1;
+        for (var k = n - 1; k >= 0; k--)
+        {
+            var c = text[k];
+            if (char.IsDigit(c) || c is ' ' or '(' or ')' or '/' or '.' or '-')
+            {
+                var ends = char.IsDigit(c) && (k + 1 == n || !(IsWord(text[k + 1]) || text[k + 1] == '-'));
+                lastEnd[k] = lastEnd[k + 1] >= 0 ? lastEnd[k + 1] : ends ? k : -1;
+            }
+            else
+            {
+                lastEnd[k] = -1;
+            }
+        }
+        var found = new List<(int Start, int End)>();
+        for (var s = 0; s < n; s++)
+        {
+            if (s > 0 && (IsWord(text[s - 1]) || text[s - 1] is '.' or ':' or '-'))
+            {
+                continue;
+            }
+            var digit = text[s] == '+' && s + 1 < n && char.IsDigit(text[s + 1]) ? s + 1 : char.IsDigit(text[s]) ? s : -1;
+            if (digit < 0)
+            {
+                continue;
+            }
+            var end = lastEnd[digit + 1];
+            if (end < 0 || end < digit + 6)
+            {
+                continue;
+            }
+            found.Add((s, end + 1));
+            s = end;
+        }
+        return found;
     }
 }
 
