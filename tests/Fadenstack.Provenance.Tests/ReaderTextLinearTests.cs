@@ -88,6 +88,46 @@ public class ReaderTextLinearTests
         }
     }
 
+    [Fact]
+    public void A_reading_finds_the_closing_run_of_backticks_one_search_finds()
+    {
+        foreach (var text in Strings.Take(5000))
+        {
+            var reading = new ReaderText.Reading(text);
+            for (var k = 0; k < text.Length; k++)
+            {
+                if (text[k] == '`' && (k == 0 || text[k - 1] != '`'))
+                {
+                    var run = 1;
+                    while (k + run < text.Length && text[k + run] == '`')
+                    {
+                        run++;
+                    }
+                    Assert.Equal(OldBackticks(text, k + run, run), reading.Backticks(k + run, run));
+                }
+            }
+        }
+    }
+
+    // One search, as the reader before searched.
+    private static int OldBackticks(string s, int from, int length)
+    {
+        for (var k = from < s.Length ? s.IndexOf('`', from) : -1; k >= 0; k = k < s.Length ? s.IndexOf('`', k) : -1)
+        {
+            var run = 1;
+            while (k + run < s.Length && s[k + run] == '`')
+            {
+                run++;
+            }
+            if (run == length)
+            {
+                return k;
+            }
+            k += run;
+        }
+        return -1;
+    }
+
     public static TheoryData<string, string> Slow => new()
     {
         { "text/html", Repeat("<a ") },
@@ -106,6 +146,8 @@ public class ReaderTextLinearTests
         { "text/markdown", "[x]: /u\n" + new string('[', 200_000) + "x" + new string(']', 200_000) },
         { "text/markdown", "[" + new string('x', 1_000) + "]: /u\n" + new string('[', 200_000) + new string('x', 1_000) + new string(']', 200_000) },
         { "text/markdown", "[" + new string('x', 200_000) + "]: /u\n" + new string('[', 100_000) + new string(']', 100_000) },
+        { "text/markdown", "[" + new string('x', 999) + "]: /u\n" + string.Concat(Enumerable.Repeat(new string('[', 499) + new string(']', 499) + " ", 399)) },
+        { "text/markdown", string.Join(" ", Enumerable.Range(1, 893).Select(k => new string('`', k))) },
     };
 
     private static string Repeat(string piece) => string.Concat(Enumerable.Repeat(piece, 400_000 / piece.Length));

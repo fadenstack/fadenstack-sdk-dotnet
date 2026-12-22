@@ -928,12 +928,13 @@ public static class ReaderText
     }
 
     /// <summary>
-    /// One text as <see cref="Tokenize"/> reads it, with what a search learned kept, so that no search reads the text again and again
-    /// (Compliance's blind review, 22 Dec): where no run of a length of backticks follows, and the bracket depths for matching pairs.
+    /// One text as <see cref="Tokenize"/> reads it, with what one pass over it found, so that no search reads the text again and again
+    /// (Compliance's blind review, 22 Dec): where each run of backticks starts, the bracket depths for matching pairs, and the characters
+    /// other than spaces and tabs before each place.
     /// </summary>
     internal sealed class Reading
     {
-        private readonly Dictionary<int, int> _noRunFrom = new();
+        private Dictionary<int, List<int>>? _runs;
         private int[]? _squares;
         private int[]? _rounds;
         private int[]? _solid;
@@ -942,25 +943,34 @@ public static class ReaderText
 
         public string Text { get; }
 
-        /// <summary>Where the next run of exactly <paramref name="length"/> backticks from <paramref name="from"/> starts, or -1.</summary>
+        /// <summary>
+        /// Where the next run of exactly <paramref name="length"/> backticks from <paramref name="from"/> starts, or -1. <paramref name="from"/>
+        /// is never inside a run (it is just after the opening run), so the runs a search from there reads are the text's runs, listed once.
+        /// </summary>
         public int Backticks(int from, int length)
         {
             var s = Text;
-            if (_noRunFrom.TryGetValue(length, out var none) && from >= none)
+            if (_runs is null)
+            {
+                _runs = new Dictionary<int, List<int>>();
+                for (var k = s.IndexOf('`'); k >= 0; k = k < s.Length ? s.IndexOf('`', k) : -1)
+                {
+                    var run = RunOf(s, k, '`');
+                    if (!_runs.TryGetValue(run, out var list))
+                    {
+                        _runs[run] = list = new List<int>();
+                    }
+                    list.Add(k);
+                    k += run;
+                }
+            }
+            if (!_runs.TryGetValue(length, out var starts))
             {
                 return -1;
             }
-            for (var k = from < s.Length ? s.IndexOf('`', from) : -1; k >= 0; k = k < s.Length ? s.IndexOf('`', k) : -1)
-            {
-                var run = RunOf(s, k, '`');
-                if (run == length)
-                {
-                    return k;
-                }
-                k += run;
-            }
-            _noRunFrom[length] = _noRunFrom.TryGetValue(length, out var earlier) ? Math.Min(earlier, from) : from;
-            return -1;
+            var at = starts.BinarySearch(from);
+            at = at >= 0 ? at : ~at;
+            return at < starts.Count ? starts[at] : -1;
         }
 
         /// <summary>How many characters other than spaces and tabs the text has from <paramref name="from"/> to <paramref name="to"/>.</summary>
@@ -1094,10 +1104,12 @@ public static class ReaderText
     /// <summary>
     /// Whether the reading's text from <paramref name="from"/> to <paramref name="to"/> is a defined reference label. A label is never shorter
     /// than its characters other than spaces and tabs, so a text with more of them than the longest label is not compared: nested brackets
-    /// would otherwise make each label copy the rest of the line; nor is a text longer than <see cref="MaxLabelLength"/> (the TypeScript SDK
-    /// reads labels the same way).
+    /// would otherwise make each label copy the rest of the line; nor is a text longer than <see cref="MaxLabelLength"/>, nor one with a
+    /// <c>]</c> (a definition's label has none, so only innermost brackets are compared, and they never overlap). The TypeScript SDK reads
+    /// labels the same way.
     /// </summary>
     private static bool Defined(Reading reading, int from, int to, Definitions definitions) =>
-        definitions.Labels.Count > 0 && to - from <= MaxLabelLength && reading.Solid(from, to) <= definitions.Longest
+        definitions.Labels.Count > 0 && to - from <= MaxLabelLength && reading.Text.IndexOf(']', from, to - from) < 0
+        && reading.Solid(from, to) <= definitions.Longest
         && definitions.Labels.Contains(LabelOf(reading.Text.Substring(from, to - from)));
 }
