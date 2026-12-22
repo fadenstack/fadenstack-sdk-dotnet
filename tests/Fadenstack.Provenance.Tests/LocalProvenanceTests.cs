@@ -868,6 +868,81 @@ public class LocalProvenanceTests : IDisposable
         Assert.Equal(kept ? 1 : 0, Directory.Exists(Path.Combine(folder, "records")) ? Directory.GetFiles(Path.Combine(folder, "records")).Length : 0);
     }
 
+    [Fact]
+    public async Task On_the_own_AI_what_the_device_cannot_sign_is_placed_without_the_mark_and_the_next_placement_signs_again()
+    {
+        // ASVS 5.0 V16.5.3: the own AI places what its device cannot sign only with a note to the person; nothing is kept of the failure.
+        using var root = FadenstackPaths.UseRootForTests(_folder);
+        var fake = new OpenAiFake();
+        fake.Answers.Enqueue(OpenAiFake.Calls(("call-1", "chat_message", "{\"text\":" + JsonSerializer.Serialize(TestAgents.LongText) + "}")));
+        fake.Answers.Enqueue(OpenAiFake.Text("Done."));
+        fake.Answers.Enqueue(OpenAiFake.Calls(("call-2", "chat_message", "{\"text\":" + JsonSerializer.Serialize(TestAgents.LongText) + "}")));
+        fake.Answers.Enqueue(OpenAiFake.Text("Done."));
+        var tools = new WritingTools();
+        using var agent = AgentOf("p-u", tools, fake);
+        var provenance = Path.Combine(FadenstackPaths.DataRoot, "users", "standalone.p-u", "provenance");
+        Directory.CreateDirectory(provenance);
+        var records = Path.Combine(provenance, "records");
+        File.WriteAllText(records, "not a folder"); // the device cannot keep the record: as a full disk or a folder it may not write
+
+        var session = await agent.StartSessionAsync();
+        var first = await session.SendAsync("Tell the customer.");
+
+        Assert.Equal(TestAgents.LongText, Assert.Single(tools.Plain));
+        var unsigned = Assert.Single(tools.Placed);
+        Assert.True(unsigned.Unsigned);
+        Assert.False(unsigned.MarkingOff);
+        Assert.Null(unsigned.Record);
+        Assert.Contains(unsigned.Layers, l => l is { Layer: MarkLayer.Metadata, Applied: false, Detail: "this device could not sign the record" });
+        var notice = Assert.Single(first.Notices);
+        Assert.Equal(("provenance_unsigned", "tool", "provenance"), (notice.Outcome, notice.Stage, notice.Category));
+        var placed = session.Transcript.Where(e => e.Type == ProvenanceEntries.Placed).Select(e => e.Data).Single();
+        Assert.True(placed.GetProperty("unsigned").GetBoolean());
+        Assert.False(placed.TryGetProperty("marking_off", out _));
+
+        File.Delete(records);
+        var second = await session.SendAsync("Tell the customer again.");
+
+        Assert.Equal(2, tools.Plain.Count);
+        Assert.False(tools.Placed[1].Unsigned);
+        Assert.NotNull(tools.Placed[1].Record); // the device was tried again, and signed
+        Assert.Empty(second.Notices);
+    }
+
+    [Fact]
+    public async Task On_the_own_AI_an_apps_own_backend_that_cannot_sign_still_refuses()
+    {
+        // Only the device's own backend may place unsigned: an app's backend answers for its own rule.
+        using var root = FadenstackPaths.UseRootForTests(_folder);
+        var fake = new OpenAiFake();
+        fake.Answers.Enqueue(OpenAiFake.Calls(("call-1", "chat_message", "{\"text\":" + JsonSerializer.Serialize(TestAgents.LongText) + "}")));
+        fake.Answers.Enqueue(OpenAiFake.Text("Done."));
+        var tools = new WritingTools();
+        using var agent = FadenstackAgent.CreateBuilder()
+            .UseEndpoint(new ModelEndpoint { BaseUrl = new Uri("http://localhost:11434/v1"), Model = "qwen3:14b", Handler = fake })
+            .UseLocalProfile(AgentDefinition.FromJson("{\"slug\":\"docs-assistant\",\"version\":{\"host_tool_contract\":" + WritingTools.Contract + "}}"))
+            .UseSessionStore(new MemorySessionStore()).UseApprovalStore(new MemoryApprovalStore())
+            .UseApprovals((_, _) => Task.FromResult(ApprovalDecision.Approve()))
+            .AddTools(tools)
+            .Use(new ProvenanceModule(o => o.UseBackend(new CannotSign()))).Build();
+
+        var result = await (await agent.StartSessionAsync()).SendAsync("Tell the customer.");
+
+        Assert.Empty(tools.Plain);
+        Assert.Equal("provenance_refused", Assert.Single(result.Notices).Outcome);
+    }
+
+    /// <summary>An app's own backend that cannot sign.</summary>
+    private sealed class CannotSign : IProvenanceBackend
+    {
+        public Task<ProvenancePolicy> GetPolicyAsync(FadenstackAgent agent, CancellationToken cancellationToken) => Task.FromResult(new ProvenancePolicy());
+
+        public Task<SignedRecord> SignRecordAsync(FadenstackAgent agent, RecordRequest request, CancellationToken cancellationToken) =>
+            throw new IOException("The disk is full.");
+
+        public Task ReportPlacementAsync(FadenstackAgent agent, PlacementReport report, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
     /// <summary>Tools whose person removes everything while they run: before the text is placed, or once it is in its place.</summary>
     private sealed class RemovedMeanwhile
     {

@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using Fadenstack.Agents;
 using Fadenstack.Agents.Sessions;
@@ -6,6 +7,7 @@ using Fadenstack.Governance;
 using Fadenstack.Models;
 using Fadenstack.Storage;
 using Fadenstack.Tools;
+using Microsoft.Extensions.AI;
 using Xunit;
 
 namespace Fadenstack.Provenance.Tests;
@@ -411,25 +413,81 @@ public class PlacementTests
                 _ => Task.FromResult("Inserted."), cancellationToken);
     }
 
-    [Fact]
-    public async Task When_the_provenance_service_is_down_the_content_is_placed_unmarked_and_that_is_recorded()
+    [Theory]
+    [InlineData("chat_message")] // a place that carries no mark: the record is still what makes it checkable
+    [InlineData("insert_reply")]
+    public async Task When_the_record_cannot_be_signed_the_content_is_refused_whatever_the_policy_says(string tool)
     {
-        var gateway = NewGateway().SaysAndCalls("Reply:", Gateway.Unsigned, ("call-1", "insert_reply", Args(new { text = TestAgents.LongText }))).Says("Done.");
+        // ASVS 5.0 V16.5.3: no fail-open. The default policy is "record", and still nothing goes out without its signed record (0.3.5).
+        var gateway = NewGateway().SaysAndCalls("Reply:", Gateway.Unsigned, ("call-1", tool, Args(new { text = TestAgents.LongText }))).Says("Done.");
         gateway.ProvenanceDown = true;
         var tools = new WritingTools();
         using var agent = TestAgents.Build(gateway, tools);
 
-        var (session, _) = await RunAsync(agent);
+        var (session, result) = await RunAsync(agent);
 
-        Assert.Equal(TestAgents.LongText, tools.Editor.Html); // no record id to carry: no mark
+        Assert.Empty(tools.Plain);
+        Assert.Equal("", tools.Editor.Html ?? "");
+        var notice = Assert.Single(result.Notices);
+        Assert.Equal(("provenance_refused", "tool"), (notice.Outcome, notice.Stage));
+        Assert.Contains("the provenance service could not sign a record of it", notice.Message);
+        var refused = Assert.Single(Entries(session, ProvenanceEntries.Refused));
+        Assert.Contains(refused.GetProperty("missing").EnumerateArray(), m => (m.GetProperty("layer").GetString(), m.GetProperty("method").GetString(),
+            m.GetProperty("reason").GetString()) == ("metadata", "signed-record", "server-unavailable"));
+        Assert.Empty(Entries(session, ProvenanceEntries.Placed));
+        Assert.Empty(gateway.Placements);
+    }
+
+    [Fact]
+    public async Task Where_marking_is_switched_off_on_the_server_the_content_is_placed_without_the_mark_and_the_app_is_told()
+    {
+        var gateway = NewGateway().SaysAndCalls("Reply:", Gateway.Unsigned, ("call-1", "chat_message", Args(new { text = TestAgents.LongText }))).Says("Done.");
+        gateway.ProvenanceOffSwitch = true;
+        var tools = new WritingTools();
+        using var agent = TestAgents.Build(gateway, tools);
+
+        var (session, result) = await RunAsync(agent);
+
+        Assert.Equal(TestAgents.LongText, Assert.Single(tools.Plain)); // placed as it is: no record id to carry
+        var placement = Assert.Single(tools.Placed);
+        Assert.True(placement.MarkingOff);
+        Assert.False(placement.Refused);
+        Assert.Null(placement.Record);
+        Assert.Contains(placement.Layers, l => l is { Layer: MarkLayer.Metadata, Method: "signed-record", Applied: false, Detail: "marking switched off on the server" });
+        var notice = Assert.Single(result.Notices);
+        Assert.Equal(("provenance_off", "tool", "provenance"), (notice.Outcome, notice.Stage, notice.Category));
+        Assert.DoesNotContain(result.Notices, n => n.Outcome == "provenance_policy_unread"); // marking off, not a rule unknown
         var placed = Assert.Single(Entries(session, ProvenanceEntries.Placed));
-        var reasons = placed.GetProperty("missing").EnumerateArray()
-            .Select(m => (m.GetProperty("layer").GetString()!, m.GetProperty("method").GetString()!, m.GetProperty("reason").GetString()!)).ToList();
-        Assert.Equal(new[] { ("metadata", "signed-record", "server-unavailable"), ("watermark", "model", "server-unavailable") }, reasons);
-        Assert.False(placed.TryGetProperty("record_id", out _)); // no record: none named
-        Assert.False(placed.GetProperty("signed").GetBoolean());
-        var layers = placed.GetProperty("layers").EnumerateArray().Select(l => l.GetProperty("method").GetString()).ToList();
-        Assert.Equal(new[] { "signed-record", "model" }, layers); // no marker ran
+        Assert.True(placed.GetProperty("marking_off").GetBoolean());
+        Assert.False(placed.GetProperty("reported").GetBoolean());
+        Assert.Empty(gateway.Placements); // nothing a server with marking off takes a report for
+        Assert.Empty(Entries(session, ProvenanceEntries.Refused));
+    }
+
+    [Fact]
+    public async Task The_same_answer_from_an_apps_own_backend_is_refused()
+    {
+        // Only the server the person signed in to may say that marking is off there.
+        var gateway = NewGateway().Calls(("call-1", "chat_message", Args(new { text = TestAgents.LongText }))).Says("Done.");
+        var tools = new WritingTools();
+        using var agent = TestAgents.Build(gateway, tools, o => o.UseBackend(new SaysMarkingOff()));
+
+        var (_, result) = await RunAsync(agent);
+
+        Assert.Empty(tools.Plain);
+        Assert.Equal("provenance_refused", Assert.Single(result.Notices).Outcome);
+    }
+
+    /// <summary>An app's own backend that answers as a server with marking switched off would.</summary>
+    private sealed class SaysMarkingOff : IProvenanceBackend
+    {
+        private static FadenstackApiException Off() => new(System.Net.HttpStatusCode.ServiceUnavailable, "Content provenance is not switched on here.", "provenance_off");
+
+        public Task<ProvenancePolicy> GetPolicyAsync(FadenstackAgent agent, CancellationToken cancellationToken) => Task.FromResult(new ProvenancePolicy());
+
+        public Task<SignedRecord> SignRecordAsync(FadenstackAgent agent, RecordRequest request, CancellationToken cancellationToken) => throw Off();
+
+        public Task ReportPlacementAsync(FadenstackAgent agent, PlacementReport report, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     [Fact]
@@ -751,15 +809,41 @@ public class PlacementTests
     }
 
     [Fact]
-    public async Task Without_a_server_module_the_default_policy_applies_and_placing_still_works()
+    public async Task Without_a_server_module_content_is_placed_without_the_mark_and_says_so()
     {
+        // The gateway answers provenance_off when the module is not switched on there: no marks on that server.
         var gateway = NewGateway(policy: null).SaysAndCalls("Reply:", Gateway.Unsigned, ("call-1", "chat_message", Args(new { text = "We will call you on Monday." }))).Says("Done.");
         var tools = new WritingTools();
         using var agent = TestAgents.Build(gateway, tools);
 
-        await RunAsync(agent);
+        var (_, result) = await RunAsync(agent);
 
         Assert.Single(tools.Plain);
-        Assert.Contains(Assert.Single(tools.Placed).Layers, l => l is { Method: "signed-record", Reason: ProvenanceReasons.ServerUnavailable });
+        var placement = Assert.Single(tools.Placed);
+        Assert.True(placement.MarkingOff);
+        Assert.Contains(placement.Layers, l => l is { Method: "signed-record", Detail: "marking switched off on the server" });
+        Assert.Equal("provenance_off", Assert.Single(result.Notices).Outcome);
+    }
+
+    [Fact]
+    public async Task A_placement_with_no_agent_behind_it_is_refused_whatever_the_policy_says()
+    {
+        // ASVS 5.0 V16.5.3: no agent, so no backend to sign with and no rule read; the content does not go out unsigned. The SDK's
+        // own calls always carry their agent, so only a call built outside a session gets here.
+        var invocation = (ToolInvocation)Activator.CreateInstance(typeof(ToolInvocation), BindingFlags.Instance | BindingFlags.NonPublic,
+            null, new object?[] { new AgentTool(AIFunctionFactory.Create(() => "", "chat_message"), ToolClass.Write),
+                new FunctionCallContent("call-1", "chat_message"), new AIFunctionArguments(), "chat-1", "turn-1", null, null, null, null, null },
+            null)!;
+        IProvenance provenance = new ProvenanceCall(new ProvenanceState(new ProvenanceOptions()), invocation);
+        var inserted = false;
+
+        var refused = await Assert.ThrowsAsync<ProvenanceRefusedException>(() => provenance.PlaceAsync(
+            new MarkableContent(TestAgents.LongText, "text/plain", new SinkInfo("chat.message")), _ => { inserted = true; return Task.CompletedTask; }));
+
+        Assert.False(inserted);
+        Assert.True(refused.Placement.Refused);
+        Assert.False(refused.Placement.MarkingOff);
+        Assert.False(refused.Placement.Unsigned);
+        Assert.Contains(refused.Placement.Layers, l => l is { Method: "signed-record", Applied: false });
     }
 }

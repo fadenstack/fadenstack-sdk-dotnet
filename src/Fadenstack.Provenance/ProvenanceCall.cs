@@ -21,8 +21,11 @@ namespace Fadenstack.Provenance;
 /// <item>the layers the content needs -- signed metadata in a container or for a picture, the watermark for text from
 /// the short-text threshold and for pictures, the label while the policy asks for one -- checked as far as they can be
 /// before anything is signed; with <c>refuse</c>, a missing one refuses here;</item>
-/// <item>the server signs a record by the content's hash; without one, no marker runs (no mark carries an id the
-/// server does not know), and with <c>refuse</c> a needed metadata layer refuses here;</item>
+/// <item>the server signs a record by the content's hash; without one no marker runs (no mark carries an id the server
+/// does not know), and the content is refused whatever the policy says (0.3.5): nobody could check it later. Two
+/// exceptions place it without the mark and tell the app: the server the person signed in to says its administrator
+/// switched marking off (<c>provenance_off</c>), or, on the person's own AI, this device could not sign the record or
+/// keep it (<c>provenance_unsigned</c>);</item>
 /// <item>the markers prepare, the host inserts, the markers attach and say whether their marks held;</item>
 /// <item>the placement is reported (no content), the observers told, the transcript written.</item>
 /// </list>
@@ -139,6 +142,14 @@ internal sealed class ProvenanceCall : IProvenance
             await FinishAsync(placement, extra, cancellationToken).ConfigureAwait(false);
             return placement;
         }
+        // The organisation's rule could not be read, and none was kept for this server: the defaults apply, never in silence (056).
+        if (_state.PolicyUnread)
+        {
+            await _call.NoticeAsync(new GovernanceNotice
+            {
+                Outcome = PolicyUnreadOutcome, Stage = "tool", Category = "provenance", Message = PolicyUnreadMessage,
+            }).ConfigureAwait(false);
+        }
 
         var markers = Options.MarkersFor(policy).Where(m => Supports(m, content)).OrderBy(m => (int)m.Layer).ToList();
         var inHost = markers.Where(m => m.Layer == MarkLayer.Metadata && m is not ServerSignedMarker).ToList();
@@ -174,23 +185,39 @@ internal sealed class ProvenanceCall : IProvenance
             await RefuseAsync(placement, extra, before).ConfigureAwait(false);
         }
 
-        var signed = await SignAsync(given, kind, receipt, cancellationToken).ConfigureAwait(false);
-        if (signed is null)
+        // The signed record is required whatever OnMissing says (0.3.5): without it no mark can name a record, and nobody could check
+        // the content later. With a server, content it cannot be made for is refused, and the app is told why (provenance_refused);
+        // OnMissing still decides for the layers that depend on the model or the place (the watermark, a carrier, the label).
+        var signing = await SignAsync(given, kind, receipt, cancellationToken).ConfigureAwait(false);
+        var signed = signing.Record;
+        if (signing.MarkingOff)
         {
-            var unsigned = new List<MarkOutcome>();
-            if (needs.Metadata && !before.Any(m => m.Layer == MarkLayer.Metadata))
+            // The organisation's administrator switched marking off on the server the person signed in to (a recorded setting): the
+            // content is placed without the mark, and the app is told, so it can say so.
+            await _call.NoticeAsync(new GovernanceNotice
             {
-                unsigned.Add(MarkOutcome.Missing(MarkLayer.Metadata, ServerSignedMarker.Method, ProvenanceReasons.ServerUnavailable));
-            }
+                Outcome = MarkingOffOutcome, Stage = "tool", Category = "provenance", Message = MarkingOffMessage,
+            }).ConfigureAwait(false);
+        }
+        else if (signing.Unsigned)
+        {
+            // The person's own AI: this device could not sign the record or keep it. The content is placed without the mark, and the
+            // app is told, so the person can say where they use it that it is AI-generated. The next placement tries the key again.
+            await _call.NoticeAsync(new GovernanceNotice
+            {
+                Outcome = UnsignedOutcome, Stage = "tool", Category = "provenance", Message = UnsignedMessage,
+            }).ConfigureAwait(false);
+        }
+        else if (signed is null)
+        {
+            var unsigned = new List<MarkOutcome> { MarkOutcome.Missing(MarkLayer.Metadata, ServerSignedMarker.Method, ProvenanceReasons.ServerUnavailable) };
             if (needs.Label && !before.Any(m => m.Layer == MarkLayer.Label))
             {
                 unsigned.Add(MarkOutcome.Missing(MarkLayer.Label, VisibleLabelMarker.MarkerName, ProvenanceReasons.ServerUnavailable));
             }
-            if (unsigned.Count > 0 && policy.OnMissing == MissingLayerPolicy.Refuse)
-            {
-                await RefuseAsync(placement, extra, unsigned).ConfigureAwait(false);
-            }
+            await RefuseAsync(placement, extra, unsigned).ConfigureAwait(false);
         }
+        var withoutMark = signing.MarkingOff ? MarkingOffDetail : signing.Unsigned ? UnsignedDetail : null;
 
         var outcomes = new List<(MarkOutcome Outcome, bool Counts)>();
         var failed = new Dictionary<IContentMarker, string>();
@@ -269,7 +296,11 @@ internal sealed class ProvenanceCall : IProvenance
         }
 
         // What the pipeline knows itself: no record, no host marker, the watermark when no marker said.
-        if (signed is null)
+        if (signed is null && withoutMark is not null)
+        {
+            outcomes.Add((MarkOutcome.Missing(MarkLayer.Metadata, ServerSignedMarker.Method, null, withoutMark), true));
+        }
+        else if (signed is null)
         {
             outcomes.Add((MarkOutcome.Missing(MarkLayer.Metadata, ServerSignedMarker.Method, ProvenanceReasons.ServerUnavailable), true));
         }
@@ -290,7 +321,9 @@ internal sealed class ProvenanceCall : IProvenance
         }
         if (signed is null && needs.Label && !outcomes.Any(o => o.Outcome.Layer == MarkLayer.Label))
         {
-            outcomes.Add((MarkOutcome.Missing(MarkLayer.Label, VisibleLabelMarker.MarkerName, ProvenanceReasons.ServerUnavailable), true));
+            outcomes.Add((withoutMark is not null
+                ? MarkOutcome.Missing(MarkLayer.Label, VisibleLabelMarker.MarkerName, null, withoutMark)
+                : MarkOutcome.Missing(MarkLayer.Label, VisibleLabelMarker.MarkerName, ProvenanceReasons.ServerUnavailable), true));
         }
         // By layer, in the order they came within one.
         var layers = outcomes.Select((o, i) => (o, i)).OrderBy(x => (int)x.o.Outcome.Layer).ThenBy(x => x.i).Select(x => x.o).ToList();
@@ -314,6 +347,7 @@ internal sealed class ProvenanceCall : IProvenance
         {
             Record = signed, Layers = layers.Select(o => o.Outcome).ToList(), Missing = missing,
             Placed = refusal is null ? placed : null, Refused = refusal is not null,
+            MarkingOff = signing.MarkingOff, Unsigned = signing.Unsigned,
         };
         if (refusal is not null)
         {
@@ -467,17 +501,46 @@ internal sealed class ProvenanceCall : IProvenance
         }
     }
 
+    /// <summary>The notice when content goes without its mark because marking is switched off on the server (TS: the same outcome).</summary>
+    internal const string MarkingOffOutcome = "provenance_off";
+
+    /// <summary>The notice when the own AI's device could not sign the content.</summary>
+    internal const string UnsignedOutcome = "provenance_unsigned";
+
+    /// <summary>The notice when the organisation's rule could not be read and none was kept: an event and a transcript entry, not shown.</summary>
+    internal const string PolicyUnreadOutcome = "provenance_policy_unread";
+
+    private const string MarkingOffMessage = "Placed without an AI mark: the organisation switched marking off on its server.";
+    private const string MarkingOffDetail = "marking switched off on the server";
+    private const string UnsignedMessage = "Placed without an AI mark: this device could not sign it.";
+    private const string UnsignedDetail = "this device could not sign the record";
+    private const string PolicyUnreadMessage = "The organisation's marking rule could not be read: placed only with its signed record.";
+
+    /// <summary>What signing gave: the record; or none, because marking is off on the server, or the own AI's device could not sign.</summary>
+    private readonly struct Signing
+    {
+        public Signing(SignedRecord? record, bool markingOff = false, bool unsigned = false) =>
+            (Record, MarkingOff, Unsigned) = (record, markingOff, unsigned);
+
+        public SignedRecord? Record { get; }
+
+        public bool MarkingOff { get; }
+
+        public bool Unsigned { get; }
+    }
+
     /// <summary>
     /// The server's signed record of the placement, with the content's hash only -- and for HTML and Markdown the hash of
-    /// the text a reader sees (<see cref="ReaderText.Sha256"/>), so the words copied out of the host find it; null when
-    /// it did not sign one.
+    /// the text a reader sees (<see cref="ReaderText.Sha256"/>), so the words copied out of the host find it; none when it
+    /// did not sign one. Without one it says whether the server the person signed in to switched marking off, or the person's
+    /// own AI's device could not sign it (ASVS 5.0 V16.5.3: a failed signature does not let content through unless a rule says so).
     /// </summary>
-    private async Task<SignedRecord?> SignAsync(MarkableContent content, EditKind kind, ProvenanceReceiptContent? receipt,
+    private async Task<Signing> SignAsync(MarkableContent content, EditKind kind, ProvenanceReceiptContent? receipt,
         CancellationToken cancellationToken)
     {
         if (_call.Agent is not { } agent)
         {
-            return null;
+            return default;
         }
         var request = new RecordRequest
         {
@@ -489,16 +552,19 @@ internal sealed class ProvenanceCall : IProvenance
             Model = receipt?.Signed?.Receipt.Model.Id is { Length: > 0 } model ? model
                 : MediaTypes.IsImage(content.MediaType) ? null : Model(agent), // the agent's model writes its text, not its pictures
         };
+        var backend = Options.BackendFor(agent);
+        // The person's own AI, signing on this device (no server, the device backend): what the device cannot sign goes with a note.
+        var ownAi = agent.Connection == AgentConnection.Standalone && backend is LocalProvenanceBackend;
         try
         {
-            var signed = await Options.BackendFor(agent).SignRecordAsync(agent, request, cancellationToken).ConfigureAwait(false);
+            var signed = await backend.SignRecordAsync(agent, request, cancellationToken).ConfigureAwait(false);
             // Marks carry the id: one that is not the server's kind of id is no record to carry.
-            return ProvenanceJson.IsRecordId(signed?.Record.Id) ? signed : null;
+            return ProvenanceJson.IsRecordId(signed?.Record.Id) ? new Signing(signed) : new Signing(null, unsigned: ownAi);
         }
         catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             Log.RecordNotSigned(Logger, _call.Tool.Name, e.GetType().Name);
-            return null;
+            return ProvenanceState.MarkingSwitchedOff(backend, e) ? new Signing(null, markingOff: true) : new Signing(null, unsigned: ownAi);
         }
     }
 
@@ -640,7 +706,8 @@ internal sealed class ProvenanceCall : IProvenance
             Failure = failure,
         };
         var reported = false;
-        if (_call.Agent is { } agent)
+        // With marking switched off on the server there is nothing it takes a report for.
+        if (_call.Agent is { } agent && !placement.MarkingOff)
         {
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             limit.CancelAfter(ReportTimeout);
@@ -679,6 +746,8 @@ internal sealed class ProvenanceCall : IProvenance
             length_class = placement.LengthClass.ToString().ToLowerInvariant(),
             exempt = placement.Exempt,
             exempt_because = placement.ExemptBecause,
+            marking_off = placement.MarkingOff ? true : (bool?)null,
+            unsigned = placement.Unsigned ? true : (bool?)null,
             classified = extra.Classified,
             layers = placement.Layers.Select(l => new
             {
