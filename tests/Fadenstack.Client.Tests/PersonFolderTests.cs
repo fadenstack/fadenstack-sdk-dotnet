@@ -319,6 +319,51 @@ public class PersonFolderTests : IDisposable
     }
 
     [Fact]
+    public void A_further_own_AI_person_has_no_earlier_folder_and_marks_none()
+    {
+        // An earlier SDK would have named the person standalone:alice's folder standalone_alice: a plain server id's own folder.
+        var server = Path.Combine(Users, "standalone_alice");
+        Put(server, "sessions/s.jsonl", "a server user's chats");
+        var before = Snapshot(server);
+
+        var sessions = FadenstackPaths.User("standalone:alice", "sessions");
+
+        var person = Path.Combine(Users, "standalone.alice");
+        Assert.Equal(Path.Combine(person, "sessions"), sessions);
+        Assert.False(File.Exists(PersonFolderPreparer.NoticeFile(person)));
+        Assert.Equal(before.Keys.OrderBy(k => k), Snapshot(server).Keys.OrderBy(k => k));
+        FadenstackPaths.User("standalone_alice", "sessions");
+        Assert.True(File.Exists(Path.Combine(server, "sessions", "s.jsonl")));
+        Assert.Empty(Directory.GetDirectories(Users, "aside.*"));
+    }
+
+    [Theory]
+    [MemberData(nameof(Lookalikes))]
+    public void An_id_that_looks_like_a_further_own_AI_person_never_reaches_that_persons_folder(string id)
+    {
+        var person = Path.Combine(Users, "standalone.alice");
+        Put(person, "sessions/s.jsonl", "alice's chats");
+        var before = Snapshot(person);
+
+        foreach (var lookalike in new[] { id + ":alice", id + ".alice", id + "_alice", "STANDA~1.ALI", "STANDA~2.ALI" })
+        {
+            foreach (var candidate in new[] { lookalike, FadenstackPaths.GovernedUserId(lookalike), "governed:" + lookalike })
+            {
+                Assert.NotEqual("standalone.alice", FadenstackPaths.UserSegment(candidate).ToLowerInvariant());
+                FadenstackPaths.User(candidate, "sessions");
+            }
+        }
+
+        var after = Snapshot(person);
+        Assert.Equal(before.Keys.OrderBy(k => k), after.Keys.OrderBy(k => k));
+        foreach (var file in before)
+        {
+            Assert.Equal(file.Value, after[file.Key]);
+        }
+        Assert.Empty(Directory.GetDirectories(Users, "aside.*"));
+    }
+
+    [Fact]
     public void Only_the_exact_id_standalone_maps_to_the_plain_folder_standalone()
     {
         Assert.Equal("standalone", FadenstackPaths.UserSegment("standalone"));

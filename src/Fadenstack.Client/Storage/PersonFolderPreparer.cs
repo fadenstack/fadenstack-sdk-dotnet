@@ -75,7 +75,9 @@ internal static class PersonFolderPreparer
     {
         var folder = Path.Combine(users, segment);
         var notice = false;
-        if (!FadenstackPaths.IsPlainId(userId) && !Directory.Exists(folder))
+        // A further own-AI person (standalone:<name>) is new: no earlier SDK made a folder for it, so it has none to mark. The name an
+        // earlier SDK would have given it (standalone_<name>) can be a server user's own folder, which stays untouched.
+        if (!FadenstackPaths.IsPlainId(userId) && !FadenstackPaths.IsStandaloneUser(userId) && !Directory.Exists(folder))
         {
             var legacy = Path.Combine(users, FadenstackPaths.LegacyUserSegment(userId));
             if (MayBeMarked(FadenstackPaths.LegacyUserSegment(userId)) && IsListedExactly(users, FadenstackPaths.LegacyUserSegment(userId)) && !IsLink(legacy))
