@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Fadenstack.Http;
 using Fadenstack.Models;
+using Fadenstack.Storage;
 using Fadenstack.Tools;
 
 namespace Fadenstack.Resources;
@@ -23,9 +24,26 @@ public sealed class AgentResource
     /// <summary>Content marking: the agent's policy, signed records of what it places, placement reports.</summary>
     public AgentProvenanceResource Provenance { get; }
 
-    /// <summary>The agent's current version: model, tool contract, local MCP mode, tool modes; not its instructions.</summary>
-    public Task<AgentProfile> GetProfileAsync(CancellationToken cancellationToken = default) =>
-        _transport.GetAsync<AgentProfile>(Route("profile"), cancellationToken);
+    /// <summary>
+    /// The agent's current version: model, tool contract, local MCP mode, tool modes; not its instructions. Its
+    /// <see cref="AgentProfile.Principal"/> holds the user id as the SDK keeps it (<see cref="Kept"/>).
+    /// </summary>
+    public async Task<AgentProfile> GetProfileAsync(CancellationToken cancellationToken = default)
+    {
+        var profile = await _transport.GetAsync<AgentProfile>(Route("profile"), cancellationToken).ConfigureAwait(false);
+        return profile.Principal is null ? profile : profile with { Principal = Kept(profile.Principal) };
+    }
+
+    /// <summary>
+    /// The principal as the SDK keeps it: the user id with this server's key in front (<see cref="FadenstackPaths.ServerUserId"/>, from the
+    /// client's <c>ApiUrl</c>, else its <c>ServerUrl</c>), so two servers that give the same user id never share the person's data on the
+    /// device (OWASP ASVS 5.0 V8.2.2). The id the server gave stays in <see cref="AgentPrincipal.ServerUserId"/>; the SDK sends neither.
+    /// </summary>
+    private AgentPrincipal Kept(AgentPrincipal principal)
+    {
+        var given = FadenstackPaths.ServerGivenUserId(principal.UserId);
+        return principal with { UserId = FadenstackPaths.ServerUserId(_transport.ApiUrl, given), ServerUserId = given };
+    }
 
     /// <summary>
     /// Current central policy for one host tool call (<c>POST tools/check</c>): the person's explicit command
@@ -82,7 +100,7 @@ public sealed class AgentResource
 
     private static readonly JsonSerializerOptions PrincipalOptions = new() { Converters = { new AgentPrincipalConverter() } };
 
-    private static HostToolDecision ReadHostToolDecision(JsonElement answer)
+    private HostToolDecision ReadHostToolDecision(JsonElement answer)
     {
         string? Text(string name) =>
             answer.ValueKind == JsonValueKind.Object && answer.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
@@ -105,7 +123,7 @@ public sealed class AgentResource
             EffectiveToolMode = ToolModes.ParseMode(Text("effective_tool_mode")) ?? ToolMode.Off,
             RequiredByRule = !(answer.TryGetProperty("required_by_rule", out var rule) && rule.ValueKind == JsonValueKind.False),
             Message = Text("message") ?? "",
-            ProfileStamp = profile, ArgumentsStamp = arguments, DecisionStamp = decision, Principal = principal,
+            ProfileStamp = profile, ArgumentsStamp = arguments, DecisionStamp = decision, Principal = Kept(principal),
         };
     }
 

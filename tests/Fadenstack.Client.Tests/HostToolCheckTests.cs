@@ -52,7 +52,9 @@ public class HostToolCheckTests
         Assert.Equal(("conv-1", "turn-1"), (request.Header("X-Faden-Conversation-Id"), request.Header("X-Faden-Turn-Id")));
         Assert.Equal((HostToolVerdict.Ask, ToolClass.Destructive, ToolMode.Auto, false, "Individual approval"),
             (decision.Decision, decision.ToolClass, decision.EffectiveToolMode, decision.RequiredByRule, decision.Message));
-        Assert.Equal(new AgentPrincipal { TenantId = "t", UserId = "u", AgentId = "a", DeviceId = "d" }, decision.Principal);
+        // The user id as the SDK keeps it: with the server's key in front, the server's own id beside it.
+        var kept = Storage.FadenstackPaths.ServerUserId(new Uri("https://faden.test"), "u");
+        Assert.Equal(new AgentPrincipal { TenantId = "t", UserId = kept, ServerUserId = "u", AgentId = "a", DeviceId = "d" }, decision.Principal);
     }
 
     [Fact]

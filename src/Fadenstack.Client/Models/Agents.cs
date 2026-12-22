@@ -156,7 +156,18 @@ internal sealed class LocalRetentionConverter : JsonConverter<LocalRetention?>
 public sealed record AgentPrincipal
 {
     public string TenantId { get; init; } = "";
+
+    /// <summary>
+    /// The user as the SDK keeps it on the device: for a server's user <c>s.&lt;server key&gt;.&lt;the id the server gave&gt;</c> once the SDK has
+    /// read the profile or a check's answer (<see cref="Storage.FadenstackPaths.ServerUserId"/>), so two servers that give the same id keep
+    /// apart; for the own AI <c>standalone</c> or <c>standalone:&lt;name&gt;</c>. An app passes it to the per-person stores
+    /// (<c>McpServerStore.ForUser</c>, <c>WebSearchStore.ForUser</c>, <c>McpHost.UseUserAsync</c>, <see cref="Storage.FadenstackPaths.UserFolder"/>).
+    /// </summary>
     public string UserId { get; init; } = "";
+
+    /// <summary>The user id as the server gave it, for showing or for asking that server; null for the own AI. Never a folder's or a store's key.</summary>
+    public string? ServerUserId { get; init; }
+
     public string AgentId { get; init; } = "";
     public string? DeviceId { get; init; }
 }
