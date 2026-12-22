@@ -611,8 +611,20 @@ public sealed class UiStrings
     /// <summary>"Copied": what the answer's Copy says for a moment once the text is on the clipboard.</summary>
     public string Copied => Text();
 
-    /// <summary>"Not copied: this answer could not be marked as AI-generated, and your organisation requires it." (the policy refused the copy)</summary>
+    /// <summary>"Not copied: it could not be marked as AI-generated. Try again later." (the copy could not get its AI mark: nothing was copied)</summary>
     public string CopyRefused => Text();
+
+    /// <summary>After a copy that went without its AI mark because the organisation's server adds none (<c>provenance_off</c>).</summary>
+    public string UnmarkedNote => Text();
+
+    /// <summary>After a copy that went without its AI mark because the own AI's device could not sign it (<c>provenance_unsigned</c>).</summary>
+    public string UnsignedNote => Text();
+
+    /// <summary>The notice's text when a tool wrote content without its AI mark because the organisation's server adds none (<c>provenance_off</c>).</summary>
+    public string MarkingSwitchedOff => Text();
+
+    /// <summary>The notice's text when a tool wrote content without its AI mark because the own AI's device could not sign it (<c>provenance_unsigned</c>).</summary>
+    public string MarkingUnsigned => Text();
 
     public string MarkdownPreview => Text();
 

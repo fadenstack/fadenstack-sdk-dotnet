@@ -642,7 +642,15 @@
     <value>Copied</value>
   </data>
   <data name="CopyRefused" xml:space="preserve">
-    <value>Not copied: this answer could not be marked as AI-generated, and your organisation requires it.</value>
+    <value>Not copied: it could not be marked as AI-generated. Try again later.</value>
+  </data>
+  <data name="UnmarkedNote" xml:space="preserve">
+    <value>No AI mark: your organisation's server adds no AI marks. Where you use the text, say that it is AI-generated.</value>
+    <comment>After a copy that went without its AI mark: the organisation's server adds none</comment>
+  </data>
+  <data name="UnsignedNote" xml:space="preserve">
+    <value>No AI mark: it could not be signed. Where you use the text, say that it is AI-generated.</value>
+    <comment>After a copy that went without its AI mark: on the person's own AI, this device could not sign it</comment>
   </data>
   <data name="NotSent" xml:space="preserve">
     <value>Not sent</value>
@@ -851,6 +859,22 @@
   <data name="Notice_provenance_refused" xml:space="preserve">
     <value>Not written: it could not be marked as AI-generated</value>
     <comment>A notice's title: the agent's policy refuses to place content where it cannot be marked as AI-generated</comment>
+  </data>
+  <data name="Notice_provenance_off" xml:space="preserve">
+    <value>Placed without an AI mark</value>
+    <comment>A notice's title: the agent wrote text without an AI mark, because the organisation's server adds none</comment>
+  </data>
+  <data name="MarkingSwitchedOff" xml:space="preserve">
+    <value>Your organisation's server adds no AI marks. Where you use the text, say that it is AI-generated.</value>
+    <comment>The text of the notice Notice_provenance_off</comment>
+  </data>
+  <data name="Notice_provenance_unsigned" xml:space="preserve">
+    <value>Placed without an AI mark</value>
+    <comment>A notice's title: the agent wrote text without an AI mark, because this device could not sign it (own AI)</comment>
+  </data>
+  <data name="MarkingUnsigned" xml:space="preserve">
+    <value>It could not be signed. Where you use the text, say that it is AI-generated.</value>
+    <comment>The text of the notice Notice_provenance_unsigned</comment>
   </data>
   <data name="MarkdownPreview" xml:space="preserve">
     <value>Preview</value>

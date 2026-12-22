@@ -524,7 +524,13 @@
     <value>Copié</value>
   </data>
   <data name="CopyRefused" xml:space="preserve">
-    <value>Non copié : cette réponse n’a pas pu être marquée comme générée par l’IA, et votre organisation l’exige.</value>
+    <value>Non copié : le contenu n'a pas pu être marqué comme généré par IA. Réessayez plus tard.</value>
+  </data>
+  <data name="UnmarkedNote" xml:space="preserve">
+    <value>Aucune marque d'IA : le serveur de votre organisation n'ajoute pas de marques d'IA. Là où vous utilisez le texte, indiquez qu'il est généré par IA.</value>
+  </data>
+  <data name="UnsignedNote" xml:space="preserve">
+    <value>Aucune marque d'IA : le contenu n'a pas pu être signé. Là où vous utilisez le texte, indiquez qu'il est généré par IA.</value>
   </data>
   <data name="NotSent" xml:space="preserve">
     <value>Non envoyé</value>
@@ -681,6 +687,18 @@
   </data>
   <data name="Notice_provenance_refused" xml:space="preserve">
     <value>Non écrit : le contenu n'a pas pu être marqué comme généré par IA</value>
+  </data>
+  <data name="Notice_provenance_off" xml:space="preserve">
+    <value>Inséré sans marque d'IA</value>
+  </data>
+  <data name="MarkingSwitchedOff" xml:space="preserve">
+    <value>Le serveur de votre organisation n'ajoute pas de marques d'IA. Là où vous utilisez le texte, indiquez qu'il est généré par IA.</value>
+  </data>
+  <data name="Notice_provenance_unsigned" xml:space="preserve">
+    <value>Inséré sans marque d'IA</value>
+  </data>
+  <data name="MarkingUnsigned" xml:space="preserve">
+    <value>Le texte n'a pas pu être signé. Là où vous l'utilisez, indiquez qu'il est généré par IA.</value>
   </data>
   <data name="MarkdownPreview" xml:space="preserve">
     <value>Aperçu</value>

@@ -688,6 +688,10 @@ public sealed class NoticePart : ResponsePart
                 : notice.Outcome == "images_disabled" ? s.ImagesDisabled
                 // The organisation turned the agent off: the server console's words in the panel's language.
                 : notice.Outcome == "agent_disabled" ? s.AgentTurnedOff
+                // Marking switched off on the organisation's server: the panel's words, in its language.
+                : notice.Outcome == "provenance_off" ? s.MarkingSwitchedOff
+                // The own AI's device could not sign what the agent wrote: the panel's words, in its language.
+                : notice.Outcome == "provenance_unsigned" ? s.MarkingUnsigned
                 : notice.RetryAfter is { } wait ? $"{notice.Message} {s.TryAgainIn(Math.Ceiling(wait.TotalSeconds))}"
                 : notice.Message,
             notice.DecisionId is null ? null : s.Decision(notice.DecisionId)));
