@@ -29,6 +29,9 @@ public class OwnSkillsTests
 
     private static string Person() => "person-" + Guid.NewGuid().ToString("N").Substring(0, 12);
 
+    /// <summary>The id the SDK keeps for the server's person <paramref name="user"/> (the server's key in front), which names their folder.</summary>
+    private static string Kept(string user) => Gateway.Kept(user);
+
     private static string Principal(string user) =>
         $$"""{"tenant_id":"tenant-test","user_id":"{{user}}","agent_id":"agent-test","device_id":"device-test"}""";
 
@@ -42,7 +45,7 @@ public class OwnSkillsTests
     /// <summary>A skill in the person's own folder, as the editor writes it.</summary>
     private static void Write(string user, string name, string description)
     {
-        var folder = Path.Combine(SkillsOptions.FolderOf(user), name);
+        var folder = Path.Combine(SkillsOptions.FolderOf(Kept(user)), name);
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, "SKILL.md"), $"---\nname: {name}\ndescription: {description}\n---\n\nUse short sentences.\n");
     }
@@ -79,9 +82,10 @@ public class OwnSkillsTests
 
         await FirstRequestAsync(Server(user), module);
 
-        Assert.Equal(Path.Combine(FadenstackPaths.DataRoot, "users", user, "skills"), module.OwnFolder);
+        Assert.Equal(Path.Combine(FadenstackPaths.UserFolder(Kept(user)), "skills"), module.OwnFolder);
+        Assert.StartsWith(Path.Combine(FadenstackPaths.DataRoot, "users", "s."), module.OwnFolder, StringComparison.Ordinal); // the server's person
         var switches = Assert.IsType<FileSkillSwitches>(module.Switches);
-        Assert.Equal(Path.Combine(FadenstackPaths.DataRoot, "users", user, "preferences", "skills.json"), switches.Path);
+        Assert.Equal(Path.Combine(FadenstackPaths.UserFolder(Kept(user)), "preferences", "skills.json"), switches.Path);
     }
 
     [Fact]
@@ -115,7 +119,7 @@ public class OwnSkillsTests
     {
         var user = Person();
         Write(user, "quiet-skill", "A skill the person switched off.");
-        FileSkillSwitches.ForUser(user).Set("quiet-skill", false);
+        FileSkillSwitches.ForUser(Kept(user)).Set("quiet-skill", false);
 
         var request = await FirstRequestAsync(Server(user), new SkillsModule(new SkillsOptions()));
 
@@ -157,9 +161,9 @@ public class OwnSkillsTests
 
         Assert.Equal(module.OwnFolder, workshop.Folder);
         Assert.Equal(SkillSaveStatus.Saved, (await workshop.SaveAsync(WorkshopRig.Doc())).Status);
-        Assert.True(File.Exists(Path.Combine(FadenstackPaths.DataRoot, "users", user, "skills", "contract-review", "SKILL.md")));
+        Assert.True(File.Exists(Path.Combine(FadenstackPaths.UserFolder(Kept(user)), "skills", "contract-review", "SKILL.md")));
         await workshop.SetEnabledAsync("contract-review", false);
-        Assert.False(FileSkillSwitches.ForUser(user).IsEnabled("contract-review"));
+        Assert.False(FileSkillSwitches.ForUser(Kept(user)).IsEnabled("contract-review"));
         Assert.Contains(await workshop.ListAsync(), e => e.Name == "contract-review" && !e.Enabled);
     }
 
@@ -168,13 +172,13 @@ public class OwnSkillsTests
     {
         var user = Person();
         Write(user, "gone-skill", "Deleted with the person's data.");
-        FileSkillSwitches.ForUser(user).Set("gone-skill", false);
+        FileSkillSwitches.ForUser(Kept(user)).Set("gone-skill", false);
         var gateway = Server(user).Says("Hello.");
         using var agent = gateway.Builder().Use(new SkillsModule(new SkillsOptions())).Build();
 
         await agent.DeleteMyDataAsync();
 
-        var folder = Path.Combine(FadenstackPaths.DataRoot, "users", user);
+        var folder = FadenstackPaths.UserFolder(Kept(user));
         Assert.False(Directory.Exists(Path.Combine(folder, "skills")));
         Assert.False(File.Exists(Path.Combine(folder, "preferences", "skills.json")));
     }

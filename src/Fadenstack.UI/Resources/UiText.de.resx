@@ -2897,7 +2897,7 @@
     <value>Beiseitegelegte frühere Daten</value>
   </data>
   <data name="MyDataSetAsideDetail" xml:space="preserve">
-    <value>Nicht geöffnet, da die Daten zu einer anderen Anmeldung gehören können. Mit Haken wird alles davon entfernt. Chats: {0}</value>
+    <value>Nicht geöffnet, da die Daten zu einer anderen Anmeldung gehören können. Setzen Sie den Haken, wird alles davon entfernt. Chats: {0}</value>
   </data>
   <data name="MyDataIdentityChats" xml:space="preserve">
     <value>Chats: {0}</value>

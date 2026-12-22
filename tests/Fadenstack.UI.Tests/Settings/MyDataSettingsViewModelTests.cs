@@ -57,7 +57,10 @@ public class MyDataSettingsViewModelTests
 
     [Theory]
     [InlineData("en", "Earlier data set aside", "Not opened, as it may belong to another sign-in. If you tick it, all of it is removed. Chats: 2")]
-    [InlineData("de", "Beiseitegelegte frühere Daten", "Nicht geöffnet, da die Daten zu einer anderen Anmeldung gehören können. Mit Haken wird alles davon entfernt. Chats: 2")]
+    [InlineData("de", "Beiseitegelegte frühere Daten", "Nicht geöffnet, da die Daten zu einer anderen Anmeldung gehören können. Setzen Sie den Haken, wird alles davon entfernt. Chats: 2")]
+    [InlineData("fr", "Données antérieures mises de côté", "Non ouvertes, car elles appartiennent peut-être à une autre connexion. Si vous cochez cette case, elles sont toutes supprimées. Conversations : 2")]
+    [InlineData("es", "Datos anteriores apartados", "No se abrieron, porque pueden pertenecer a otro inicio de sesión. Si marca esta opción, se eliminan todos. Chats: 2")]
+    [InlineData("zh-Hans", "已搁置的早期数据", "未打开，因为这些数据可能属于其他登录账户。勾选后，将全部删除。聊天：2")]
     public async Task Set_aside_data_is_its_own_unticked_choice_with_a_note_and_the_apps_name_never_replaces_it(string language, string name, string detail)
     {
         // Earlier data the SDK set aside unopened stays in reach of "Remove my data" (GDPR Art. 17; OWASP ASVS 5.0 V14).

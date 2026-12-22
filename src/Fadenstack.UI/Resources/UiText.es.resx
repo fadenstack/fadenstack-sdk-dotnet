@@ -2894,12 +2894,10 @@
     <value>Una conexión de servidor anterior</value>
   </data>
   <data name="MyDataSetAside" xml:space="preserve">
-    <value>Earlier data set aside</value>
-    <comment>TODO-WRITER: English stand-in, translation needed</comment>
+    <value>Datos anteriores apartados</value>
   </data>
   <data name="MyDataSetAsideDetail" xml:space="preserve">
-    <value>Not opened, as it may belong to another sign-in. If you tick it, all of it is removed. Chats: {0}</value>
-    <comment>TODO-WRITER: English stand-in, translation needed</comment>
+    <value>No se abrieron, porque pueden pertenecer a otro inicio de sesión. Si marca esta opción, se eliminan todos. Chats: {0}</value>
   </data>
   <data name="MyDataIdentityChats" xml:space="preserve">
     <value>Chats: {0}</value>
