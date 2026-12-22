@@ -4,6 +4,14 @@ All notable changes to the Fadenstack .NET SDK. The format follows [Keep a Chang
 and the packages follow [Semantic Versioning](https://semver.org/): before 1.0, a minor version may break the API, and
 this file says where it does.
 
+## [Unreleased]
+
+### Security fixes
+
+- **Sending while a chat opens (affects `Fadenstack.UI` 0.2.0 to 0.3.4).** A message sent while an earlier chat
+  was opening could go out in that chat. The host's checks had run for the chat on screen. Now nothing is sent until
+  the chat picked last is shown. Update; your app needs no change.
+
 ## [0.3.4] - 2026-12-21
 
 0.3.4 fixes thinking levels on Ollama models without them, such as qwen3, and keeps long tool results in their
