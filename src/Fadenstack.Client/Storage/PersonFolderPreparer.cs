@@ -470,7 +470,7 @@ internal static class PersonFolderPreparer
         var users = Path.Combine(dataRoot, "users");
         try
         {
-            var segment = FadenstackPaths.UserSegment(userId);
+            var segment = FadenstackPaths.NewServerSegment(key, serverGiven); // the s. name, also when the earlier folder is kept in place
             if (HasOtherAddressFolder(users, segment))
             {
                 return true;

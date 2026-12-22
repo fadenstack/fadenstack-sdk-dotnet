@@ -96,6 +96,10 @@ public sealed class ServerPersonTests : IDisposable
         Assert.Equal(earlier, FadenstackPaths.UserFolder(agent.Profile.Principal!.UserId));
         Assert.Empty(Directory.GetDirectories(Users, "aside.*"));
         Assert.False(agent.EarlierDataSetAside);
+        // A flag in a folder kept in place (put back by hand, say) tells of nothing that is there, and asking never fails.
+        Directory.CreateDirectory(Path.Combine(earlier, "notices"));
+        File.WriteAllText(PersonFolderPreparer.OtherAddressNoticeFile(earlier), "");
+        Assert.False(agent.EarlierDataOtherAddress);
     }
 
     [Fact]
