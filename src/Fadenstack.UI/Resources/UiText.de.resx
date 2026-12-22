@@ -2875,6 +2875,12 @@
   <data name="MyDataEarlierServer" xml:space="preserve">
     <value>Eine frühere Serververbindung</value>
   </data>
+  <data name="MyDataSetAside" xml:space="preserve">
+    <value>Beiseitegelegte frühere Daten</value>
+  </data>
+  <data name="MyDataSetAsideDetail" xml:space="preserve">
+    <value>Nicht geöffnet, da die Daten zu einer anderen Anmeldung gehören können. Mit Haken wird alles davon entfernt. Chats: {0}</value>
+  </data>
   <data name="MyDataIdentityChats" xml:space="preserve">
     <value>Chats: {0}</value>
   </data>

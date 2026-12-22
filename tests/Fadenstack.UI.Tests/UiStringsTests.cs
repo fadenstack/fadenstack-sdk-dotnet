@@ -49,6 +49,15 @@ public class UiStringsTests
         "Impressum", "NoticeRole",
     };
 
+    /// <summary>
+    /// New texts that stand in English in French, Spanish and Chinese until the Writer's translation comes (TODO-WRITER in the resx).
+    /// Take each one out when its translation is in; German is never in this list.
+    /// </summary>
+    private static readonly HashSet<string> AwaitingTranslation = new(StringComparer.Ordinal)
+    {
+        "MyDataSetAside", "MyDataSetAsideDetail",
+    };
+
     public static TheoryData<string> Translations() => new() { "de", "fr", "es", "zh-Hans" };
 
     [Theory]
@@ -64,7 +73,8 @@ public class UiStringsTests
             Assert.True(Holes(text) == Holes(translated[name]), $"{language} {name}: '{translated[name]}' fills other places than '{text}'");
         }
         // Translated, not left in English (a few words are the same in both, like "Source").
-        var same = english.Where(e => translated[e.Key] == e.Value && !Regex.IsMatch(e.Value, @"^[\{\d:.,}\s\w]*(s|ms)$") && !SameInEveryLanguage.Contains(e.Key)).Select(e => e.Key).ToList();
+        var same = english.Where(e => translated[e.Key] == e.Value && !Regex.IsMatch(e.Value, @"^[\{\d:.,}\s\w]*(s|ms)$") && !SameInEveryLanguage.Contains(e.Key)
+            && !(language != "de" && AwaitingTranslation.Contains(e.Key))).Select(e => e.Key).ToList();
         Assert.True(same.Count <= 6, $"{language} keeps English: {string.Join(", ", same)}");
     }
 

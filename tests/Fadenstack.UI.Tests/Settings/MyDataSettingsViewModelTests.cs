@@ -55,6 +55,31 @@ public class MyDataSettingsViewModelTests
         Assert.All(model.OtherIdentities, i => Assert.False(i.IsChecked)); // a name ticks nothing
     }
 
+    [Theory]
+    [InlineData("en", "Earlier data set aside", "Not opened, as it may belong to another sign-in. If you tick it, all of it is removed. Chats: 2")]
+    [InlineData("de", "Beiseitegelegte frühere Daten", "Nicht geöffnet, da die Daten zu einer anderen Anmeldung gehören können. Mit Haken wird alles davon entfernt. Chats: 2")]
+    public async Task Set_aside_data_is_its_own_unticked_choice_with_a_note_and_the_apps_name_never_replaces_it(string language, string name, string detail)
+    {
+        // Earlier data the SDK set aside unopened stays in reach of "Remove my data" (GDPR Art. 17; OWASP ASVS 5.0 V14).
+        var at = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+        var model = Model(new FakeMyData
+        {
+            Identities = new[]
+            {
+                new MyDataIdentity("u-2") { Server = new Uri("https://ai.example.test/"), Chats = 5, LastSeen = at },
+                new MyDataIdentity("aside.20261201T000000Z.u-1") { IsSetAside = true, Chats = 2, LastSeen = at },
+            },
+        }, () => UiStrings.For(new System.Globalization.CultureInfo(language)));
+        model.IdentityName = _ => "Named by the app";
+        await model.RemoveAllCommand.ExecuteAsync(null);
+
+        var aside = model.OtherIdentities.Single(i => i.Identity.IsSetAside);
+        Assert.Equal(name, aside.Name);
+        Assert.Equal(detail, aside.Detail);
+        Assert.False(aside.IsChecked);
+        Assert.Equal("Named by the app", model.OtherIdentities.Single(i => !i.Identity.IsSetAside).Name);
+    }
+
     [Fact]
     public async Task Remove_with_other_apps_says_the_shared_data_stays_and_names_them()
     {

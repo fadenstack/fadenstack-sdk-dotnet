@@ -3210,6 +3210,14 @@
     <value>An earlier server connection</value>
     <comment>An identity in the list whose server address was never recorded (data from before 0.3.1)</comment>
   </data>
+  <data name="MyDataSetAside" xml:space="preserve">
+    <value>Earlier data set aside</value>
+    <comment>An identity in the list: earlier data the SDK set aside unopened, because it may belong to another sign-in</comment>
+  </data>
+  <data name="MyDataSetAsideDetail" xml:space="preserve">
+    <value>Not opened, as it may belong to another sign-in. If you tick it, all of it is removed. Chats: {0}</value>
+    <comment>Under set-aside data: not opened because it may belong to another sign-in; a tick removes all of it; {0} its number of chats</comment>
+  </data>
   <data name="MyDataIdentityChats" xml:space="preserve">
     <value>Chats: {0}</value>
     <comment>Under an identity: {0} its number of chats</comment>

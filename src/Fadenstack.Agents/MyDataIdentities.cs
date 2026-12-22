@@ -20,6 +20,13 @@ public sealed record MyDataIdentity
     /// <summary>The person's own AI (standalone mode): the folder of this OS account's own AI.</summary>
     public bool IsOwnAi { get; init; }
 
+    /// <summary>
+    /// Earlier data the SDK set aside unopened (<c>aside.*</c>) or leaves unopened (a folder more than one sign-in may share): it may belong
+    /// to another sign-in, so the device cannot name whose it is. It is its own choice, never ticked when the list opens, and a removal takes
+    /// the whole of it, in either scope. <see cref="Server"/> is null.
+    /// </summary>
+    public bool IsSetAside { get; init; }
+
     /// <summary>Which own-AI person it is (<see cref="LocalProfileOptions.Person"/>), so the app can show its own name for it; null for the first one and for a server's.</summary>
     public string? Person { get; init; }
 
@@ -80,8 +87,14 @@ internal static class MyDataIdentities
         foreach (var folder in Directory.EnumerateDirectories(Users))
         {
             var name = Path.GetFileName(folder);
-            if (string.Equals(name, current, StringComparison.OrdinalIgnoreCase) || IsLink(folder) || !PersonFolderPreparer.IsListable(folder) || !Directory.EnumerateFileSystemEntries(folder).Any())
+            if (string.Equals(name, current, StringComparison.OrdinalIgnoreCase) || IsLink(folder) || !Directory.EnumerateFileSystemEntries(folder).Any())
             {
+                continue;
+            }
+            if (!PersonFolderPreparer.IsListable(folder))
+            {
+                // Set aside or left unopened: offered on its own in either scope, so earlier data never stays out of reach (GDPR Art. 17; OWASP ASVS 5.0 V14).
+                list.Add(new MyDataIdentity(name) { IsSetAside = true, Chats = MyDataApps.Chats(folder, null), LastSeen = MyDataApps.LastWrite(folder) });
                 continue;
             }
             var apps = MyDataApps.List(folder, thisApp, thisAgent);
@@ -108,7 +121,7 @@ internal static class MyDataIdentities
                 SharesSignInWithCurrent = !isOwnAi && server is not null && currentServer is not null && SameSignInServer(server, currentServer),
             });
         }
-        return list.OrderBy(i => i.IsOwnAi ? 0 : 1).ThenByDescending(i => i.LastSeen ?? DateTimeOffset.MinValue).ToList();
+        return list.OrderBy(i => i.IsOwnAi ? 0 : i.IsSetAside ? 2 : 1).ThenByDescending(i => i.LastSeen ?? DateTimeOffset.MinValue).ToList();
     }
 
     /// <summary>
@@ -138,7 +151,8 @@ internal static class MyDataIdentities
     /// <summary>
     /// Removes a confirmed identity's data in <paramref name="scope"/>, as for the identity in use: <see cref="DataScope.ThisApp"/>,
     /// this app's part (its shared data and folder only when no other app uses them, <see cref="MyDataApps.Plan"/>);
-    /// <see cref="DataScope.AllApps"/>, its whole folder. Says how many items went.
+    /// <see cref="DataScope.AllApps"/>, its whole folder. Set-aside data (<see cref="MyDataIdentity.IsSetAside"/>) goes whole in either scope:
+    /// nothing in it is opened to tell the apps' parts apart. Says how many items went.
     /// </summary>
     internal static (int Removed, int Left) Remove(MyDataIdentity identity, DataScope scope, string thisApp, string thisAgent,
         IReadOnlyCollection<string>? declaredFolders = null)
@@ -147,6 +161,10 @@ internal static class MyDataIdentities
         if (!string.Equals(Path.GetFileName(folder), identity.Folder, StringComparison.Ordinal) || !Directory.Exists(folder) || IsLink(folder))
         {
             return (0, 0);
+        }
+        if (identity.IsSetAside)
+        {
+            return PersonFolders.RemoveWhole(folder, Array.Empty<string>());
         }
         if (scope == DataScope.AllApps)
         {

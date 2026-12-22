@@ -2540,6 +2540,12 @@ public sealed class UiStrings
 
     public string MyDataEarlierServer => Text();
 
+    /// <summary>An identity in the list that is earlier data the SDK set aside unopened (<see cref="MyDataIdentity.IsSetAside"/>).</summary>
+    public string MyDataSetAside => Text();
+
+    /// <summary>Under set-aside data: why it was not opened, that a tick removes all of it, and its number of chats.</summary>
+    public string MyDataSetAsideDetail(int chats) => Fill(chats);
+
     public string MyDataIdentityChats(int chats) => Fill(chats);
 
     public string MyDataIdentityChatsUsed(int chats, string lastUsed) => Fill2(chats, lastUsed);
