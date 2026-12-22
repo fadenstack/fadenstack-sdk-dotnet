@@ -534,6 +534,7 @@ public static class ReaderText
                 definitions.Add(LabelOf(definition.Groups[1].Value));
             }
         }
+        var defined = new Definitions(definitions);
 
         // Tables: a header row, a delimiter row, and the rows after it.
         for (var k = 1; k < lines.Count; k++)
@@ -572,7 +573,7 @@ public static class ReaderText
                 case LineKind.Row:
                     foreach (var cell in TableCells(body))
                     {
-                        Inline(cell, definitions, segments);
+                        Inline(cell, defined, segments);
                         segments.Add(Cell);
                     }
                     segments.Add(NewLine);
@@ -615,7 +616,7 @@ public static class ReaderText
                     now = LineState.List;
                 }
             }
-            Inline(body, definitions, segments);
+            Inline(body, defined, segments);
             segments.Add(NewLine);
             previous = now;
         }
@@ -727,7 +728,7 @@ public static class ReaderText
     private static bool IsSpace(char c) => char.IsWhiteSpace(c) || c is >= (char)0x1C and <= (char)0x1F;
 
     /// <summary>One line's inline Markdown, as segments: emphasis that pairs goes, code and escapes stay as they are.</summary>
-    private static void Inline(string line, HashSet<string> definitions, List<Segment> segments)
+    private static void Inline(string line, Definitions definitions, List<Segment> segments)
     {
         var tokens = Tokenize(line, definitions, 0);
         PairEmphasis(tokens);
@@ -801,7 +802,7 @@ public static class ReaderText
     /// <summary>How deep link text is read for links inside it; deeper link text is read as text (and the stack stays small).</summary>
     internal const int MaxLinkDepth = 32;
 
-    private static List<Token> Tokenize(string s, HashSet<string> definitions, int depth)
+    private static List<Token> Tokenize(string s, Definitions definitions, int depth)
     {
         var tokens = new List<Token>();
         var reading = new Reading(s);
@@ -922,6 +923,7 @@ public static class ReaderText
         private readonly Dictionary<int, int> _noRunFrom = new();
         private int[]? _squares;
         private int[]? _rounds;
+        private int[]? _solid;
 
         public Reading(string text) => Text = text;
 
@@ -946,6 +948,20 @@ public static class ReaderText
             }
             _noRunFrom[length] = _noRunFrom.TryGetValue(length, out var earlier) ? Math.Min(earlier, from) : from;
             return -1;
+        }
+
+        /// <summary>How many characters other than spaces and tabs the text has from <paramref name="from"/> to <paramref name="to"/>.</summary>
+        public int Solid(int from, int to)
+        {
+            if (_solid is null)
+            {
+                _solid = new int[Text.Length + 1];
+                for (var k = 0; k < Text.Length; k++)
+                {
+                    _solid[k + 1] = _solid[k] + (Text[k] is ' ' or '\t' ? 0 : 1);
+                }
+            }
+            return _solid[to] - _solid[from];
         }
 
         /// <summary>
@@ -1010,7 +1026,7 @@ public static class ReaderText
     }
 
     /// <summary>A link at <paramref name="open"/> (its <c>[</c>): inline <c>[text](...)</c>, a reference <c>[text][ref]</c> or <c>[text][]</c>, or <c>[text]</c> that is defined.</summary>
-    private static (string Text, int End)? LinkAt(Reading reading, int open, HashSet<string> definitions)
+    private static (string Text, int End)? LinkAt(Reading reading, int open, Definitions definitions)
     {
         var s = reading.Text;
         var close = reading.Match(open, '[', ']');
@@ -1034,15 +1050,34 @@ public static class ReaderText
                 return null;
             }
             var (from, to) = end == close + 2 ? (open + 1, close) : (close + 2, end);
-            return Defined(s, from, to, definitions) ? (Text(), end + 1) : null;
+            return Defined(reading, from, to, definitions) ? (Text(), end + 1) : null;
         }
-        return Defined(s, open + 1, close, definitions) ? (Text(), close + 1) : null;
+        return Defined(reading, open + 1, close, definitions) ? (Text(), close + 1) : null;
     }
 
-    /// <summary>The longest label a reference can name, in UTF-16 code units, as in CommonMark: a longer one is no reference.</summary>
-    internal const int MaxLabelLength = 999;
+    /// <summary>The labels of a text's reference definitions, and the length of the longest.</summary>
+    private sealed class Definitions
+    {
+        public Definitions(HashSet<string> labels)
+        {
+            Labels = labels;
+            foreach (var label in labels)
+            {
+                Longest = Math.Max(Longest, label.Length);
+            }
+        }
 
-    /// <summary>Whether <paramref name="s"/> from <paramref name="from"/> to <paramref name="to"/> names a definition (<see cref="MaxLabelLength"/> at most).</summary>
-    private static bool Defined(string s, int from, int to, HashSet<string> definitions) =>
-        definitions.Count > 0 && to - from <= MaxLabelLength && definitions.Contains(LabelOf(s.Substring(from, to - from)));
+        public HashSet<string> Labels { get; }
+
+        public int Longest { get; }
+    }
+
+    /// <summary>
+    /// Whether the reading's text from <paramref name="from"/> to <paramref name="to"/> is a defined reference label. A label is never shorter
+    /// than its characters other than spaces and tabs, so a text with more of them than the longest label is not compared: nested brackets
+    /// would otherwise make each label copy the rest of the line (the TypeScript SDK reads labels the same way).
+    /// </summary>
+    private static bool Defined(Reading reading, int from, int to, Definitions definitions) =>
+        definitions.Labels.Count > 0 && reading.Solid(from, to) <= definitions.Longest
+        && definitions.Labels.Contains(LabelOf(reading.Text.Substring(from, to - from)));
 }

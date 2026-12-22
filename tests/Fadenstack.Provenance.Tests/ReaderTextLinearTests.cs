@@ -148,14 +148,12 @@ public class ReaderTextLinearTests
     }
 
     [Fact]
-    public void A_reference_names_a_label_of_999_characters_at_most()
+    public void A_long_label_names_its_definition_and_a_text_with_more_characters_than_any_label_names_none()
     {
-        var label = new string('x', ReaderText.MaxLabelLength);
-        var named = $"[{label}]: /u\nWort [{label}]";
-        Assert.Equal("Wort " + label + "\n", ReaderText.FromMarkdown(named));
+        var label = new string('x', 5_000);
+        var named = $"[{label}]: /u\nWort [{label}] [ {label}  ] [{label}x]";
+        Assert.Equal("Wort " + label + "  " + label + "   [" + label + "x]\n", ReaderText.FromMarkdown(named));
         Assert.Equal(OldReaderText.FromMarkdown(named), ReaderText.FromMarkdown(named));
-        var longer = label + "x";
-        Assert.Equal("Wort [" + longer + "]\n", ReaderText.FromMarkdown($"[{longer}]: /u\nWort [{longer}]"));
     }
 
     // One search each, as the reader before read them.
