@@ -105,6 +105,7 @@ public class ReaderTextLinearTests
         { "text/markdown", Repeat("<a") },
         { "text/markdown", "[x]: /u\n" + new string('[', 200_000) + "x" + new string(']', 200_000) },
         { "text/markdown", "[" + new string('x', 1_000) + "]: /u\n" + new string('[', 200_000) + new string('x', 1_000) + new string(']', 200_000) },
+        { "text/markdown", "[" + new string('x', 200_000) + "]: /u\n" + new string('[', 100_000) + new string(']', 100_000) },
     };
 
     private static string Repeat(string piece) => string.Concat(Enumerable.Repeat(piece, 400_000 / piece.Length));
@@ -151,12 +152,18 @@ public class ReaderTextLinearTests
     }
 
     [Fact]
-    public void A_long_label_names_its_definition_and_a_text_with_more_characters_than_any_label_names_none()
+    public void A_label_of_999_characters_at_most_names_its_definition_and_a_text_with_more_characters_than_any_label_names_none()
     {
-        var label = new string('x', 5_000);
-        var named = $"[{label}]: /u\nWort [{label}] [ {label}  ] [{label}x]";
-        Assert.Equal("Wort " + label + "  " + label + "   [" + label + "x]\n", ReaderText.FromMarkdown(named));
+        var label = new string('x', ReaderText.MaxLabelLength);
+        var shorter = label.Substring(2);
+        var named = $"[{label}]: /u\nWort [{label}] [ {shorter} ] [{label}x]";
+        Assert.Equal($"Wort {label} [ {shorter} ] [{label}x]\n", ReaderText.FromMarkdown(named));
         Assert.Equal(OldReaderText.FromMarkdown(named), ReaderText.FromMarkdown(named));
+        var spaced = $"[{shorter}]: /u\nWort [{shorter}] [ {shorter} ]";
+        Assert.Equal($"Wort {shorter}  {shorter} \n", ReaderText.FromMarkdown(spaced));
+        Assert.Equal(OldReaderText.FromMarkdown(spaced), ReaderText.FromMarkdown(spaced));
+        var longer = label + "x";
+        Assert.Equal($"Wort [{longer}]\n", ReaderText.FromMarkdown($"[{longer}]: /u\nWort [{longer}]"));
     }
 
     // One search each, as the reader before read them.

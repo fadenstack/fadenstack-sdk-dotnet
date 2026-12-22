@@ -1086,11 +1086,18 @@ public static class ReaderText
     }
 
     /// <summary>
+    /// The longest text that names a definition, in UTF-16 code units, as CommonMark's 999 characters of a link label: a longer one names
+    /// none, so no label is read longer than that, however long a defined label is. Every SDK uses the same number.
+    /// </summary>
+    internal const int MaxLabelLength = 999;
+
+    /// <summary>
     /// Whether the reading's text from <paramref name="from"/> to <paramref name="to"/> is a defined reference label. A label is never shorter
     /// than its characters other than spaces and tabs, so a text with more of them than the longest label is not compared: nested brackets
-    /// would otherwise make each label copy the rest of the line (the TypeScript SDK reads labels the same way).
+    /// would otherwise make each label copy the rest of the line; nor is a text longer than <see cref="MaxLabelLength"/> (the TypeScript SDK
+    /// reads labels the same way).
     /// </summary>
     private static bool Defined(Reading reading, int from, int to, Definitions definitions) =>
-        definitions.Labels.Count > 0 && reading.Solid(from, to) <= definitions.Longest
+        definitions.Labels.Count > 0 && to - from <= MaxLabelLength && reading.Solid(from, to) <= definitions.Longest
         && definitions.Labels.Contains(LabelOf(reading.Text.Substring(from, to - from)));
 }
