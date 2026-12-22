@@ -778,7 +778,9 @@ internal static class DataExport
                 .AppendLine();
         }
         text.AppendLine("Not included")
-            .AppendLine("- Sign-in tokens and other secrets: they give access to your account and are never exported.");
+            .AppendLine("- Sign-in tokens and other secrets: they give access to your account and are never exported.")
+            .AppendLine("- Earlier data that was set aside unopened, and data for another address of your server, if this device has any. It may belong")
+            .AppendLine("  to another sign-in, so it is not exported. \"Remove my data\" can remove it.");
         if (scope is { Plan.SharedGoes: false, Plan.OtherApps.Count: 0 })
         {
             // A server that names no user: the data is the device's, shared by every agent on it.

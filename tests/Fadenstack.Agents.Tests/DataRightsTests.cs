@@ -119,6 +119,9 @@ public class DataRightsTests : IDisposable
         Assert.Contains("stamp", files["approvals/docs-assistant.json"]);
         Assert.Contains("2 tool(s)", files["README.txt"]);
         Assert.Contains("never exported", files["README.txt"]);
+        // Compliance's blind review (22 Dec): "Remove my data" can remove what was set aside; the export leaves it out, and says why.
+        Assert.Contains("- Earlier data that was set aside unopened, and data for another address of your server, if this device has any.", files["README.txt"]);
+        Assert.Contains("  to another sign-in, so it is not exported. \"Remove my data\" can remove it.", files["README.txt"]);
         Assert.DoesNotContain(files.Values, text => text.Contains("somebody else's secret") || text.Contains(TokenSecret));
     }
 
