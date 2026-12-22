@@ -71,8 +71,8 @@ What the SDK writes, by folder (shown with `/`; Windows uses `\`):
 
 `users/<user>/` holds what belongs to one person, so two people who use one OS account never see each other's chats:
 
-- **Standalone** (`UseEndpoint`, `UseChatClient`): `users/standalone/`, apart from any governed person's. A governed server that names a user `standalone` (in any letter case) gets `users/governed.standalone/` instead: the SDK puts `governed:` in front of that id, and a folder name with a dot comes from no other id, so the person's own AI never shares its folder with a server's user.
-- **Governed:** the user id the server names in the agent's profile (`AgentProfile.Principal.UserId`), made safe as a folder name (`FadenstackPaths.SafeName`).
+- **Standalone** (`UseEndpoint`, `UseChatClient`): `users/standalone/`, apart from any governed person's. A server's user id that looks like `standalone` gets a folder of its own; see "Folder names" below.
+- **Governed:** the user id the server names in the agent's profile (`AgentProfile.Principal.UserId`). Each exact id has a folder of its own; see "Folder names" below.
 - **A server that names no user:** `sessions`, `approvals` and `preferences` directly in the data folder, shared, as the SDK kept them before 0.3.0.
 
 | In the folder | What it holds | How it is protected | How long it is kept | Export and delete |
@@ -99,6 +99,37 @@ What the SDK writes, by folder (shown with `/`; Windows uses `\`):
 | `apps/<app>.json` | Which apps use the person's data on this device: the app's name (what it described with `DescribeApp`, else the agent's slug), its display names in the panel's languages when it gave them (`displayNames`: `en`, `de`, `fr`, `es`, `zh-Hans`; an older SDK ignores the field), its agents, when it was first and last seen. Written at each agent start; no content. | A file only its owner may read. | As long as the app's data. | Exported; deleted with the app's data. |
 
 In governed mode the server signs and keeps the provenance records, so nothing of provenance is written to the person's folder.
+
+### Folder names ([[version]])
+
+A plain id is the folder name as it is. Plain means 1 to 64 characters of `a-z`, `0-9`, `-` and `_`. A Fadenstack
+server's user ids are UUIDs, so they stay plain and keep their folders.
+
+Any other id gets `h.` and 20 hex characters of the SHA-256 of the exact id. Then come a dot and its safe name
+(`FadenstackPaths.SafeName`), cut to 64 characters. So each exact id has a folder of its own. The person's log folder is named the same
+way. `FadenstackPaths.UserFolder(string)` is now public.
+
+A server's user id `standalone`, in any letter case, gets `governed:` in front of it. Exactly `standalone` then gets
+`users/governed.standalone/`. Another letter case, such as `STANDALONE`, gets `users/governed.h.<20 hex>.<name>/`. Either
+way, the folder is not the own AI's.
+
+### Earlier data set aside ([[version]])
+
+Before [[version]], two ids could share one folder on Windows and macOS. That happened when they differed only in letter
+case, or in a character the safe name replaces (such as `.` against `_`). A server could also pick an
+id whose folder was the own AI's. On Windows that was a short name such as `STANDA~1`. On macOS it was a letter the file
+system folds, such as a long s. The own AI's folder is not set aside. Such an id now
+gets a folder of its own.
+
+Now a folder that two ids may have shared is set aside. The SDK renames the whole folder to
+`users/aside.<UTC time>.<name>`. It does not open or delete it. The person starts with a fresh folder.
+
+`FadenstackAgent.EarlierDataSetAside` is then true. The SDK shows nothing by itself and writes no log line. The .NET
+panel shows a notice at the top of the chat once. When the person dismisses it, the panel calls
+`AcknowledgeEarlierDataSetAside()`. An app without the panel reads `EarlierDataSetAside` after start and tells the person.
+It then calls `AcknowledgeEarlierDataSetAside()`.
+
+The set-aside folder is in the data folder's `users` folder, and its name starts with `aside.`.
 
 ## Shared by the OS user
 

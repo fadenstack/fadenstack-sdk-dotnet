@@ -87,7 +87,7 @@ Failures throw. All SDK exceptions derive from `FadenstackException`, in the `Fa
 
 | Exception | When |
 |---|---|
-| `FadenstackException` | The server could not be reached, or did not answer within the client's `Timeout`. Also thrown by `StartAsync` when the agent requires a client module the builder does not have. |
+| `FadenstackException` | The server could not be reached, or did not answer within the client's `Timeout`. Also thrown by `StartAsync` when the agent requires a client module the builder does not have. Also thrown when an answer the SDK reads whole is over 32 MiB: "The server's answer was larger than the SDK accepts." A declared `Content-Length` over the limit is refused before reading. MCP connections over HTTP have no SDK limit. |
 | `FadenstackApiException` | The server answered with an error. `Status` is the HTTP status; `Code`, `Type` and `Param` are the error's fields, for example the code `agent_not_granted`. |
 | `FadenstackAuthenticationException` | 401: the token was refused, after the SDK retried once with a fresh token. |
 | `FadenstackPermissionException` | 403: the user may not do this, for example because there is no grant for the agent or the agent is retired. |
