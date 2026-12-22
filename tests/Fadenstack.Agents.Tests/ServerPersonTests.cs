@@ -43,10 +43,10 @@ public sealed class ServerPersonTests : IDisposable
 
     private static readonly Uri ApiOfA = new("https://api.a.example/backend");
 
-    private static FadenstackAgent On(Uri server, Uri? api = null) => FadenstackAgent.CreateBuilder()
+    private static FadenstackAgent On(Uri server, Uri? api = null, string principal = Principal) => FadenstackAgent.CreateBuilder()
         .UseServer(server, new StaticTokenProvider("agent-token"), o =>
         {
-            o.HttpClient = new HttpClient(new Gateway { Principal = Principal }.Server);
+            o.HttpClient = new HttpClient(new Gateway { Principal = principal }.Server);
             o.ApiUrl = api;
         })
         .UseAgent(Gateway.Slug)
@@ -300,6 +300,103 @@ public sealed class ServerPersonTests : IDisposable
         Assert.Equal(2, rest.OtherIdentitiesRemoved);
         Assert.False(Directory.Exists(third));
         Assert.False(Directory.Exists(aside));
+    }
+
+    [Theory]
+    [InlineData(DataScope.ThisApp)] // "Remove my data..."
+    [InlineData(DataScope.AllApps)] // "Remove all my Fadenstack data on this device..."
+    public async Task Remove_my_data_offers_a_folder_whose_records_cannot_be_read_and_takes_it_only_once_ticked(DataScope scope)
+    {
+        // Compliance, 22 Dec 2026: records that cannot be read, or name no address, name nothing; the folder is still offered, unticked.
+        var other = Path.Combine(Users, "s." + FadenstackPaths.ServerKey(new Uri("https://third.example")) + ".u-1");
+        Directory.CreateDirectory(Path.Combine(other, "sessions", Gateway.Slug));
+        File.WriteAllText(Path.Combine(other, "sessions", Gateway.Slug, "older.jsonl"), "{}\n");
+        Directory.CreateDirectory(Path.Combine(other, "apps"));
+        File.WriteAllText(Path.Combine(other, "apps", "broken.json"), "{not json");
+        File.WriteAllBytes(Path.Combine(other, "apps", "bytes.json"), [0x7B, 0x22, 0x73, 0x65, 0x72, 0x76, 0x65, 0x72, 0x22, 0x3A, 0x22, 0xFF, 0x22, 0x7D]); // {"server":"<not UTF-8>"}
+        File.WriteAllText(Path.Combine(other, "apps", "odd.json"), "{\"app\":\"Odd\",\"server\":\"not a url\"}");
+        using var a = On(A);
+        await a.StartAsync();
+        Assert.True(a.EarlierDataOtherAddress);
+
+        var listed = Assert.Single(await a.MyDataIdentitiesAsync(scope));
+        Assert.Null(listed.Server); // no address to name it by
+        Assert.False(listed.SharesSignInWithCurrent);
+        await a.DeleteMyDataAsync(scope); // nothing ticked
+        Assert.True(Directory.Exists(other));
+
+        var removed = await a.DeleteMyDataAsync(scope, [listed]);
+
+        Assert.Equal(1, removed.OtherIdentitiesRemoved);
+        Assert.False(File.Exists(Path.Combine(other, "sessions", Gateway.Slug, "older.jsonl")));
+        Assert.Equal(scope == DataScope.ThisApp, Directory.Exists(other)); // "Remove my data" leaves what other apps kept there
+    }
+
+    private static string PrincipalOf(string tenant, string user) =>
+        "{\"tenant_id\":\"" + tenant + "\",\"user_id\":\"" + user + "\",\"agent_id\":\"a-1\",\"device_id\":null}";
+
+    // Data for another address (Compliance, 22 Dec 2026): only the same user id counts. Folders are keyed by the server and the user id, as
+    // the design says, so another tenant's person with the same user id under another address counts too; the notice shows nothing of it.
+    [Theory]
+    [InlineData("t-1", "u-1", true)]
+    [InlineData("t-2", "u-1", true)] // another tenant, the same user id
+    [InlineData("t-1", "u-2", false)] // another user
+    [InlineData("t-1", "xu-1", false)] // a user id that ends the same
+    [InlineData("t-1", "u-1x", false)] // one that starts the same
+    public async Task Server_B_tells_of_data_for_another_address_only_for_the_same_user_id(string tenant, string user, bool told)
+    {
+        using (var a = On(A))
+        {
+            await a.StartSessionAsync();
+        }
+        PersonFolderPreparer.ResetForTests();
+        using var b = On(B, principal: PrincipalOf(tenant, user));
+
+        await b.StartAsync();
+
+        Assert.Equal(told, b.EarlierDataOtherAddress);
+        Assert.False(b.EarlierDataSetAside);
+        Assert.Empty(await b.ListSessionsAsync()); // A's chat stays A's
+    }
+
+    // A server that gives an id that looks like one the SDK keeps (s.<key>.<id>) gets it inside its own key, never another person's folder.
+    [Theory]
+    [InlineData(true)] // the id A's person u-1 is kept under
+    [InlineData(false)] // the id B's own person u-1 is kept under
+    public async Task A_server_that_gives_a_kept_looking_id_never_reaches_another_persons_data(bool asA)
+    {
+        string folderA, folderB;
+        using (var a = On(A))
+        {
+            await a.StartSessionAsync();
+            folderA = FadenstackPaths.UserFolder(a.Profile.Principal!.UserId);
+        }
+        using (var b = On(B))
+        {
+            await b.StartSessionAsync();
+            folderB = FadenstackPaths.UserFolder(b.Profile.Principal!.UserId);
+        }
+        var forged = FadenstackPaths.ServerUserId(asA ? A : B, "u-1");
+        PersonFolderPreparer.ResetForTests();
+        using var hostile = On(B, principal: PrincipalOf("t-1", forged));
+
+        await hostile.StartAsync();
+
+        var principal = hostile.Profile.Principal!;
+        Assert.Equal(forged, principal.ServerUserId); // the server still gets the id it gave
+        Assert.Equal(FadenstackPaths.ServerUserId(B, forged), principal.UserId);
+        var folder = FadenstackPaths.UserFolder(principal.UserId);
+        Assert.NotEqual(folderA, folder);
+        Assert.NotEqual(folderB, folder);
+        Assert.StartsWith("s." + FadenstackPaths.ServerKey(B) + ".h.", Path.GetFileName(folder));
+        Assert.Empty(await hostile.ListSessionsAsync());
+        Assert.False(hostile.EarlierDataOtherAddress);
+        Assert.False(hostile.EarlierDataSetAside);
+        Assert.Single(Directory.GetFiles(Path.Combine(folderA, "sessions", Gateway.Slug))); // untouched, and no marker in either
+        Assert.Single(Directory.GetFiles(Path.Combine(folderB, "sessions", Gateway.Slug)));
+        Assert.False(File.Exists(Path.Combine(folderA, "shared-folder.marker")));
+        Assert.False(File.Exists(Path.Combine(folderB, "shared-folder.marker")));
+        Assert.Empty(Directory.GetDirectories(Users, "aside.*"));
     }
 
     [Fact]

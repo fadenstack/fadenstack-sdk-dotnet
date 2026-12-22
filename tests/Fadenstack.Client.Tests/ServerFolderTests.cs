@@ -408,6 +408,68 @@ public class ServerFolderTests : IDisposable
         Assert.Equal(folder, FadenstackPaths.User(FadenstackPaths.ServerUserId(A, "u-1")));
     }
 
+    // Folders of the same id under another address (Compliance, 22 Dec 2026): only s.<24 lower-case hex>.<the same name> counts, a folder
+    // and not a link; another user, an id that only ends or starts the same, and a key that is no key do not.
+
+    [Theory]
+    [InlineData("the same id under another key", true)]
+    [InlineData("another user", false)]
+    [InlineData("an id that ends the same", false)]
+    [InlineData("an id that starts the same", false)]
+    [InlineData("a key in upper case", false)]
+    [InlineData("a key that is no hex", false)]
+    [InlineData("a short key and a dot", false)]
+    [InlineData("an upper-case marker", false)]
+    [InlineData("a file, not a folder", false)]
+    [InlineData("a link", false)]
+    public void Only_a_folder_of_the_same_id_under_a_real_key_counts_as_data_for_another_address(string kind, bool told)
+    {
+        var keyB = FadenstackPaths.ServerKey(B);
+        var name = kind switch
+        {
+            "the same id under another key" or "a file, not a folder" or "a link" => "s." + keyB + ".u-1",
+            "another user" => "s." + keyB + ".u-2",
+            "an id that ends the same" => "s." + keyB + ".xu-1",
+            "an id that starts the same" => "s." + keyB + ".u-10",
+            "a key in upper case" => "s." + keyB.ToUpperInvariant() + ".u-1",
+            "a key that is no hex" => "s." + new string('z', 24) + ".u-1",
+            "a short key and a dot" => "s." + keyB.Substring(0, 23) + "..u-1", // as long as the real name, and it ends the same
+            "an upper-case marker" => "S." + keyB + ".u-1",
+            _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+        };
+        var path = Path.Combine(Users, name);
+        var outside = Path.Combine(_temporary, "outside");
+        Directory.CreateDirectory(Users);
+        if (kind == "a file, not a folder")
+        {
+            File.WriteAllText(path, "x");
+        }
+        else if (kind == "a link")
+        {
+            Directory.CreateDirectory(outside);
+            Link(path, outside);
+        }
+        else
+        {
+            Put(path, Path.Combine("sessions", "docs", "chat-1.json"), "{\"a\":1}");
+        }
+        try
+        {
+            var folder = FadenstackPaths.User(FadenstackPaths.ServerUserId(A, "u-1"));
+
+            Assert.Equal(told, File.Exists(PersonFolderPreparer.OtherAddressNoticeFile(folder)));
+            Assert.False(File.Exists(PersonFolderPreparer.NoticeFile(folder)));
+            Assert.True(File.Exists(path) || Directory.Exists(path)); // neither opened nor moved
+        }
+        finally
+        {
+            if (kind == "a link")
+            {
+                Directory.Delete(path); // the link alone
+            }
+        }
+    }
+
     [Fact]
     public void A_marked_folder_or_one_of_another_id_is_never_kept_and_goes_aside_unread_as_before()
     {
