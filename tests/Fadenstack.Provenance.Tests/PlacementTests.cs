@@ -663,6 +663,31 @@ public class PlacementTests
         Assert.StartsWith($"<p data-ai-label=\"{id}\">KI-generiert</p><p><span data-ai-generated=\"{id}\" title=\"KI-generiert {id}\">", tools.Editor.Html);
     }
 
+    // Compliance's blind review (22 Dec): markup longer than the reader reads has no text hash; it is still recorded by its content, signed,
+    // and placed with its record.
+    [Fact]
+    public async Task Html_longer_than_the_reader_reads_is_recorded_by_its_content_and_placed_with_its_record()
+    {
+        var text = "<p>" + TestAgents.LongText + "</p><!--" + new string('x', ReaderText.MaxLength) + "-->";
+        var gateway = NewGateway()
+            .SaysAndCalls("Here is a reply.", Gateway.Receipt("rc-1"), ("call-1", "insert_reply", Args(new { text })))
+            .Says("Done.");
+        var tools = new WritingTools();
+        using var agent = TestAgents.Build(gateway, tools);
+
+        await RunAsync(agent);
+
+        var request = Assert.Single(gateway.RecordRequests).Json;
+        Assert.Equal((ContentHash.TextSha256(text), "text/html", "generated"), (request.GetProperty("content_sha256").GetString(),
+            request.GetProperty("media_type").GetString(), request.GetProperty("edit_kind").GetString()));
+        Assert.False(request.TryGetProperty("text_sha256", out _));
+        const string id = "5a0e2b5c-7f3e-4a51-9a40-000000000001";
+        var report = Assert.Single(gateway.Placements).Json;
+        Assert.Equal(id, report.GetProperty("record_id").GetString());
+        Assert.Contains(report.GetProperty("layers").EnumerateArray(), l => l.GetProperty("method").GetString() == "signed-record" && l.GetProperty("applied").GetBoolean());
+        Assert.Contains($"data-ai-generated=\"{id}\"", tools.Editor.Html);
+    }
+
     [Fact]
     public async Task A_record_of_html_is_found_by_the_words_a_reader_copies_and_plain_text_sends_no_text_hash()
     {

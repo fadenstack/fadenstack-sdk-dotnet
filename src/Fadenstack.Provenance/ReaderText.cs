@@ -37,12 +37,25 @@ public static class ReaderText
         return HtmlTypes.Contains(type) || MarkdownTypes.Contains(type);
     }
 
-    /// <summary>The text a reader sees of <paramref name="text"/>: of HTML and Markdown as <see cref="FromHtml"/> and <see cref="FromMarkdown"/> read it, anything else as it is.</summary>
+    /// <summary>
+    /// The longest markup read for its reader's text, in UTF-16 code units (TypeScript's <c>length</c>): a longer text is not read, so
+    /// a text's size bounds the time it takes (Compliance's blind review, 22 Dec). Every SDK uses the same number.
+    /// </summary>
+    internal const int MaxLength = 1_000_000;
+
+    /// <summary>
+    /// The text a reader sees of <paramref name="text"/>: of HTML and Markdown as <see cref="FromHtml"/> and <see cref="FromMarkdown"/> read it,
+    /// anything else as it is. Markup longer than a million UTF-16 code units is not read: it comes back as it is.
+    /// </summary>
     public static string Of(string text, string mediaType)
     {
         if (text is null)
         {
             throw new ArgumentNullException(nameof(text));
+        }
+        if (text.Length > MaxLength)
+        {
+            return text;
         }
         var type = MediaTypes.Bare(mediaType ?? "");
         return HtmlTypes.Contains(type) ? FromHtml(text) : MarkdownTypes.Contains(type) ? FromMarkdown(text) : text;
@@ -51,11 +64,11 @@ public static class ReaderText
     /// <summary>
     /// For HTML and Markdown: SHA-256 of the text a reader sees, normalised as content is hashed
     /// (<see cref="ContentHash.TextSha256"/>), hex -- the record request's <c>text_sha256</c>. Null for any other media type,
-    /// and for markup with no text to read.
+    /// and for markup with no text to read or longer than a million UTF-16 code units (it is not read).
     /// </summary>
     public static string? Sha256(string text, string mediaType)
     {
-        if (!AppliesTo(mediaType))
+        if (!AppliesTo(mediaType) || (text ?? throw new ArgumentNullException(nameof(text))).Length > MaxLength)
         {
             return null;
         }
@@ -158,6 +171,7 @@ public static class ReaderText
                 visit(new HtmlPiece(HtmlPieceKind.Text, text, end));
             }
         }
+        int[]? ends = null; // TagEnds, once a tag was never closed: a text of unclosed tags is read in one pass
         var i = 0;
         while (i < n && (i = html.IndexOf('<', i)) >= 0)
         {
@@ -197,9 +211,10 @@ public static class ReaderText
             {
                 j++;
             }
-            var close = TagEnd(html, j);
+            var close = ends is null ? TagEnd(html, j) : ends[j];
             if (close < 0)
             {
+                ends ??= TagEnds(html);
                 i++; // never closed: text
                 continue;
             }
@@ -274,6 +289,30 @@ public static class ReaderText
             }
         }
         return -1;
+    }
+
+    /// <summary>
+    /// <see cref="TagEnd"/> for every start at once, read from the end: element k is <c>TagEnd(html, k)</c>. The scan's state at a place
+    /// (in a quote, or after an <c>=</c>) decides the rest, so each state's answer at k follows from the answers at k + 1.
+    /// </summary>
+    internal static int[] TagEnds(string html)
+    {
+        var n = html.Length;
+        var plain = new int[n + 1]; // no quote open and no "=" before: the state TagEnd starts in
+        plain[n] = -1;
+        int afterEquals = -1, inDouble = -1, inSingle = -1; // the other states' answers, at k + 1
+        for (var k = n - 1; k >= 0; k--)
+        {
+            var c = html[k];
+            var next = plain[k + 1];
+            var p = c == '>' ? k + 1 : c == '=' ? afterEquals : next;
+            var e = c == '>' ? k + 1 : c == '=' ? afterEquals : c == '"' ? inDouble : c == '\'' ? inSingle : IsHtmlSpace(c) ? afterEquals : next;
+            inDouble = c == '"' ? next : inDouble;
+            inSingle = c == '\'' ? next : inSingle;
+            afterEquals = e;
+            plain[k] = p;
+        }
+        return plain;
     }
 
     /// <summary>Just after the end tag <c>&lt;/name ...&gt;</c> from <paramref name="from"/> on, ignoring ASCII case; the text's end when there is none.</summary>
@@ -357,7 +396,26 @@ public static class ReaderText
 
     private static readonly Regex LineBreak = new("\r\n|\r|\n", RegexOptions.CultureInvariant);
     private static readonly Regex Blank = new(@"^[ \t]*$", RegexOptions.CultureInvariant);
-    private static readonly Regex Quote = new(@"^ {0,3}> ?", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// The length of a quote marker (<c>^ {0,3}&gt; ?</c>) at <paramref name="at"/>, or 0: read in place, so a line of many markers is not copied once per
+    /// marker (Compliance's blind review, 22 Dec).
+    /// </summary>
+    internal static int QuoteAt(string line, int at)
+    {
+        var k = at;
+        while (k < line.Length && k - at < 3 && line[k] == ' ')
+        {
+            k++;
+        }
+        if (k >= line.Length || line[k] != '>')
+        {
+            return 0;
+        }
+        k++;
+        return (k < line.Length && line[k] == ' ' ? k + 1 : k) - at;
+    }
+
     private static readonly Regex Fence = new(@"^[ \t]*(`{3,}|~{3,})([\s\S]*)$", RegexOptions.CultureInvariant);
     private static readonly Regex Definition = new(@"^ {0,3}\[([^\]^][^\]]*)\]:[ \t]*[^ \t]+(?:[ \t]+(?:""[^""]*""|'[^']*'|\([^)]*\)))?[ \t]*$",
         RegexOptions.CultureInvariant);
@@ -434,10 +492,12 @@ public static class ReaderText
             if (fence is { } open)
             {
                 var d = 0;
-                for (var q = Quote.Match(line); d < open.Depth && q.Success; d++, q = Quote.Match(line))
+                var inside = 0;
+                for (var q = QuoteAt(line, 0); d < open.Depth && q > 0; d++, q = QuoteAt(line, inside))
                 {
-                    line = line.Substring(q.Length);
+                    inside += q;
                 }
+                line = line.Substring(inside);
                 var closing = Fence.Match(line);
                 if (closing.Success && closing.Groups[1].Value[0] == open.Char && closing.Groups[1].Length >= open.Length && Blank.IsMatch(closing.Groups[2].Value))
                 {
@@ -452,11 +512,13 @@ public static class ReaderText
                 continue;
             }
             var depth = 0;
-            for (var q = Quote.Match(line); q.Success; q = Quote.Match(line))
+            var at = 0;
+            for (var q = QuoteAt(line, 0); q > 0; q = QuoteAt(line, at))
             {
-                line = line.Substring(q.Length);
+                at += q;
                 depth++;
             }
+            line = line.Substring(at);
             bodies.Add(line);
             var opening = Fence.Match(line);
             if (opening.Success && !(opening.Groups[1].Value[0] == '`' && opening.Groups[2].Value.IndexOf('`') >= 0))
@@ -629,14 +691,14 @@ public static class ReaderText
         return cells;
     }
 
-    private enum TokenKind
+    internal enum TokenKind
     {
         Text,
         Literal,
         Delimiter,
     }
 
-    private sealed class Token
+    internal sealed class Token
     {
         public TokenKind Kind { get; init; }
 
@@ -651,6 +713,12 @@ public static class ReaderText
         public bool Close { get; init; }
 
         public bool Matched { get; set; }
+
+        /// <summary>An open run's place in the list of open runs (<see cref="PairEmphasis"/>).</summary>
+        public int Place { get; set; }
+
+        /// <summary>An open run that a closer before it took away (<see cref="PairEmphasis"/>).</summary>
+        public bool Gone { get; set; }
     }
 
     private static bool IsPunctuation(char c) => AsciiPunctuation.IndexOf(c) >= 0 || char.IsPunctuation(c);
@@ -661,36 +729,8 @@ public static class ReaderText
     /// <summary>One line's inline Markdown, as segments: emphasis that pairs goes, code and escapes stay as they are.</summary>
     private static void Inline(string line, HashSet<string> definitions, List<Segment> segments)
     {
-        var tokens = Tokenize(line, definitions);
-        // Emphasis: a closing run takes the nearest opening run of its character; runs that pair go, the others stay text.
-        var openers = new List<int>();
-        for (var k = 0; k < tokens.Count; k++)
-        {
-            var t = tokens[k];
-            if (t.Kind != TokenKind.Delimiter)
-            {
-                continue;
-            }
-            if (t.Close)
-            {
-                var m = openers.Count - 1;
-                while (m >= 0 && tokens[openers[m]].Char != t.Char)
-                {
-                    m--;
-                }
-                if (m >= 0)
-                {
-                    tokens[openers[m]].Matched = true;
-                    t.Matched = true;
-                    openers.RemoveRange(m, openers.Count - m);
-                    continue;
-                }
-            }
-            if (t.Open)
-            {
-                openers.Add(k);
-            }
-        }
+        var tokens = Tokenize(line, definitions, 0);
+        PairEmphasis(tokens);
         foreach (var t in tokens)
         {
             switch (t.Kind)
@@ -711,9 +751,60 @@ public static class ReaderText
         }
     }
 
-    private static List<Token> Tokenize(string s, HashSet<string> definitions)
+    /// <summary>
+    /// Emphasis: a closing run takes the nearest opening run of its character, and the openers after that one go; runs that pair go, the others
+    /// stay text. Each character keeps its own stack of open runs, so a closer finds its opener without passing the other characters' runs
+    /// (many "*" openers and then many "_" closers took time growing with the product of their numbers).
+    /// </summary>
+    internal static void PairEmphasis(IReadOnlyList<Token> tokens)
+    {
+        var openers = new List<Token>(); // the open runs, in order; Gone once a closer took one before them
+        var byChar = new Dictionary<char, Stack<Token>>();
+        foreach (var t in tokens)
+        {
+            if (t.Kind != TokenKind.Delimiter)
+            {
+                continue;
+            }
+            if (t.Close && byChar.TryGetValue(t.Char, out var stack))
+            {
+                while (stack.Count > 0 && stack.Peek().Gone)
+                {
+                    stack.Pop();
+                }
+                if (stack.Count > 0)
+                {
+                    var opener = stack.Pop();
+                    opener.Matched = true;
+                    t.Matched = true;
+                    for (var m = openers.Count - 1; m >= opener.Place; m--)
+                    {
+                        openers[m].Gone = true;
+                    }
+                    openers.RemoveRange(opener.Place, openers.Count - opener.Place);
+                    continue;
+                }
+            }
+            if (t.Open)
+            {
+                t.Place = openers.Count;
+                openers.Add(t);
+                if (!byChar.TryGetValue(t.Char, out var own))
+                {
+                    byChar[t.Char] = own = new Stack<Token>();
+                }
+                own.Push(t);
+            }
+        }
+    }
+
+    /// <summary>How deep link text is read for links inside it; deeper link text is read as text (and the stack stays small).</summary>
+    internal const int MaxLinkDepth = 32;
+
+    private static List<Token> Tokenize(string s, HashSet<string> definitions, int depth)
     {
         var tokens = new List<Token>();
+        var reading = new Reading(s);
         var text = new StringBuilder();
         void Push()
         {
@@ -737,7 +828,7 @@ public static class ReaderText
             if (c == '`')
             {
                 var run = RunOf(s, i, '`');
-                var close = Backticks(s, i + run, run);
+                var close = reading.Backticks(i + run, run);
                 if (close < 0)
                 {
                     text.Append(s, i, run);
@@ -772,10 +863,17 @@ public static class ReaderText
             var image = c == '!' && i + 1 < s.Length && s[i + 1] == '[';
             if (c == '[' || image)
             {
-                if (LinkAt(s, image ? i + 1 : i, definitions) is { } link)
+                if (LinkAt(reading, image ? i + 1 : i, definitions) is { } link)
                 {
                     Push();
-                    tokens.AddRange(Tokenize(link.Text, definitions));
+                    if (depth < MaxLinkDepth)
+                    {
+                        tokens.AddRange(Tokenize(link.Text, definitions, depth + 1));
+                    }
+                    else
+                    {
+                        tokens.Add(new Token { Kind = TokenKind.Text, Text = link.Text });
+                    }
                     i = link.End;
                     continue;
                 }
@@ -815,69 +913,136 @@ public static class ReaderText
         return k - at;
     }
 
-    /// <summary>Where the next run of exactly <paramref name="length"/> backticks from <paramref name="from"/> starts, or -1.</summary>
-    private static int Backticks(string s, int from, int length)
+    /// <summary>
+    /// One text as <see cref="Tokenize"/> reads it, with what a search learned kept, so that no search reads the text again and again
+    /// (Compliance's blind review, 22 Dec): where no run of a length of backticks follows, and the bracket depths for matching pairs.
+    /// </summary>
+    internal sealed class Reading
     {
-        for (var k = from < s.Length ? s.IndexOf('`', from) : -1; k >= 0; k = k < s.Length ? s.IndexOf('`', k) : -1)
+        private readonly Dictionary<int, int> _noRunFrom = new();
+        private int[]? _squares;
+        private int[]? _rounds;
+
+        public Reading(string text) => Text = text;
+
+        public string Text { get; }
+
+        /// <summary>Where the next run of exactly <paramref name="length"/> backticks from <paramref name="from"/> starts, or -1.</summary>
+        public int Backticks(int from, int length)
         {
-            var run = RunOf(s, k, '`');
-            if (run == length)
+            var s = Text;
+            if (_noRunFrom.TryGetValue(length, out var none) && from >= none)
             {
-                return k;
+                return -1;
             }
-            k += run;
+            for (var k = from < s.Length ? s.IndexOf('`', from) : -1; k >= 0; k = k < s.Length ? s.IndexOf('`', k) : -1)
+            {
+                var run = RunOf(s, k, '`');
+                if (run == length)
+                {
+                    return k;
+                }
+                k += run;
+            }
+            _noRunFrom[length] = _noRunFrom.TryGetValue(length, out var earlier) ? Math.Min(earlier, from) : from;
+            return -1;
         }
-        return -1;
+
+        /// <summary>
+        /// The <paramref name="closer"/> that closes the <paramref name="opener"/> at <paramref name="at"/> (<c>[</c> and <c>]</c>, or
+        /// <c>(</c> and <c>)</c>), nested pairs and escaped characters skipped; -1 for none, as one search to the end finds it, from a table.
+        /// </summary>
+        public int Match(int at, char opener, char closer)
+        {
+            var lower = opener == '[' ? _squares ??= NextLower(Text, '[', ']') : _rounds ??= NextLower(Text, '(', ')');
+            var j = at + 1 < lower.Length ? lower[at + 1] : -1;
+            return j < 0 ? -1 : j - 1;
+        }
     }
 
-    /// <summary>A link at <paramref name="open"/> (its <c>[</c>): inline <c>[text](...)</c>, a reference <c>[text][ref]</c> or <c>[text][]</c>, or <c>[text]</c> that is defined.</summary>
-    private static (string Text, int End)? LinkAt(string s, int open, HashSet<string> definitions)
+    /// <summary>
+    /// For each place i: the first place j after it where the depth of <paramref name="opener"/> over <paramref name="closer"/> is lower than at
+    /// i, or -1. The depth before place k counts the characters a scan reads before k (one after a backslash is skipped). A scan from an opener
+    /// at <c>at</c> reads the same characters from <c>at + 1</c> on, so its closer is the place before the first one lower than
+    /// <c>at + 1</c>: what one search finds, for every opener in one pass.
+    /// </summary>
+    internal static int[] NextLower(string s, char opener, char closer)
     {
-        var close = Matching(s, open, '[', ']');
-        if (close < 0)
-        {
-            return null;
-        }
-        var text = s.Substring(open + 1, close - open - 1);
-        var next = close + 1 < s.Length ? s[close + 1] : '\0';
-        if (next == '(')
-        {
-            var end = Matching(s, close + 1, '(', ')');
-            return end < 0 ? null : (text, end + 1);
-        }
-        if (next == '[')
-        {
-            var end = Matching(s, close + 1, '[', ']');
-            if (end < 0)
-            {
-                return null;
-            }
-            var reference = s.Substring(close + 2, end - close - 2);
-            return definitions.Contains(LabelOf(reference.Length == 0 ? text : reference)) ? (text, end + 1) : null;
-        }
-        return definitions.Contains(LabelOf(text)) ? (text, close + 1) : null;
-    }
-
-    /// <summary>The <paramref name="closer"/> that closes the <paramref name="opener"/> at <paramref name="at"/>, nested pairs and escaped characters skipped; -1 for none.</summary>
-    private static int Matching(string s, int at, char opener, char closer)
-    {
+        var n = s.Length;
+        var depths = new int[n + 1];
         var depth = 0;
-        for (var k = at; k < s.Length; k++)
+        var skip = false;
+        for (var k = 0; k < n; k++)
         {
+            depths[k] = depth;
+            if (skip)
+            {
+                skip = false;
+                continue;
+            }
             var c = s[k];
             if (c == '\\')
             {
-                k++;
+                skip = true;
             }
             else if (c == opener)
             {
                 depth++;
             }
-            else if (c == closer && --depth == 0)
+            else if (c == closer)
             {
-                return k;
+                depth--;
             }
         }
-        return -1;
+        depths[n] = depth;
+        var lower = new int[n + 1];
+        var stack = new Stack<int>(); // places after i, their depths rising from the bottom
+        for (var i = n; i >= 0; i--)
+        {
+            while (stack.Count > 0 && depths[stack.Peek()] >= depths[i])
+            {
+                stack.Pop();
+            }
+            lower[i] = stack.Count > 0 ? stack.Peek() : -1;
+            stack.Push(i);
+        }
+        return lower;
     }
+
+    /// <summary>A link at <paramref name="open"/> (its <c>[</c>): inline <c>[text](...)</c>, a reference <c>[text][ref]</c> or <c>[text][]</c>, or <c>[text]</c> that is defined.</summary>
+    private static (string Text, int End)? LinkAt(Reading reading, int open, HashSet<string> definitions)
+    {
+        var s = reading.Text;
+        var close = reading.Match(open, '[', ']');
+        if (close < 0)
+        {
+            return null;
+        }
+        // The text is cut out only for a link: brackets inside brackets would copy the rest of the line once per bracket.
+        string Text() => s.Substring(open + 1, close - open - 1);
+        var next = close + 1 < s.Length ? s[close + 1] : '\0';
+        if (next == '(')
+        {
+            var end = reading.Match(close + 1, '(', ')');
+            return end < 0 ? null : (Text(), end + 1);
+        }
+        if (next == '[')
+        {
+            var end = reading.Match(close + 1, '[', ']');
+            if (end < 0)
+            {
+                return null;
+            }
+            var (from, to) = end == close + 2 ? (open + 1, close) : (close + 2, end);
+            return Defined(s, from, to, definitions) ? (Text(), end + 1) : null;
+        }
+        return Defined(s, open + 1, close, definitions) ? (Text(), close + 1) : null;
+    }
+
+    /// <summary>The longest label a reference can name, in UTF-16 code units, as in CommonMark: a longer one is no reference.</summary>
+    internal const int MaxLabelLength = 999;
+
+    /// <summary>Whether <paramref name="s"/> from <paramref name="from"/> to <paramref name="to"/> names a definition (<see cref="MaxLabelLength"/> at most).</summary>
+    private static bool Defined(string s, int from, int to, HashSet<string> definitions) =>
+        definitions.Count > 0 && to - from <= MaxLabelLength && definitions.Contains(LabelOf(s.Substring(from, to - from)));
 }
