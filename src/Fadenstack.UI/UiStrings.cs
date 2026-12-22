@@ -458,6 +458,12 @@ public sealed class UiStrings
     /// <summary>The button of that notice: "OK".</summary>
     public string EarlierDataSetAsideDismiss => Text();
 
+    /// <summary>
+    /// The notice at the top of the chat: earlier data for another server address is on this device, not opened or deleted; the Help says how
+    /// to open or delete it (one text, no title, the button of <see cref="EarlierDataSetAsideDismiss"/>).
+    /// </summary>
+    public string EarlierDataOtherAddress => Text();
+
     /// <summary>The emergency stop's accessible name.</summary>
     public string StopEverything => Text();
 

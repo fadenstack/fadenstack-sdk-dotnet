@@ -201,6 +201,28 @@ public sealed class ServerPersonTests : IDisposable
         Assert.Empty(await agent.ListSessionsAsync());
     }
 
+    [Fact]
+    public async Task Server_B_tells_of_earlier_data_for_another_address_and_Remove_my_data_names_it_by_that_address()
+    {
+        using (var a = On(A))
+        {
+            await a.StartSessionAsync();
+        }
+        PersonFolderPreparer.ResetForTests();
+        using var b = On(B);
+
+        await b.StartAsync();
+
+        Assert.True(b.EarlierDataOtherAddress);
+        Assert.False(b.EarlierDataSetAside);
+        var other = Assert.Single(await b.MyDataIdentitiesAsync(DataScope.AllApps));
+        Assert.Equal(new Uri("https://a.example/"), other.Server);
+        Assert.False(other.IsSetAside);
+        b.AcknowledgeEarlierDataOtherAddress();
+        Assert.False(b.EarlierDataOtherAddress);
+        b.AcknowledgeEarlierDataOtherAddress(); // gone already: no error
+    }
+
     private const string TestApp = "Test app";
 
     private static FadenstackAgent AppOn(Uri server) => FadenstackAgent.CreateBuilder()
@@ -239,6 +261,7 @@ public sealed class ServerPersonTests : IDisposable
         var (plain, third, aside) = await NotOpenedAsync();
         using var a = AppOn(A);
         await a.StartAsync();
+        Assert.True(a.EarlierDataOtherAddress);
 
         var listed = await a.MyDataIdentitiesAsync(scope);
 

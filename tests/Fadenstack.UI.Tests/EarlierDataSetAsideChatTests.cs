@@ -126,13 +126,55 @@ public class EarlierDataSetAsideChatTests : IDisposable
         Assert.False(chat.IsEarlierDataSetAside);
     }
 
+    [Fact]
+    public async Task Earlier_data_for_another_address_shows_its_own_strip_and_its_button_hides_it_and_removes_the_flag()
+    {
+        var user = NewUser();
+        FadenstackPaths.User(FadenstackPaths.ServerUserId(new Uri("https://other.example.test"), user)); // the same id, under another address
+        var (chat, agent) = NewChat(user);
+        using var _ = agent;
+        var flag = Path.Combine(Gateway.PersonFolder(user), "notices", "earlier-data-other-address");
+
+        await chat.InitializeAsync();
+
+        Assert.True(chat.IsEarlierDataOtherAddress);
+        Assert.False(chat.IsEarlierDataSetAside);
+        Assert.True(File.Exists(flag));
+        Assert.Equal(chat.Strings.EarlierDataOtherAddress, chat.EarlierDataOtherAddressText);
+        Assert.Equal("OK", chat.EarlierDataOtherAddressDismissText);
+
+        chat.DismissEarlierDataOtherAddressCommand.Execute(null);
+
+        Assert.False(chat.IsEarlierDataOtherAddress);
+        Assert.False(File.Exists(flag));
+        Assert.False(agent.EarlierDataOtherAddress);
+    }
+
     [Theory]
-    [InlineData("en", "Earlier data on this device may belong to more than one sign-in.")]
-    [InlineData("de", "Frühere Daten auf diesem Gerät gehören möglicherweise zu mehr als einer Anmeldung.")]
-    [InlineData("fr", "Des données antérieures sur cet appareil appartiennent peut-être à plus d'une connexion.")]
-    [InlineData("es", "Los datos anteriores de este dispositivo pueden pertenecer a más de un inicio de sesión.")]
-    [InlineData("zh-Hans", "此设备上的早期数据可能属于多个登录账户。")]
-    public async Task The_text_is_the_approved_one_in_the_panels_language(string language, string start)
+    [InlineData("en", "This device has earlier data for another server address. It was not opened or deleted. To open or delete it, see the Help.")]
+    [InlineData("de", "Auf diesem Gerät liegen frühere Daten zu einer anderen Serveradresse. Sie wurden nicht geöffnet und nicht gelöscht. Wie Sie die Daten öffnen oder löschen, steht in der Hilfe.")]
+    [InlineData("fr", "Cet appareil contient des données antérieures liées à une autre adresse de serveur. Elles n'ont été ni ouvertes ni supprimées. Pour les ouvrir ou les supprimer, consultez l'Aide.")]
+    [InlineData("es", "Este dispositivo tiene datos anteriores de otra dirección de servidor. No se abrieron ni se eliminaron. Para abrirlos o eliminarlos, consulte la Ayuda.")]
+    [InlineData("zh-Hans", "此设备上有另一个服务器地址的早期数据。这些数据未被打开或删除。如需打开或删除，请参见帮助。")]
+    public async Task The_other_address_text_is_the_approved_one_in_the_panels_language(string language, string expected)
+    {
+        var user = NewUser();
+        FadenstackPaths.User(FadenstackPaths.ServerUserId(new Uri("https://other.example.test"), user));
+        var (chat, agent) = NewChat(user, language);
+        using var _ = agent;
+
+        await chat.InitializeAsync();
+
+        Assert.Equal(expected, chat.EarlierDataOtherAddressText);
+    }
+
+    [Theory]
+    [InlineData("en", "Earlier data on this device may belong to more than one sign-in. It was set aside, not opened or deleted. To find or delete it, see the Help.")]
+    [InlineData("de", "Frühere Daten auf diesem Gerät gehören möglicherweise zu mehr als einer Anmeldung. Diese Daten wurden beiseitegelegt, nicht geöffnet und nicht gelöscht. Wo die Daten liegen und wie Sie sie löschen, steht in der Hilfe.")]
+    [InlineData("fr", "Des données antérieures sur cet appareil appartiennent peut-être à plus d'une connexion. Elles ont été mises de côté, sans être ouvertes ni supprimées. Pour les retrouver ou les supprimer, consultez l'Aide.")]
+    [InlineData("es", "Los datos anteriores de este dispositivo pueden pertenecer a más de un inicio de sesión. Se apartaron sin abrirlos ni eliminarlos. Para encontrarlos o eliminarlos, consulte la Ayuda.")]
+    [InlineData("zh-Hans", "此设备上的早期数据可能属于多个登录账户。这些数据已被搁置，未被打开或删除。如需查找或删除，请参见帮助。")]
+    public async Task The_text_is_the_approved_one_in_the_panels_language(string language, string expected)
     {
         var user = NewUser();
         LeaveEarlierFolder(user);
@@ -141,6 +183,6 @@ public class EarlierDataSetAsideChatTests : IDisposable
 
         await chat.InitializeAsync();
 
-        Assert.StartsWith(start, chat.EarlierDataSetAsideText);
+        Assert.Equal(expected, chat.EarlierDataSetAsideText);
     }
 }

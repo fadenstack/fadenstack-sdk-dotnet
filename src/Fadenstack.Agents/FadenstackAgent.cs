@@ -202,6 +202,35 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
         }
     }
 
+    /// <summary>
+    /// True when this server's person started in a new folder while earlier data of the same user id is on the device for another server
+    /// address: the folder an earlier version kept, whose app records name only other servers, or a folder of the same id keyed by another
+    /// address. The SDK did not open or delete it; "Remove my data" offers it, named by the address its records name. Check it after <see cref="StartAsync"/>, show a notice once, then call
+    /// <see cref="AcknowledgeEarlierDataOtherAddress"/>. False when nobody is signed in, or when there is no such data.
+    /// </summary>
+    public bool EarlierDataOtherAddress =>
+        ProfileOrNull?.Principal is { } principal && File.Exists(PersonFolderPreparer.OtherAddressNoticeFile(FadenstackPaths.UserFolder(principal.UserId)));
+
+    /// <summary>
+    /// Says the person has seen the notice (<see cref="EarlierDataOtherAddress"/>): removes the flag, so the property is false from now on.
+    /// It does nothing when there is no flag, and it never touches the other data.
+    /// </summary>
+    public void AcknowledgeEarlierDataOtherAddress()
+    {
+        if (ProfileOrNull?.Principal is not { } principal)
+        {
+            return;
+        }
+        try
+        {
+            File.Delete(PersonFolderPreparer.OtherAddressNoticeFile(FadenstackPaths.UserFolder(principal.UserId)));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // The flag stays; the notice shows again at the next start.
+        }
+    }
+
     /// <summary>The tools the agent runs, with their effective classes, once started.</summary>
     public IReadOnlyList<AgentTool> Tools => _tools;
 

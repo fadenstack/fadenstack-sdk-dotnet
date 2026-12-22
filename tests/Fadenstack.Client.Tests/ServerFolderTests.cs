@@ -186,6 +186,49 @@ public class ServerFolderTests : IDisposable
     }
 
     [Fact]
+    public void Earlier_data_whose_records_name_only_another_server_flags_the_other_address_notice_and_stays_unopened()
+    {
+        var earlier = Earlier("u-1", "https://b.example");
+        var before = Snapshot(earlier);
+
+        var folder = FadenstackPaths.User(FadenstackPaths.ServerUserId(A, "u-1"));
+
+        Assert.True(File.Exists(PersonFolderPreparer.OtherAddressNoticeFile(folder)));
+        Assert.False(File.Exists(PersonFolderPreparer.NoticeFile(folder)));
+        Assert.Equal(before.Keys.OrderBy(k => k), Snapshot(earlier).Keys.OrderBy(k => k));
+    }
+
+    [Fact]
+    public void A_folder_of_the_same_id_under_another_address_flags_the_other_address_notice()
+    {
+        var other = FadenstackPaths.User(FadenstackPaths.ServerUserId(B, "u-1"));
+        var otherId = FadenstackPaths.User(FadenstackPaths.ServerUserId(B, "u-10"));
+        PersonFolderPreparer.ResetForTests();
+
+        var folder = FadenstackPaths.User(FadenstackPaths.ServerUserId(A, "u-1"));
+        var anotherId = FadenstackPaths.User(FadenstackPaths.ServerUserId(A, "u-2"));
+
+        Assert.True(File.Exists(PersonFolderPreparer.OtherAddressNoticeFile(folder)));
+        Assert.False(File.Exists(PersonFolderPreparer.OtherAddressNoticeFile(other))); // nothing was there when B's started
+        Assert.False(File.Exists(PersonFolderPreparer.OtherAddressNoticeFile(anotherId))); // another id is another person
+        Assert.DoesNotContain(Directory.EnumerateFileSystemEntries(other), e => Path.GetFileName(e) != "owner.sha256"); // A wrote nothing into it
+        Assert.True(Directory.Exists(otherId));
+    }
+
+    [Fact]
+    public void No_other_address_notice_without_such_data_or_for_a_folder_that_was_there_already()
+    {
+        var folder = FadenstackPaths.User(FadenstackPaths.ServerUserId(A, "u-1"));
+        Assert.False(File.Exists(PersonFolderPreparer.OtherAddressNoticeFile(folder)));
+
+        FadenstackPaths.User(FadenstackPaths.ServerUserId(B, "u-1"));
+        PersonFolderPreparer.ResetForTests();
+
+        Assert.Equal(folder, FadenstackPaths.User(FadenstackPaths.ServerUserId(A, "u-1")));
+        Assert.False(File.Exists(PersonFolderPreparer.OtherAddressNoticeFile(folder)));
+    }
+
+    [Fact]
     public void Another_server_that_gives_the_same_id_never_opens_or_moves_that_folder()
     {
         var earlier = Earlier("u-1", "https://a.example");

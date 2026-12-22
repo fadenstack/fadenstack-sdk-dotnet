@@ -22,6 +22,9 @@ internal static class PersonFolderPreparer
     /// <summary>The empty file in a person's folder that says earlier data was set aside (an app shows its notice once, then removes it).</summary>
     internal static readonly string[] NoticeParts = { "notices", "earlier-data-set-aside" };
 
+    /// <summary>The flag that earlier data for another address of a server is on the device (<see cref="OtherAddressNoticeFile"/>).</summary>
+    internal static readonly string[] OtherAddressNoticeParts = { "notices", "earlier-data-other-address" };
+
     /// <summary>The prefix of a folder that was set aside whole.</summary>
     internal const string AsidePrefix = "aside.";
 
@@ -241,6 +244,13 @@ internal static class PersonFolderPreparer
     internal static string NoticeFile(string personFolder) => Path.Combine(personFolder, NoticeParts[0], NoticeParts[1]);
 
     /// <summary>
+    /// The flag a server's person's new folder gets when earlier data of the same user id is there for another server address: the folder
+    /// an earlier version kept, whose records name only other servers, or a folder of the same id keyed by another address. The data is not
+    /// opened or deleted, and the notice shows nothing of it; "Remove my data" offers it, named by its records' address.
+    /// </summary>
+    internal static string OtherAddressNoticeFile(string personFolder) => Path.Combine(personFolder, OtherAddressNoticeParts[0], OtherAddressNoticeParts[1]);
+
+    /// <summary>
     /// Prepares the folder of <paramref name="userId"/> under <paramref name="dataRoot"/>, once per process. An I/O or access error
     /// leaves things as they are, throws nothing, and is tried again at the next process start.
     /// </summary>
@@ -269,6 +279,7 @@ internal static class PersonFolderPreparer
     {
         var folder = Path.Combine(users, segment);
         var notice = false;
+        var otherAddress = false;
         var ownerId = userId;
         if (FadenstackPaths.TryServerUser(userId, out var key, out var serverGiven))
         {
@@ -282,7 +293,8 @@ internal static class PersonFolderPreparer
             {
                 // The name an earlier version gave a non-plain id may be another id's folder too: marked, as before the server key.
                 notice |= !FadenstackPaths.IsPlainId(earlierId) && !Directory.Exists(Path.Combine(users, earlier)) && MarkEarlierName(users, earlierId);
-                notice |= SetAsideUnclaimed(users, earlier, earlierId, key);
+                notice |= SetAsideUnclaimed(users, earlier, earlierId, key, out var theirs);
+                otherAddress = theirs || HasOtherAddressFolder(users, segment);
             }
         }
         // A further own-AI person (standalone:<name>) is new: no earlier SDK made a folder for it, so it has none to mark. The name an
@@ -309,6 +321,10 @@ internal static class PersonFolderPreparer
         if (notice)
         {
             FlagNotice(folder);
+        }
+        if (otherAddress)
+        {
+            Flag(OtherAddressNoticeFile(folder));
         }
         var owner = Path.Combine(folder, OwnerRecordName);
         if (!File.Exists(owner))
@@ -340,19 +356,47 @@ internal static class PersonFolderPreparer
     /// folder, or one with another id's owner record, goes aside unread, as an earlier version did with it. One whose records name only
     /// other servers is theirs and stays untouched; so does a link (OWASP ASVS 5.0 V8.2.2).
     /// </summary>
-    private static bool SetAsideUnclaimed(string users, string earlier, string earlierId, string key)
+    private static bool SetAsideUnclaimed(string users, string earlier, string earlierId, string key, out bool theirs)
     {
+        theirs = false;
         var folder = Path.Combine(users, earlier);
         if (!IsListedExactly(users, earlier) || IsLink(folder))
         {
             return false;
         }
-        if (Usable(users, earlier, earlierId) && RecordsOf(folder, key) is EarlierRecords.OtherServers or EarlierRecords.ThisServer)
+        var records = Usable(users, earlier, earlierId) ? RecordsOf(folder, key) : EarlierRecords.Mixed;
+        if (records is EarlierRecords.OtherServers or EarlierRecords.ThisServer)
         {
+            theirs = records == EarlierRecords.OtherServers;
             return false;
         }
         SetAside(users, folder, earlier);
         return true;
+    }
+
+    /// <summary>
+    /// Whether a folder of the same user id keyed by another server address is there (<c>s.&lt;other key&gt;.&lt;the same name&gt;</c>): the
+    /// same person may have used the same server under another address. Neither folder is opened.
+    /// </summary>
+    private static bool HasOtherAddressFolder(string users, string segment)
+    {
+        if (!Directory.Exists(users))
+        {
+            return false; // the first person on this device
+        }
+        var rest = segment.Substring(FadenstackPaths.ServerMarker.Length + FadenstackPaths.ServerKeyLength);
+        foreach (var path in Directory.EnumerateDirectories(users, FadenstackPaths.ServerMarker + "*"))
+        {
+            var name = Path.GetFileName(path);
+            if (name.Length == segment.Length && !string.Equals(name, segment, StringComparison.Ordinal)
+                && name.EndsWith(rest, StringComparison.Ordinal) && name.StartsWith(FadenstackPaths.ServerMarker, StringComparison.Ordinal)
+                && name.Substring(FadenstackPaths.ServerMarker.Length, FadenstackPaths.ServerKeyLength).All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f')
+                && !IsLink(path))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static bool OwnerDiffers(string folder, string hash)
@@ -362,9 +406,10 @@ internal static class PersonFolderPreparer
     }
 
     /// <summary>Leaves the flag that tells the app to show the person, once, that earlier data was set aside (<see cref="NoticeFile"/>).</summary>
-    internal static void FlagNotice(string personFolder)
+    internal static void FlagNotice(string personFolder) => Flag(NoticeFile(personFolder));
+
+    private static void Flag(string flag)
     {
-        var flag = NoticeFile(personFolder);
         Directory.CreateDirectory(Path.GetDirectoryName(flag)!);
         SecretProtection.OwnerOnly(Path.GetDirectoryName(flag)!, directory: true);
         SecretProtection.WriteOwnerOnly(flag, Array.Empty<byte>());

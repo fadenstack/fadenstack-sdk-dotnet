@@ -3279,12 +3279,16 @@
     <comment>The button under the turned-off notice: reads the agent's profile again</comment>
   </data>
   <data name="EarlierDataSetAside" xml:space="preserve">
-    <value>Earlier data on this device may belong to more than one sign-in. It was set aside, not opened or deleted. You start fresh here. The Help says where it is.</value>
-    <comment>Chat notice (top strip, one text, no title): earlier data on this device was set aside, not opened or deleted; the Help says where it is</comment>
+    <value>Earlier data on this device may belong to more than one sign-in. It was set aside, not opened or deleted. To find or delete it, see the Help.</value>
+    <comment>Chat notice (top strip, one text, no title): earlier data on this device was set aside, not opened or deleted; the Help says how to find or delete it</comment>
   </data>
   <data name="EarlierDataSetAsideDismiss" xml:space="preserve">
     <value>OK</value>
     <comment>The button of that notice: the person has seen it (same word as MyDataDismiss)</comment>
+  </data>
+  <data name="EarlierDataOtherAddress" xml:space="preserve">
+    <value>This device has earlier data for another server address. It was not opened or deleted. To open or delete it, see the Help.</value>
+    <comment>Chat notice (top strip, one text, no title): earlier data for another server address is on this device, not opened or deleted; the Help says how to open or delete it</comment>
   </data>
   <data name="StopEverything" xml:space="preserve">
     <value>Stop everything</value>

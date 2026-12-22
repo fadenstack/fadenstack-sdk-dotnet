@@ -2929,12 +2929,16 @@
     <value>Vérifier à nouveau</value>
   </data>
   <data name="EarlierDataSetAside" xml:space="preserve">
-    <value>Des données antérieures sur cet appareil appartiennent peut-être à plus d'une connexion. Elles ont été mises de côté, sans être ouvertes ni supprimées. Ici, vous repartez de zéro. L'Aide indique où elles se trouvent.</value>
-    <comment>Chat notice (top strip, one text, no title): earlier data on this device was set aside, not opened or deleted; the Help says where it is</comment>
+    <value>Des données antérieures sur cet appareil appartiennent peut-être à plus d'une connexion. Elles ont été mises de côté, sans être ouvertes ni supprimées. Pour les retrouver ou les supprimer, consultez l'Aide.</value>
+    <comment>Chat notice (top strip, one text, no title): earlier data on this device was set aside, not opened or deleted; the Help says how to find or delete it</comment>
   </data>
   <data name="EarlierDataSetAsideDismiss" xml:space="preserve">
     <value>OK</value>
     <comment>The button of that notice: the person has seen it (same word as MyDataDismiss)</comment>
+  </data>
+  <data name="EarlierDataOtherAddress" xml:space="preserve">
+    <value>Cet appareil contient des données antérieures liées à une autre adresse de serveur. Elles n'ont été ni ouvertes ni supprimées. Pour les ouvrir ou les supprimer, consultez l'Aide.</value>
+    <comment>Chat notice (top strip, one text, no title): earlier data for another server address is on this device, not opened or deleted; the Help says how to open or delete it</comment>
   </data>
   <data name="StopEverything" xml:space="preserve">
     <value>Tout arrêter</value>

@@ -671,6 +671,15 @@
                 <TextBlock Name="EarlierDataSetAsideText" Text="{Binding EarlierDataSetAsideText}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
             </DockPanel>
         </Border>
+        <!-- Earlier data of the person's id is there for another server address: one wrapped text and one button (OK), no title. Shown while the flag is there. -->
+        <Border Name="EarlierDataOtherAddressNotice" Classes="agent-off" IsVisible="{Binding IsEarlierDataOtherAddress}">
+            <DockPanel>
+                <Button Name="EarlierDataOtherAddressDismiss" DockPanel.Dock="Right" Classes="secondary small" Content="{Binding EarlierDataOtherAddressDismissText}"
+                        AutomationProperties.Name="{Binding EarlierDataOtherAddressDismissText}" Command="{Binding DismissEarlierDataOtherAddressCommand}" Margin="8,0,0,0" />
+                <c:FsIcon DockPanel.Dock="Left" Data="{DynamicResource Icon.InfoOutlined}" />
+                <TextBlock Name="EarlierDataOtherAddressText" Text="{Binding EarlierDataOtherAddressText}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+            </DockPanel>
+        </Border>
         </StackPanel>
 
         <!-- ===== The conversation ============================================================================ -->
