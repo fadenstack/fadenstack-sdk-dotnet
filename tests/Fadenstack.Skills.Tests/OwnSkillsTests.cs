@@ -107,6 +107,7 @@ public class OwnSkillsTests
 
         Assert.Throws<InvalidOperationException>(() => Of(null).Build());
         Assert.Throws<InvalidOperationException>(() => Of("p-3").Build());
+        Assert.Throws<InvalidOperationException>(() => new Gateway().Builder().Use(module).Build()); // nor an organisation's agent beside them
     }
 
     [Fact]

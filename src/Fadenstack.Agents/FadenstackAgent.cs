@@ -268,8 +268,15 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
     internal ISessionStore SessionStore => _settings.Sessions ?? _sessions ?? throw new InvalidOperationException("Call StartAsync first.");
 
     /// <summary>The folder whose removal takes this agent's chats (<see cref="ChatRemovals"/>); null with a store the host passed: a removal leaves it.</summary>
-    internal string? ChatsFolder => _settings.Sessions is not null ? null
-        : ProfileOrNull?.Principal is { } principal ? FadenstackPaths.UserFolder(principal.UserId) : FadenstackPaths.DataRoot;
+    internal string? ChatsFolder => _settings.Sessions is not null ? null : PersonData;
+
+    /// <summary>The same for "Allow always".</summary>
+    internal string? ApprovalsFolder => _settings.ApprovalStore is not null ? null : PersonData;
+
+    /// <summary>The same for the record of tool calls.</summary>
+    internal string? AuditFolder => _settings.AuditLog is not null ? null : PersonData;
+
+    private string PersonData => ProfileOrNull?.Principal is { } principal ? FadenstackPaths.UserFolder(principal.UserId) : FadenstackPaths.DataRoot;
 
     internal IApprovalStore ApprovalStore => _settings.ApprovalStore ?? _approvalStore ?? throw new InvalidOperationException("Call StartAsync first.");
 

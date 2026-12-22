@@ -73,7 +73,7 @@ public sealed class MyDataIdentityChoice : ObservableObject
     public MyDataIdentity Identity { get; }
 
     /// <summary>
-    /// The app's own name for it (<see cref="MyDataSettingsViewModel.IdentityName"/>), else "Your own AI" (from the second on with a number),
+    /// The app's own name for it (<see cref="MyDataSettingsViewModel.IdentityName"/>), else "Your own AI" (a further person's with a number),
     /// the server's host (and port, when not the default), or "An earlier server connection".
     /// </summary>
     public string Name
@@ -498,15 +498,20 @@ public sealed class MyDataSettingsViewModel : ObservableObject, ISkillTexts
         });
     }
 
-    // The app's name; without one, several own AIs are told apart by a number, so nobody ticks the wrong one of two equal rows.
+    // The app's name; without one, a further person's own AI always has a number, also when the first one is in use and not in the list: a plain
+    // "Your own AI" is only ever the first one, so nobody ticks the wrong row.
     private string? NameOf(MyDataIdentity identity)
     {
         if (IdentityName?.Invoke(identity) is { } named && !string.IsNullOrWhiteSpace(named))
         {
             return named;
         }
-        var number = _others.Where(o => o.Identity.IsOwnAi).Select(o => o.Identity).ToList().IndexOf(identity) + 1;
-        return number > 1 ? Strings.MyDataOwnAi + " (" + number.ToString(CultureInfo.InvariantCulture) + ")" : null;
+        if (identity.Person is null)
+        {
+            return null;
+        }
+        var number = _others.Where(o => o.Identity.Person is not null).Select(o => o.Identity).ToList().IndexOf(identity) + 2;
+        return Strings.MyDataOwnAi + " (" + number.ToString(CultureInfo.InvariantCulture) + ")";
     }
 
     private async Task ConfirmAsync()

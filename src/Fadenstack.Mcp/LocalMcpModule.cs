@@ -199,49 +199,47 @@ public sealed class LocalMcpModule : IFadenstackModule, IChangingToolSource, ICo
         }
     }
 
-    private AgentBuilder? _builder;
-
     public void Configure(AgentBuilder builder)
     {
-        _builder = builder;
-        builder.OnOwnAiPerson(ServeOwnAiPerson);
+        builder.OnAgentPerson(ServePerson);
         builder.AddToolSource(this);
     }
 
     /// <summary>
     /// The user id of the own-AI person the module's agent works for (<see cref="LocalProfileOptions.Person"/>); the device's first one's while it
-    /// joined none. An agent that was built counts before one that is only being built, which may still be refused.
+    /// has none. Only an agent that was built counts: one that is refused leaves nothing behind.
     /// </summary>
-    internal string OwnAiUserId => _ownAiPerson.UserId ?? _builder?.OwnAiUserId ?? LocalAgentBackend.StandaloneId;
+    internal string OwnAiUserId => _ownAiPerson.UserId ?? LocalAgentBackend.StandaloneId;
 
     private readonly OwnAiPersonGuard _ownAiPerson = new(nameof(LocalMcpModule));
     private string? _listUserId;
 
-    private void ServeOwnAiPerson(string userId)
+    private Action ServePerson(string? userId)
     {
         lock (_gate)
         {
-            RequireSamePerson(_listUserId, userId);
-            _ownAiPerson.Serve(userId);
+            RequireSamePerson(_listUserId, userId, isServer: userId is null);
+            return _ownAiPerson.Serve(userId);
         }
     }
 
     /// <summary>
-    /// <see cref="McpHost"/> gives the module the servers of <paramref name="userId"/>'s list (null: a list in memory). The list of one own-AI person
-    /// never goes to another one's agent, whichever of the two came first (OWASP ASVS 5.0 V8.2.2).
+    /// <see cref="McpHost"/> gives the module the servers of <paramref name="userId"/>'s list (null: a list in memory). The list of a further own-AI
+    /// person never goes to anyone else's agent, a server's included, nor theirs to another list, whichever came first (OWASP ASVS 5.0 V8.2.2).
     /// </summary>
     internal void UseListOf(string? userId)
     {
         lock (_gate)
         {
-            RequireSamePerson(userId, _ownAiPerson.UserId);
+            RequireSamePerson(userId, _ownAiPerson.UserId, _ownAiPerson.ServesServer);
             _listUserId = userId;
         }
     }
 
-    private static void RequireSamePerson(string? list, string? agent)
+    private static void RequireSamePerson(string? list, string? agent, bool isServer)
     {
-        if (list is not null && agent is not null && FadenstackPaths.IsStandaloneUser(list) && !string.Equals(list, agent, StringComparison.Ordinal))
+        if (list is not null && !string.Equals(list, agent, StringComparison.Ordinal)
+            && (OwnAiPersonGuard.IsFurther(agent) || (OwnAiPersonGuard.IsFurther(list) && (agent is not null || isServer))))
         {
             throw new InvalidOperationException(
                 "The MCP servers of one person of the own AI (LocalProfileOptions.Person) cannot go to another one's agent. Build the agent with the host's module first, then call McpHost.UseStandaloneAsync().");

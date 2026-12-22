@@ -297,7 +297,11 @@ public sealed class FileApprovalStore : IApprovalStore, IListsAgents
         }
     }
 
-    private byte[] MakeSealKey()
+    /// <summary>
+    /// Null when there is a key and the key store cannot decrypt anything just now (locked, denied): the key is not written over, or every
+    /// approval it sealed would be lost. A file that stays unreadable while the key store works is damaged: a new key takes its place.
+    /// </summary>
+    private byte[]? MakeSealKey()
     {
         var key = new byte[32];
         using (var random = RandomNumberGenerator.Create())
@@ -308,11 +312,15 @@ public sealed class FileApprovalStore : IApprovalStore, IListsAgents
         var kept = _protector.Protect(key);
         if (!SecretProtection.WriteNewOwnerOnly(_sealKeyFile, kept))
         {
+            if (!SecretProtection.CanRead(_protector, kept))
+            {
+                return null;
+            }
             if (ReadSealKey(forWrite: true) is { } theirs)
             {
                 return theirs; // another store of this folder made it at the same moment: one key for both
             }
-            SecretProtection.WriteOwnerOnly(_sealKeyFile, kept); // there, but not readable as a key: a new one takes its place
+            SecretProtection.WriteOwnerOnly(_sealKeyFile, kept);
         }
         _sealKeyWritten = File.GetLastWriteTimeUtc(_sealKeyFile);
         return _sealKey = key;

@@ -24,7 +24,8 @@ public sealed record LocalProfileOptions
     /// Which own-AI person of this device the agent works for, when the app keeps several apart (the desktop's profiles): lower-case
     /// letters, digits and hyphens, at most 64, never a name or an address. Everything the SDK keeps for the person (chats, approvals,
     /// the record of tool calls, preferences, skills, web search, the app's person folders) then lies in a folder of its own, and
-    /// "Remove my data" and the export reach only that one. Null: the device's first own-AI person, as before.
+    /// "Remove my data" and the export reach only that one. The log files and the panel's choices are one for all of them: a removal also takes
+    /// the app's log files. A skills or MCP module serves one person. Null: the device's first own-AI person, as before.
     /// </summary>
     public string? Person { get; init; }
 }

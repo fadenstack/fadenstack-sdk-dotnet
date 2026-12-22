@@ -105,7 +105,8 @@ public sealed class LocalAgentDelegate : IAgentDelegate
             }
         }
         var endpoint = Find(request.Agent, document)?.Delegation;
-        if (endpoint is null && _options.Launcher is { } launcher && launcher.CanLaunch(request.Agent, document))
+        // An app that is started comes up as whoever it was last, never as a further own-AI person: it would open the document for nothing.
+        if (endpoint is null && _person is null && _options.Launcher is { } launcher && launcher.CanLaunch(request.Agent, document))
         {
             try
             {
@@ -181,7 +182,9 @@ public sealed class LocalAgentDelegate : IAgentDelegate
 
     private DelegationResult NotRunning(string agent, string? document, string taskId, Stopwatch watch) =>
         new(DelegationOutcome.NotRunning,
-            document is null
+            _person is not null
+                ? DisplayName(agent) + " is not open for the person this assistant works for, so nothing was handed over."
+                : document is null
                 ? DisplayName(agent) + " is not open with the Fadenstack add-in: ask the person to open it."
                 : DisplayName(agent) + " is not open with the Fadenstack add-in in " + document + ": ask the person to open that document.",
             taskId, watch.Elapsed);

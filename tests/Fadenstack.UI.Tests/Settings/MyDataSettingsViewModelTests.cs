@@ -44,6 +44,11 @@ public class MyDataSettingsViewModelTests
         await model.RemoveAllCommand.ExecuteAsync(null);
         Assert.Equal(new[] { "Your own AI", "Your own AI (2)", "ai.example.test" }, model.OtherIdentities.Select(i => i.Name)); // no name given: never the id
 
+        // With the first one in use, only further ones are listed: a plain "Your own AI" would be read as the one in use.
+        var fromTheFirst = Model(new FakeMyData { Identities = fake.Identities.Where(i => i.Person is not null).ToArray() });
+        await fromTheFirst.RemoveAllCommand.ExecuteAsync(null);
+        Assert.Equal(new[] { "Your own AI (2)" }, fromTheFirst.OtherIdentities.Select(i => i.Name));
+
         model.IdentityName = i => i.Person switch { "p-2" => "Choir", null when i.IsOwnAi => "Personal", _ => " " };
 
         Assert.Equal(new[] { "Personal", "Choir", "ai.example.test" }, model.OtherIdentities.Select(i => i.Name));

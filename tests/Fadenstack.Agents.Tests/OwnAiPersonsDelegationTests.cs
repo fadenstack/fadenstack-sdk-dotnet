@@ -131,8 +131,52 @@ public sealed class OwnAiPersonsDelegationTests : IDisposable
         Assert.Equal(2, asked.Count);
         Assert.Contains("word-assistant", asked[0]); // the tool is offered
         Assert.DoesNotContain("Edits the open document.", asked[0]); // without the other person's card
-        Assert.Contains("is not open with the Fadenstack add-in", asked[1]);
+        Assert.Contains(agentsPerson is null ? "is not open with the Fadenstack add-in" : "is not open for the person this assistant works for", asked[1]);
         Assert.Empty(await words.ListSessionsAsync());
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("p-2")]
+    public async Task An_older_app_that_knows_no_persons_never_sees_a_further_ones_agent_or_its_documents(string? person)
+    {
+        var (host, _, _) = await Word(person);
+        host.UpdateWorkspaces(new[] { "/Users/a/Private letter.docx" });
+
+        // What SDK 0.3 reads: every *.json in the folder, without a look at the person.
+        var older = Directory.GetFiles(Path.Combine(_temporary, "agents"), "*.json").Select(File.ReadAllText).ToList();
+
+        Assert.Equal(person is null ? 1 : 0, older.Count(t => t.Contains("word-assistant")));
+        Assert.Equal(person is null ? 1 : 0, older.Count(t => t.Contains("Private letter")));
+        Assert.Equal(person, Assert.Single(_registry.List()).Person); // this version sees it, with its person
+    }
+
+    [Theory]
+    [InlineData(null, 1)]
+    [InlineData("p-2", 0)]
+    public async Task No_app_is_started_for_a_further_person_since_it_would_come_up_for_another_one(string? person, int launches)
+    {
+        var launcher = new Counting();
+        var caller = new LocalAgentDelegate(_registry, "desktop-assistant", "Desktop agent", null,
+            new LocalAgentDelegateOptions { Person = person, Launcher = launcher, ReadyTimeout = TimeSpan.Zero });
+
+        var result = await caller.RunAsync(Task1);
+
+        Assert.Equal(DelegationOutcome.NotRunning, result.Outcome);
+        Assert.Equal(launches, launcher.Launches);
+    }
+
+    private sealed class Counting : IAgentLauncher
+    {
+        public int Launches { get; private set; }
+
+        public bool CanLaunch(string agent, string? document) => true;
+
+        public Task<AgentLaunch> LaunchAsync(string agent, string? document, CancellationToken cancellationToken)
+        {
+            Launches++;
+            return Task.FromResult(new AgentLaunch(true, null));
+        }
     }
 
     private sealed class Nobody : ITaskObserver

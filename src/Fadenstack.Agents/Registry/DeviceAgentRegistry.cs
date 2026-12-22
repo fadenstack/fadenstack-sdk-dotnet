@@ -54,7 +54,7 @@ public sealed class DeviceAgentRegistry
     public IReadOnlyList<AgentPresence> List()
     {
         var result = new List<AgentPresence>();
-        foreach (var file in Directory.EnumerateFiles(_directory, "*.json"))
+        foreach (var file in Directory.EnumerateFiles(_directory, "*.json").Concat(Directory.EnumerateFiles(_directory, "*" + PersonEnding)))
         {
             AgentPresence? entry;
             try
@@ -93,6 +93,12 @@ public sealed class DeviceAgentRegistry
         }
     }
 
+    /// <summary>
+    /// The ending of a further own-AI person's entry. An app on an older SDK reads <c>*.json</c> only and knows no persons: it would offer that
+    /// agent, with the documents it has open, to the first person's.
+    /// </summary>
+    private const string PersonEnding = ".person";
+
     private static string FileName(AgentPresence entry)
     {
         var name = new StringBuilder();
@@ -101,7 +107,7 @@ public sealed class DeviceAgentRegistry
             name.Append(char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_');
         }
         // Agents of several own-AI persons in one process have an entry each. No other part of the name has a dot.
-        return (entry.Person is null ? name.ToString() : name + "." + FadenstackPaths.SafeName(entry.Person)) + ".json";
+        return entry.Person is null ? name + ".json" : name + "." + FadenstackPaths.SafeName(entry.Person) + PersonEnding;
     }
 }
 

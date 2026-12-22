@@ -694,6 +694,23 @@ public class ApprovalStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task A_key_store_that_is_locked_for_a_moment_costs_no_approval()
+    {
+        var at = DateTimeOffset.Parse("2026-10-11T08:00:00Z");
+        await new FileApprovalStore(_directory, new XorProtector()).AddAsync("a", new StoredApproval("add_comment", ToolClass.Write, at));
+        var before = File.ReadAllBytes(Path.Combine(_directory, FileApprovalStore.SealKeyName));
+
+        var locked = new XorProtector { Locked = true };
+        var store = new FileApprovalStore(_directory, locked);
+        Assert.Empty(await store.ListAsync("a")); // approves nothing while it is
+        await Assert.ThrowsAnyAsync<IOException>(() => store.AddAsync("b", new StoredApproval("read_page", ToolClass.Read, at))); // not kept, asked again
+
+        Assert.Equal(before, File.ReadAllBytes(Path.Combine(_directory, FileApprovalStore.SealKeyName)));
+        locked.Locked = false;
+        Assert.Equal(new[] { "add_comment" }, (await store.ListAsync("a")).Select(a => a.Tool));
+    }
+
+    [Fact]
     public async Task A_file_that_cannot_be_read_approves_nothing()
     {
         Directory.CreateDirectory(_directory);
@@ -707,6 +724,9 @@ public class ApprovalStoreTests : IDisposable
 
         public byte[] Protect(byte[] data) => data.Select(b => (byte)(b ^ 0x5A)).ToArray();
 
-        public byte[] Unprotect(byte[] data) => Protect(data);
+        /// <summary>Encrypts, but decrypts nothing, as a key store the person denied once.</summary>
+        public bool Locked { get; set; }
+
+        public byte[] Unprotect(byte[] data) => Locked ? throw new System.Security.Cryptography.CryptographicException("locked") : Protect(data);
     }
 }

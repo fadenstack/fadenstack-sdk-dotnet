@@ -63,7 +63,8 @@ public sealed class DeviceSigner : IDisposable
 
     /// <summary>
     /// The installation's signer: its key from <paramref name="file"/>, decrypted by <paramref name="protector"/>, or a new
-    /// key written there. A <paramref name="protector"/> that does not encrypt gets a key in memory only, and nothing is written.
+    /// key written there. A <paramref name="protector"/> that does not encrypt gets a key in memory only, and nothing is written; so does one
+    /// that cannot decrypt just now, where a key is kept already.
     /// </summary>
     public static DeviceSigner ForInstallation(string file, ISecretProtector protector)
     {
@@ -93,6 +94,11 @@ public sealed class DeviceSigner : IDisposable
         if (SecretProtection.WriteNewOwnerOnly(file, stored))
         {
             return signer;
+        }
+        if (!SecretProtection.CanRead(protector, stored))
+        {
+            signer.Dispose();
+            return Ephemeral(); // the key store is locked or was denied: the kept key stays for the next run, this one signs with a key in memory
         }
         if (Read(file, protector) is { } theirs)
         {

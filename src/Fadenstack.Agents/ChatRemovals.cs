@@ -3,10 +3,11 @@ using Fadenstack.Storage;
 namespace Fadenstack.Agents;
 
 /// <summary>
-/// How often the chats in a person's folder were removed while this process runs ("Remove my data", GDPR Art. 17). An answer that is still
+/// How often the data in a person's folder was removed while this process runs ("Remove my data", GDPR Art. 17). An answer that is still
 /// running when its chat is removed goes on on the screen, but is not written any more: without this the chat came back with its next line,
-/// after the person had been told that it is gone. Kept for the process, by folder, so it also holds for a second agent of the same person
-/// and for the agents of an identity that another agent removes.
+/// after the person had been told that it is gone. The same holds for the entry of a tool call that was running then and for the record of an
+/// AI mark that waited for its time-stamp. Kept for the process, by folder, so it also holds for a second agent of the same person and for the
+/// agents of an identity that another agent removes.
 /// </summary>
 internal static class ChatRemovals
 {
@@ -24,28 +25,76 @@ internal static class ChatRemovals
         /// <summary>Lines being written now.</summary>
         public int Writing;
 
-        public int Of(string agent) => All + (Agents.TryGetValue(agent, out var own) ? own : 0);
+        public int Of(string? agent) => All + (agent is not null && Agents.TryGetValue(FadenstackPaths.SafeName(agent), out var own) ? own : 0);
     }
 
-    /// <summary>How often the agent's chats in <paramref name="folder"/> have been removed so far.</summary>
-    internal static int Count(string folder, string agent)
+    /// <summary>
+    /// How often the agent's data in <paramref name="folder"/> has been removed so far; without an agent, the data that no single app owns (the
+    /// record of tool calls, the records of AI marks), which only goes with the whole folder. 0 without a folder.
+    /// </summary>
+    internal static int Count(string? folder, string? agent)
     {
+        if (folder is null)
+        {
+            return 0;
+        }
         lock (Folders)
         {
-            return Of(folder).Of(FadenstackPaths.SafeName(agent));
+            return Of(folder).Of(agent);
         }
     }
 
     /// <summary>
-    /// Whether a line may be written that belongs to a time with <paramref name="removals"/> removals (null: to now). True must be followed
-    /// by <see cref="End"/>; false when the chats were removed since.
+    /// Writes what belongs to a time with <paramref name="removals"/> removals (<see cref="Count"/>); false, and nothing written, when it was
+    /// removed since. Without a folder (a store of the host's own, which a removal leaves) it always writes.
     /// </summary>
-    internal static bool Begin(string folder, string agent, int? removals)
+    internal static async Task<bool> WriteAsync(string? folder, string? agent, int removals, Func<Task> write)
+    {
+        if (folder is not null && !Begin(folder, agent, removals))
+        {
+            return false;
+        }
+        try
+        {
+            await write().ConfigureAwait(false);
+            return true;
+        }
+        finally
+        {
+            if (folder is not null)
+            {
+                End(folder);
+            }
+        }
+    }
+
+    /// <summary>The same for a write that does not wait.</summary>
+    internal static bool Write(string? folder, string? agent, int removals, Action write)
+    {
+        if (folder is not null && !Begin(folder, agent, removals))
+        {
+            return false;
+        }
+        try
+        {
+            write();
+            return true;
+        }
+        finally
+        {
+            if (folder is not null)
+            {
+                End(folder);
+            }
+        }
+    }
+
+    private static bool Begin(string folder, string? agent, int removals)
     {
         lock (Folders)
         {
             var chats = Of(folder);
-            if (removals is { } then && then != chats.Of(FadenstackPaths.SafeName(agent)))
+            if (removals != chats.Of(agent))
             {
                 return false;
             }
@@ -54,7 +103,7 @@ internal static class ChatRemovals
         }
     }
 
-    internal static void End(string folder)
+    private static void End(string folder)
     {
         lock (Folders)
         {

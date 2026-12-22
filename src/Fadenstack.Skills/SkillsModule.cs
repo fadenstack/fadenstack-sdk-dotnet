@@ -130,7 +130,7 @@ public sealed class SkillsModule : IFadenstackModule, ICoreToolSource, IChanging
 
     public void Configure(AgentBuilder builder)
     {
-        builder.OnOwnAiPerson(_ownAiPerson.Serve);
+        builder.OnAgentPerson(_ownAiPerson.Serve);
         builder.AddToolSource(this);
         builder.AddChatStage(StageOrder.Context, inner => new InstructionsStage(inner, this));
     }

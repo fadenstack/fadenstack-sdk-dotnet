@@ -19,7 +19,10 @@ public sealed record AgentLaunch(bool Started, string? Problem);
 /// <summary>What a <see cref="LocalAgentDelegate"/> does besides sending tasks.</summary>
 public sealed class LocalAgentDelegateOptions
 {
-    /// <summary>Starts an agent's app when no instance is open; null: a task for an agent that is not open is not run.</summary>
+    /// <summary>
+    /// Starts an agent's app when no instance is open; null: a task for an agent that is not open is not run. Not used for a further own-AI
+    /// person (<see cref="Person"/>): the app would come up for another one.
+    /// </summary>
     public IAgentLauncher? Launcher { get; set; }
 
     /// <summary>How long a launched agent has to appear in the registry (default 90 seconds).</summary>

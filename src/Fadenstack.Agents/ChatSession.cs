@@ -74,7 +74,7 @@ public sealed class ChatSession
         _entries = entries;
         ToolMode = toolMode;
         _context = new ContextBuilder { TokenBudget = agent.Settings.HistoryTokens };
-        _removalsAtOpen = Removals();
+        _removalsAtOpen = _removalsSeen = Removals();
     }
 
     public string Id { get; }
@@ -631,6 +631,7 @@ public sealed class ChatSession
         try
         {
             await Task.Yield(); // the caller gets the stream before the first check goes out
+            StartOverAfterRemoval();
             var turn = new Turn(this, Guid.NewGuid().ToString("N"), writer);
             await turn.RunCommandAsync(name, arguments, origin, label, cancellationToken).ConfigureAwait(false);
             writer.TryComplete();
@@ -737,6 +738,7 @@ public sealed class ChatSession
         {
             await Task.Yield(); // the caller gets the stream before the first request goes out
             await SettleBypassAsync(cancellationToken).ConfigureAwait(false);
+            StartOverAfterRemoval();
             turn = new Turn(this, Guid.NewGuid().ToString("N"), writer);
             await turn.RunAsync(message, options.Attachments ?? Array.Empty<MessageAttachment>(), options.Skills ?? Array.Empty<PickedSkill>(),
                 cancellationToken).ConfigureAwait(false);
@@ -760,11 +762,32 @@ public sealed class ChatSession
     /// <summary>An entry a module writes outside a turn's own flow (the mark on a copy): into the transcript, in the turn it names.</summary>
     internal Task RecordAsync(string type, string? turnId, object data) => AppendAsync(type, turnId, data);
 
-    // How often the person's chats had been removed when this chat was opened, and when each turn since then began (ChatRemovals).
+    // How often the person's chats had been removed when this chat was opened, when it last started over, and when each turn since then began
+    // (ChatRemovals).
     private readonly int _removalsAtOpen;
+    private int _removalsSeen;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _removalsAtTurn = new(StringComparer.Ordinal);
 
-    private int Removals() => _agent.ChatsFolder is { } folder ? ChatRemovals.Count(folder, _agent.Slug) : 0;
+    private int Removals() => ChatRemovals.Count(_agent.ChatsFolder, _agent.Slug);
+
+    /// <summary>
+    /// After "Remove my data" took the chat, its next turn starts it over: what was removed does not go to the model again, "for this chat" is
+    /// forgotten, and what is kept from here on is a chat of its own (GDPR Art. 17).
+    /// </summary>
+    private void StartOverAfterRemoval()
+    {
+        var removals = Removals();
+        if (removals == _removalsSeen)
+        {
+            return;
+        }
+        _removalsSeen = removals;
+        _entries.Clear();
+        lock (_approvedForSession)
+        {
+            _approvedForSession.Clear();
+        }
+    }
 
     private async Task AppendAsync(string type, string? turnId, object data, string? status = null)
     {
@@ -777,23 +800,11 @@ public sealed class ChatSession
             Data = JsonSerializer.SerializeToElement(data, FadenstackJson.Options),
         };
         // Never cancelled: a turn that was stopped is still recorded as stopped. A turn that began before "Remove my data" took the chats is
-        // not recorded any more: its question and answer belong to what the person removed.
-        var folder = _agent.ChatsFolder;
-        int? began = turnId is null ? null : _removalsAtTurn.TryGetValue(turnId, out var removals) ? removals : _removalsAtOpen;
-        if (folder is null || ChatRemovals.Begin(folder, _agent.Slug, began))
-        {
-            try
-            {
-                await _agent.SessionStore.AppendAsync(_agent.Slug, Id, entry, CancellationToken.None).ConfigureAwait(false);
-            }
-            finally
-            {
-                if (folder is not null)
-                {
-                    ChatRemovals.End(folder);
-                }
-            }
-        }
+        // not recorded any more: its question and answer belong to what the person removed. Nor is an entry without a turn until the chat has
+        // started over, or one for a turn from before it was opened.
+        var began = turnId is null ? _removalsSeen : _removalsAtTurn.TryGetValue(turnId, out var removals) ? removals : _removalsAtOpen;
+        await ChatRemovals.WriteAsync(_agent.ChatsFolder, _agent.Slug, began,
+            () => _agent.SessionStore.AppendAsync(_agent.Slug, Id, entry, CancellationToken.None)).ConfigureAwait(false);
         _entries.Add(entry);
     }
 
@@ -1874,7 +1885,7 @@ public sealed class ChatSession
             request = request with { Arguments = shown, ArgumentsShortened = shortened };
             var timeout = value.TryGetProperty("timeoutS", out var t) && t.ValueKind == JsonValueKind.Number
                 ? TimeSpan.FromSeconds(t.GetDouble()) : TimeSpan.FromMinutes(5);
-            var audit = _audit = new ToolAudit();
+            var audit = _audit = new ToolAudit { Removals = RecordRemovals() };
             // From core 0.7.1 rc22 the event of a call the gateway holds carries `arguments` (the text, cut at 8000 characters), `argumentsTruncated`
             // (only when it was cut) and `argumentsSha256` (of the whole text). The entry takes the gateway's hash; else the hash of the text when it
             // was not cut; else none (a cut text without a hash, or an older gateway). The answer carries no hash: the server records its own.
@@ -2054,7 +2065,7 @@ public sealed class ChatSession
         private async Task RunToolAsync(PlannedCall planned, CancellationToken cancellationToken)
         {
             var (call, mark) = (planned.Call, planned.Mark);
-            var audit = _audit = new ToolAudit();
+            var audit = _audit = new ToolAudit { Removals = RecordRemovals() };
             var tool = Agent.Find(call.Name);
             var source = tool?.Source ?? "host";
             var toolClass = tool is null ? ToolClass.Unknown : Stricter(tool.Class, mark?.ToolClass);
@@ -2463,20 +2474,25 @@ public sealed class ChatSession
             internal string? Scope { get; set; }
 
             internal bool NotRun { get; set; }
+
+            /// <summary>How often the record had been removed when the call began, or when the person answered for it (<see cref="ChatRemovals"/>).</summary>
+            internal int Removals { get; set; }
         }
+
+        private int RecordRemovals() => ChatRemovals.Count(Agent.AuditFolder, null);
 
         /// <summary>
         /// Writes the call's entry in the person's audit log (sdk/51 8.10): the decision, the scope, the outcome, and the hash of the
         /// arguments' text -- never the arguments, the result or any text. Never breaks the turn: a log that cannot be written is
-        /// logged by its kind, the call goes on, and the next verify reports the gap (ASVS 5.0 V16).
+        /// logged by its kind, the call goes on, and the next verify reports the gap (ASVS 5.0 V16). A call that was running when the person
+        /// removed the record is not written into the new one; a call the person allowed after that is.
         /// </summary>
         private async Task AuditAsync(string tool, ToolClass toolClass, string source, string? server, string? argumentsSha256, string outcome,
             ToolAudit audit, bool cancelled = false)
         {
             try
             {
-                await Agent.PruneAuditIfDueAsync().ConfigureAwait(false);
-                await Agent.Audit.AppendAsync(new AuditRecord
+                var record = new AuditRecord
                 {
                     App = Agent.AppName, Agent = Agent.Slug, Chat = _session.Id, Turn = _id, Tool = tool, Class = toolClass.ToWire(),
                     Source = source, Server = server, Decision = audit.Decision, Scope = audit.Scope, ArgumentsSha256 = argumentsSha256,
@@ -2488,7 +2504,12 @@ public sealed class ChatSession
                             "denied" => AuditOutcomes.Refused,
                             _ => AuditOutcomes.Failed,
                         },
-                }, CancellationToken.None).ConfigureAwait(false);
+                };
+                await ChatRemovals.WriteAsync(Agent.AuditFolder, null, audit.Removals, async () =>
+                {
+                    await Agent.PruneAuditIfDueAsync().ConfigureAwait(false);
+                    await Agent.Audit.AppendAsync(record, CancellationToken.None).ConfigureAwait(false);
+                }).ConfigureAwait(false);
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
@@ -2760,6 +2781,7 @@ public sealed class ChatSession
                 throw;
             }
             var waited = (long)watch.Elapsed.TotalMilliseconds;
+            _audit.Removals = RecordRemovals(); // an answer given after "Remove my data" is a new one, and so is what it allows
             // What the request offered, and nothing more: a handler cannot widen it.
             var scope = decision is not { Approved: true } ? null
                 : decision.ForTime is { } d && durations.Contains(d) ? ApprovalScopes.Grant
@@ -2926,9 +2948,10 @@ public sealed class ChatSession
         {
             try
             {
-                await Agent.ApprovalStore.AddAsync(Agent.Slug, new StoredApproval(tool, toolClass, DateTimeOffset.UtcNow) { Source = source, Server = server })
+                // Counted as it is given: a removal at this moment waits for it and takes it too.
+                return await ChatRemovals.WriteAsync(Agent.ApprovalsFolder, Agent.Slug, ChatRemovals.Count(Agent.ApprovalsFolder, Agent.Slug),
+                    () => Agent.ApprovalStore.AddAsync(Agent.Slug, new StoredApproval(tool, toolClass, DateTimeOffset.UtcNow) { Source = source, Server = server }))
                     .ConfigureAwait(false);
-                return true;
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {

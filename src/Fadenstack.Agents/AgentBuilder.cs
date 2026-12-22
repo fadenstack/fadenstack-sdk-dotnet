@@ -40,13 +40,14 @@ public sealed class AgentBuilder
     /// <summary>The user id of the own-AI person the agent will work for (<see cref="LocalProfileOptions.Person"/>); a server names its own user.</summary>
     internal string OwnAiUserId => Storage.FadenstackPaths.StandaloneUser(_localOptions?.Person);
 
-    private readonly List<Action<string>> _ownAiPersonChecks = new();
+    private readonly List<Func<string?, Action>> _personClaims = new();
 
     /// <summary>
-    /// What a module checks before an agent on the own AI is built: it is given the user id of the agent's person and throws when it cannot
-    /// work for them (<see cref="OwnAiPersonGuard"/>). At <see cref="Build"/>, so the order of the builder's calls does not matter.
+    /// What a module does as an agent is built with it: it is given the user id of the own-AI person the agent works for, null for an agent of a
+    /// server, and throws when it cannot work for them (<see cref="OwnAiPersonGuard"/>). What it returns takes that back when the agent is not
+    /// built after all. At <see cref="Build"/>, so the order of the builder's calls does not matter.
     /// </summary>
-    internal void OnOwnAiPerson(Action<string> check) => _ownAiPersonChecks.Add(check);
+    internal void OnAgentPerson(Func<string?, Action> claim) => _personClaims.Add(claim);
 
     private MachinePolicy _policy = MachinePolicy.None;
     private string? _agent;
@@ -542,6 +543,28 @@ public sealed class AgentBuilder
 
     public FadenstackAgent Build()
     {
+        var claimed = new Stack<Action>();
+        try
+        {
+            foreach (var claim in _personClaims)
+            {
+                claimed.Push(claim(_endpoint is not null || _chatClient is not null ? OwnAiUserId : null));
+            }
+            return BuildAgent();
+        }
+        catch
+        {
+            // Refused for whatever reason: a module that was taken for this agent is free for the next one.
+            while (claimed.Count > 0)
+            {
+                claimed.Pop()();
+            }
+            throw;
+        }
+    }
+
+    private FadenstackAgent BuildAgent()
+    {
         var standalone = _endpoint is not null || _chatClient is not null;
         if (standalone && (_client is not null || _options is not null))
         {
@@ -612,10 +635,6 @@ public sealed class AgentBuilder
                 LocalMcp = local.LocalMcp && _policy.Mcp.AllowsAny,
                 LocalSkills = local.LocalSkills && _policy.Skills.AllowsAny,
             };
-            foreach (var check in _ownAiPersonChecks)
-            {
-                check(OwnAiUserId);
-            }
             // An endpoint's client is the agent's (disposed with it); a host's own chat client stays the host's.
             backend = new LocalAgentBackend(definition, _chatClient ?? new DirectChatClient(endpoint!), ownsChat: _chatClient is null,
                 endpoint, _endpointReport, local);

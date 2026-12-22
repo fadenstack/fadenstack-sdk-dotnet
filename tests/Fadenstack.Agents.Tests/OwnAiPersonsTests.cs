@@ -5,6 +5,7 @@ using Fadenstack.Endpoints;
 using Fadenstack.Governance;
 using Fadenstack.Models;
 using Fadenstack.Storage;
+using Fadenstack.Tools;
 using Fadenstack.WebSearch;
 using Xunit;
 
@@ -306,6 +307,162 @@ public class OwnAiPersonsTests : IDisposable
         var texts = kept.Select(e => e.Data.GetRawText()).ToList();
         Assert.Contains(texts, t => t.Contains("asked after the removal"));
         Assert.DoesNotContain(texts, t => t.Contains("the removed question"));
+    }
+
+    [Theory]
+    [InlineData(DataScope.ThisApp)]
+    [InlineData(DataScope.AllApps)]
+    public async Task A_chat_left_open_starts_over_after_a_removal(DataScope scope)
+    {
+        // GDPR Art. 17: what was removed does not go to the model again with the next question.
+        var fake = new OpenAiFake();
+        using var agent = OwnAi("p-2", fake).Build();
+        var chat = await agent.StartSessionAsync();
+        await chat.SendAsync("the removed question");
+        await agent.DeleteMyDataAsync(scope);
+
+        await chat.RecordAsync("x.note", null, new { a = 1 }); // a module's entry that names no turn
+        Assert.Empty(await agent.ListSessionsAsync());
+        await chat.SendAsync("asked after the removal");
+
+        var body = fake.Requests.Last(r => r.Url.AbsolutePath.EndsWith("/chat/completions", StringComparison.Ordinal)).Json.ToString();
+        Assert.Contains("asked after the removal", body);
+        Assert.DoesNotContain("the removed question", body);
+        await chat.RecordAsync("x.note", null, new { a = 2 }); // now it belongs to the new chat
+        var kept = await agent.SessionStore.ReadAsync(agent.Slug, Assert.Single(await agent.ListSessionsAsync()).Id);
+        Assert.Null(kept[0].ParentId); // a chat of its own, not the rest of the removed one
+        Assert.Single(kept, e => e.Type == EntryTypes.UserMessage);
+        Assert.Single(kept, e => e.Type == "x.note");
+        Assert.Equal(kept.Count, chat.Transcript.Count);
+        await chat.SendAsync("and once more"); // it starts over once, not each time
+        Assert.Contains("asked after the removal", fake.Requests.Last(r => r.Url.AbsolutePath.EndsWith("/chat/completions", StringComparison.Ordinal)).Json.ToString());
+    }
+
+    private const string WithTools = """
+        {"slug":"desktop-assistant","name":"Desk","version":{"instructions":"You help.","host_tool_contract":[{"name":"add_comment","risk":"write"}],"ui":{}}}
+        """;
+
+    private static AgentBuilder WithComments(OpenAiFake fake, Func<Task<ApprovalDecision>> ask, Action? running = null) => FadenstackAgent.CreateBuilder()
+        .UseEndpoint(new ModelEndpoint
+        {
+            BaseUrl = new Uri("http://localhost:11434/v1"), Model = "qwen3:14b", Dialect = EndpointDialect.Ollama, Handler = fake,
+        })
+        .UseApprovals((_, _) => ask())
+        .AddTools(new Comments(running))
+        .UseLocalProfile(AgentDefinition.FromJson(WithTools), options: new LocalProfileOptions { Person = "p-2" });
+
+    private sealed class Comments
+    {
+        private readonly Action? _running;
+
+        public Comments(Action? running) => _running = running;
+
+        [AgentTool(ToolClass.Write), System.ComponentModel.Description("Adds a comment.")]
+        public string AddComment(string text)
+        {
+            _running?.Invoke();
+            return "added " + text;
+        }
+    }
+
+    private static OpenAiFake Commenting(int turns = 1)
+    {
+        var fake = new OpenAiFake();
+        for (var i = 0; i < turns; i++)
+        {
+            fake.Answers.Enqueue(OpenAiFake.Calls(("c-" + i, "add_comment", "{\"text\":\"hello\"}")));
+            fake.Answers.Enqueue(OpenAiFake.Text("Done."));
+        }
+        return fake;
+    }
+
+    private static string AuditFile => Path.Combine(Users, "standalone.p-2", "audit", "audit.jsonl");
+
+    [Theory]
+    [InlineData(DataScope.ThisApp, false)]
+    [InlineData(DataScope.AllApps, false)]
+    [InlineData(DataScope.ThisApp, true)] // another app uses the record: it stays, and the call is in it
+    public async Task A_tool_that_runs_while_the_record_is_removed_is_not_in_the_new_one(DataScope scope, bool otherApp)
+    {
+        FadenstackAgent agent = null!;
+        agent = WithComments(Commenting(2), () => Task.FromResult(ApprovalDecision.Approve()), () =>
+        {
+            if (otherApp)
+            {
+                File.WriteAllText(Path.Combine(Users, "standalone.p-2", "apps", "other.json"), "{\"app\":\"other\",\"agents\":[\"other-agent\"]}");
+            }
+            agent.DeleteMyDataAsync(scope).GetAwaiter().GetResult();
+        }).Build();
+        using var _ = agent;
+        var chat = await agent.StartSessionAsync();
+
+        await chat.SendAsync("comment");
+
+        Assert.Equal(otherApp, File.Exists(AuditFile));
+        Assert.Equal(otherApp ? 1 : 0, (await agent.VerifyAuditAsync()).Entries);
+        Assert.Empty(await agent.ListSessionsAsync());
+    }
+
+    [Fact]
+    public async Task An_answer_given_after_a_removal_is_a_new_one_and_recorded()
+    {
+        // The question was open while everything was removed. What the person allows then is theirs to find again, and the call is on record.
+        FadenstackAgent agent = null!;
+        agent = WithComments(Commenting(2), async () =>
+        {
+            await agent.DeleteMyDataAsync(DataScope.AllApps);
+            Assert.False(Directory.Exists(Path.Combine(Users, "standalone.p-2")));
+            return ApprovalDecision.ApproveAlways();
+        }).Build();
+        using var _ = agent;
+
+        await (await agent.StartSessionAsync()).SendAsync("comment");
+
+        Assert.Equal(1, (await agent.VerifyAuditAsync()).Entries);
+        Assert.Single(await agent.ApprovalStore.ListAsync(agent.Slug));
+        Assert.Empty(await agent.ListSessionsAsync()); // the question itself belongs to what was removed
+    }
+
+    [Fact]
+    public async Task What_was_allowed_for_a_chat_is_asked_again_once_the_chat_was_removed()
+    {
+        var asked = 0;
+        using var agent = WithComments(Commenting(3), () =>
+        {
+            asked++;
+            return Task.FromResult(ApprovalDecision.ApproveForSession());
+        }).Build();
+        var chat = await agent.StartSessionAsync();
+        await chat.SendAsync("one");
+        await chat.SendAsync("two");
+        Assert.Equal(1, asked);
+
+        await agent.DeleteMyDataAsync(DataScope.AllApps);
+        await chat.SendAsync("three");
+
+        Assert.Equal(2, asked);
+    }
+
+    [Fact]
+    public async Task The_model_is_never_told_which_person_it_works_for()
+    {
+        // The app's name for the person is for the device only (ASVS 5.0 V14.2).
+        var fake = Commenting();
+        using var agent = FadenstackAgent.CreateBuilder()
+            .UseEndpoint(new ModelEndpoint { BaseUrl = new Uri("http://localhost:11434/v1"), Model = "qwen3:14b", Dialect = EndpointDialect.Ollama, Handler = fake })
+            .UseApprovals((_, _) => Task.FromResult(ApprovalDecision.Approve()))
+            .AddTools(new Comments(null))
+            .UseLocalProfile(AgentDefinition.FromJson(WithTools), options: new LocalProfileOptions { Person = "zq7-choir" }).Build();
+
+        await (await agent.StartSessionAsync()).SendAsync("comment");
+
+        Assert.True(fake.Requests.Count >= 2);
+        Assert.All(fake.Requests, r =>
+        {
+            Assert.DoesNotContain("zq7", r.Url.ToString());
+            Assert.DoesNotContain("zq7", r.Body);
+            Assert.DoesNotContain("standalone", r.Body);
+        });
     }
 
     [Fact]

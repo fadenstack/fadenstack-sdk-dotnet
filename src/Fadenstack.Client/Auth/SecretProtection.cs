@@ -145,7 +145,7 @@ public static class SecretProtection
     {
         if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
         {
-            if (link(temporary, target) == 0)
+            if (Linked(temporary, target))
             {
                 File.Delete(temporary);
                 return;
@@ -157,6 +157,35 @@ public static class SecretProtection
             // A file system without hard links (exFAT, some network folders): the look and the rename are all there is.
         }
         File.Move(temporary, target);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="protector"/> can decrypt just now what it has just encrypted. Asked before a kept file that cannot be read is
+    /// written over: with a key store that is locked or was denied, the file is fine and only has to be read later.
+    /// </summary>
+    internal static bool CanRead(ISecretProtector protector, byte[] justProtected)
+    {
+        try
+        {
+            protector.Unprotect(justProtected);
+            return true;
+        }
+        catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static bool Linked(string file, string name)
+    {
+        try
+        {
+            return link(file, name) == 0;
+        }
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
+        {
+            return false; // a system whose C library has another name
+        }
     }
 
     private static void Write(string path, byte[] data, Action<string> ownerOnly, Action<string, string> moveTo)

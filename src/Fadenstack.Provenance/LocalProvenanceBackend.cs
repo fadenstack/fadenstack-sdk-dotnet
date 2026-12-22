@@ -213,9 +213,21 @@ public sealed class LocalProvenanceBackend : IProvenanceBackend, IDisposable
     private DateTimeOffset Now => _options.Clock?.Invoke() ?? DateTimeOffset.UtcNow;
 
     // A folder the app chose holds the first person's records; a further person's stay with the rest of that person's data.
-    private string Folder => _options.Folder is { } chosen && ReferenceEquals(_first, this) ? chosen : FadenstackPaths.User(_userId, "provenance");
+    private string Folder => ChosenFolder ?? Path.Combine(FadenstackPaths.UserFolder(_userId), "provenance");
 
     private string RecordsFolder => Path.Combine(Folder, "records");
+
+    private string? ChosenFolder => ReferenceEquals(_first, this) ? _options.Folder : null;
+
+    /// <summary>Makes the folder for what is about to be written, owner only. Reading never does: a removed person's folder stays gone.</summary>
+    private void MakeFolder(string folder)
+    {
+        if (ChosenFolder is null)
+        {
+            FadenstackPaths.User(_userId, "provenance");
+        }
+        Directory.CreateDirectory(folder);
+    }
 
     /// <summary>The local defaults: mark everything but standard editing (the default exempt kinds), record what is missing.</summary>
     public Task<ProvenancePolicy> GetPolicyAsync(FadenstackAgent agent, CancellationToken cancellationToken) =>
@@ -249,6 +261,7 @@ public sealed class LocalProvenanceBackend : IProvenanceBackend, IDisposable
             ReceiptId = request.ReceiptId,
         };
         var payload = JsonNode.Parse(JsonSerializer.Serialize(record, FadenstackJson.Options))!;
+        var removals = Removals();
         var signature = Signer.Sign(payload);
         // The machine policy may name its own server, or switch time-stamps off (F09): then nothing leaves the device.
         var authority = AuthorityFor(agent.MachinePolicy.Timestamping);
@@ -259,7 +272,7 @@ public sealed class LocalProvenanceBackend : IProvenanceBackend, IDisposable
             Signed = signed,
             TimeSource = timestamp is null ? DeviceClockTime : AuthorityTime,
             Queued = timestamp is null && authority is not null,
-        });
+        }, removals);
         if (timestamp is not null)
         {
             // The authority answers: what waited while it did not is stamped now.
@@ -310,6 +323,7 @@ public sealed class LocalProvenanceBackend : IProvenanceBackend, IDisposable
         try
         {
             var stamped = 0;
+            var removals = Removals();
             foreach (var waiting in KeptRecords().Where(r => r.Queued).Take(Math.Max(1, _options.QueueBatch)))
             {
                 var token = await TimestampAsync(waiting.Signed.Signature, authority, cancellationToken).ConfigureAwait(false);
@@ -317,12 +331,16 @@ public sealed class LocalProvenanceBackend : IProvenanceBackend, IDisposable
                 {
                     break; // the authority stopped answering: the rest waits on
                 }
-                Keep(waiting with
+                var kept = waiting with
                 {
                     Signed = waiting.Signed with { Timestamp = token },
                     Queued = false,
                     StampedLaterAt = Now,
-                });
+                };
+                if (!Keep(kept, removals, again: true))
+                {
+                    break; // the person removed the records meanwhile, here or in another app: none comes back
+                }
                 stamped++;
             }
             return stamped;
@@ -357,17 +375,36 @@ public sealed class LocalProvenanceBackend : IProvenanceBackend, IDisposable
         return false;
     }
 
-    private void Keep(KeptRecord kept)
+    /// <summary>
+    /// Writes a record that was signed, or read, when the person's data had been removed <paramref name="removals"/> times; false when it was
+    /// removed since: a record that waited for its time-stamp does not come back (GDPR Art. 17). <paramref name="again"/>: the record is there
+    /// already, and one that is not any more was removed by another app.
+    /// </summary>
+    private bool Keep(KeptRecord kept, int removals, bool again = false)
     {
         if (!TryFileName(kept.Signed.Record.Id, out var fileName))
         {
             Log.RecordIdRejected(_logger);
-            return;
+            return true;
         }
-        Directory.CreateDirectory(RecordsFolder);
-        var path = Path.Combine(RecordsFolder, fileName);
-        SecretProtection.WriteOwnerOnly(path, Encoding.UTF8.GetBytes(JsonSerializer.Serialize(kept, FadenstackJson.Options)));
+        var there = true;
+        return ChatRemovals.Write(RemovedWith, null, removals, () =>
+        {
+            var path = Path.Combine(RecordsFolder, fileName);
+            if (again && !File.Exists(path))
+            {
+                there = false;
+                return;
+            }
+            MakeFolder(RecordsFolder);
+            SecretProtection.WriteOwnerOnly(path, Encoding.UTF8.GetBytes(JsonSerializer.Serialize(kept, FadenstackJson.Options)));
+        }) && there;
     }
+
+    /// <summary>The person's folder, whose removal takes the records; null for a folder the app chose, which a removal leaves to the app.</summary>
+    private string? RemovedWith => ChosenFolder is null ? FadenstackPaths.UserFolder(_userId) : null;
+
+    private int Removals() => ChatRemovals.Count(RemovedWith, null);
 
     private KeptRecord? Read(string path)
     {
@@ -401,7 +438,7 @@ public sealed class LocalProvenanceBackend : IProvenanceBackend, IDisposable
         var line = JsonSerializer.Serialize(report, FadenstackJson.Options) + "\n";
         lock (_logLock)
         {
-            Directory.CreateDirectory(Folder);
+            MakeFolder(Folder);
             var log = Path.Combine(Folder, "placements.jsonl");
             if (File.Exists(log) && new FileInfo(log).Length + Encoding.UTF8.GetByteCount(line) > _options.MaxLogBytes)
             {

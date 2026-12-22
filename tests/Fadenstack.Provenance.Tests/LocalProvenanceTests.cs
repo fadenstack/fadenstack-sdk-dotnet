@@ -175,6 +175,8 @@ public class LocalProvenanceTests : IDisposable
 
         Assert.True(signer.Persisted);
         Assert.NotEqual(new byte[] { 1, 2, 3 }, File.ReadAllBytes(file));
+        using var next = DeviceSigner.ForInstallation(file, new FailingProtector());
+        Assert.Equal(signer.KeyId, next.KeyId);
     }
 
     // ---- the record ----
@@ -653,6 +655,118 @@ public class LocalProvenanceTests : IDisposable
         Assert.Equal(after, kept.KeyId); // the key on disk is the one that signs
     }
 
+    /// <summary>Does something once, while the time-stamp is on its way.</summary>
+    private sealed class Meanwhile : DelegatingHandler
+    {
+        public Meanwhile(HttpMessageHandler inner) : base(inner)
+        {
+        }
+
+        public Func<Task>? Do { get; set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (Do is { } once)
+            {
+                Do = null;
+                await once();
+            }
+            return await base.SendAsync(request, cancellationToken);
+        }
+    }
+
+    [Theory]
+    [InlineData("the queue", "this app")]
+    [InlineData("the queue", "another app")]
+    [InlineData("the queue", "another person")]
+    [InlineData("a new record", "this app")]
+    [InlineData("a new record", "another person")]
+    public async Task A_record_that_waits_for_its_time_stamp_does_not_come_back_after_a_removal(string waits, string remover)
+    {
+        // GDPR Art. 17: a record holds the content's hash, the model and the time.
+        using var root = FadenstackPaths.UseRootForTests(_folder);
+        var tsa = new TsaFake { Down = true };
+        var stamping = new Meanwhile(tsa);
+        using var backend = new LocalProvenanceBackend(new LocalProvenanceOptions
+        {
+            Handler = stamping, TimestampAuthority = new Uri("https://tsa.example.test/"), TimestampRoots = TestAuthority.Roots,
+        });
+        using var agent = AgentOf("p-9");
+        using var other = AgentOf("p-8");
+        await agent.StartAsync();
+        await other.StartAsync();
+        await backend.SignRecordAsync(agent, Request(), default);
+        await backend.SignRecordAsync(agent, Request(), default);
+        await backend.SignRecordAsync(other, Request(), default);
+        tsa.Down = false;
+        var folder = Path.Combine(FadenstackPaths.DataRoot, "users", "standalone.p-9");
+        stamping.Do = async () =>
+        {
+            if (remover == "another app") // of another process: only the files say so
+            {
+                Directory.Delete(folder, true);
+            }
+            else
+            {
+                await (remover == "this app" ? agent : other).DeleteMyDataAsync(DataScope.AllApps);
+            }
+        };
+
+        var stamped = waits == "the queue" ? await backend.FlushTimestampQueueAsync(agent) : (await backend.SignRecordAsync(agent, Request(), default)).Timestamp is null ? 0 : 1;
+
+        var removed = remover != "another person";
+        Assert.Equal(waits == "the queue" && removed ? 0 : waits == "the queue" ? 2 : 1, stamped);
+        Assert.Equal(!removed, Directory.Exists(folder));
+        Assert.Equal(removed ? 0 : waits == "the queue" ? 2 : 3, backend.For(agent).KeptRecords().Count);
+        Assert.Equal(!removed, Directory.Exists(folder)); // looking at the records does not make the folder again
+        await backend.SignRecordAsync(agent, Request(), default); // from here on they are kept again
+        Assert.Equal(removed ? 1 : waits == "the queue" ? 3 : 4, backend.For(agent).KeptRecords().Count);
+    }
+
+    [Fact]
+    public async Task Records_in_a_folder_the_app_chose_are_the_apps_to_remove_and_still_stamped()
+    {
+        using var root = FadenstackPaths.UseRootForTests(Path.Combine(_folder, "data"));
+        var tsa = new TsaFake { Down = true };
+        var stamping = new Meanwhile(tsa);
+        using var backend = new LocalProvenanceBackend(new LocalProvenanceOptions
+        {
+            Folder = Path.Combine(_folder, "chosen"), Handler = stamping, TimestampAuthority = new Uri("https://tsa.example.test/"), TimestampRoots = TestAuthority.Roots,
+        });
+        using var agent = AgentOf(null);
+        await backend.SignRecordAsync(agent, Request(), default);
+        tsa.Down = false;
+        stamping.Do = () => agent.DeleteMyDataAsync(DataScope.AllApps);
+
+        Assert.Equal(1, await backend.FlushTimestampQueueAsync(agent));
+
+        Assert.False(Assert.Single(backend.KeptRecords()).Queued);
+    }
+
+    [Fact]
+    public void A_key_store_that_is_locked_for_a_moment_does_not_cost_the_signing_key()
+    {
+        var file = Path.Combine(_folder, "keys", "provenance-signing.key");
+        var protector = new Encrypting();
+        using var kept = DeviceSigner.ForInstallation(file, protector);
+        var before = File.ReadAllBytes(file);
+
+        protector.Locked = true;
+        using var meanwhile = DeviceSigner.ForInstallation(file, protector);
+        Assert.False(meanwhile.Persisted);
+        Assert.NotEqual(kept.KeyId, meanwhile.KeyId);
+        Assert.Equal(before, File.ReadAllBytes(file));
+
+        protector.Locked = false;
+        using var again = DeviceSigner.ForInstallation(file, protector);
+        Assert.Equal(kept.KeyId, again.KeyId);
+        File.WriteAllText(file, "damaged"); // unreadable while the key store works: a new key takes its place
+        using var renewed = DeviceSigner.ForInstallation(file, protector);
+        using var next = DeviceSigner.ForInstallation(file, protector);
+        Assert.True(renewed.Persisted);
+        Assert.Equal(renewed.KeyId, next.KeyId);
+    }
+
     [Fact]
     public void A_backend_that_ends_ends_the_further_persons_backends_too()
     {
@@ -671,7 +785,10 @@ public class LocalProvenanceTests : IDisposable
 
         public byte[] Protect(byte[] data) => Enumerable.Reverse(data).ToArray();
 
-        public byte[] Unprotect(byte[] data) => Enumerable.Reverse(data).ToArray();
+        /// <summary>Encrypts, but decrypts nothing, as a key store the person denied once.</summary>
+        public bool Locked { get; set; }
+
+        public byte[] Unprotect(byte[] data) => Locked ? throw new System.Security.Cryptography.CryptographicException("locked") : Enumerable.Reverse(data).ToArray();
     }
 
     [Fact]
@@ -834,11 +951,13 @@ public class LocalProvenanceTests : IDisposable
         public byte[] Unprotect(byte[] data) => data;
     }
 
+    /// <summary>Decrypts what it encrypted itself, and refuses any other file.</summary>
     private sealed class FailingProtector : ISecretProtector
     {
         public bool Encrypts => true;
-        public byte[] Protect(byte[] data) => Enumerable.Reverse(data).ToArray();
-        public byte[] Unprotect(byte[] data) => throw new CryptographicException("not this user's");
+        public byte[] Protect(byte[] data) => Enumerable.Reverse(data).Append((byte)0x7E).ToArray();
+        public byte[] Unprotect(byte[] data) => data.Length > 0 && data[data.Length - 1] == 0x7E
+            ? Enumerable.Reverse(data.Take(data.Length - 1)).ToArray() : throw new CryptographicException("not this user's");
     }
 
     private sealed class NoModel : Microsoft.Extensions.AI.IChatClient

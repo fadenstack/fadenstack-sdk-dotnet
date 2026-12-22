@@ -229,7 +229,7 @@ public sealed class McpSharedListTests : IDisposable
         Assert.Null(host.Module!.GetStatus("mine"));
 
         Assert.Throws<InvalidOperationException>(() => OwnAi("p-3", host.Module!)); // one module, two persons' agents
-        await host.UseUserAsync("u-1");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => host.UseUserAsync("u-1")); // nor a server's user's list to them
         await host.UseStandaloneAsync(); // the refused one left nothing behind: still the list of the agent that was built
         Of("standalone:p-2").Add(McpStoreTests.Program("theirs"));
         await host.ReloadAsync();
@@ -243,11 +243,71 @@ public sealed class McpSharedListTests : IDisposable
         Assert.Equal(["mine"], host.Rows.Select(r => r.Label));
     }
 
+    [Fact]
+    public async Task A_servers_agent_never_gets_a_further_persons_servers_whichever_comes_first()
+    {
+        var rig = new McpRig { Tools = { McpRig.Tool("add", "Adds.", (int a, int b) => a + b) } };
+        McpServerStore Of(string user) => new(Path.Combine(_root, FadenstackPaths.SafeName(user)), new Reversing());
+        Of("standalone:p-2").Add(McpStoreTests.Program("theirs"));
+        using var host = new McpHost(Of, server: e => rig.Server(e.Label));
+        FadenstackAgent Server(LocalMcpModule module) => new ScriptedGateway(localMcp: """{"mode":"allow","developer_mode":false}""").Builder().AddLocalMcp(module).Build();
+
+        var module = host.NewModule(); // the person's agent first
+        using var person = OwnAi("p-2", module);
+        Assert.Throws<InvalidOperationException>(() => Server(module));
+        await host.UseStandaloneAsync();
+        Assert.Throws<InvalidOperationException>(() => Server(module));
+
+        module = host.NewModule(); // the list first
+        await host.UseUserAsync("standalone:p-2");
+        Assert.Throws<InvalidOperationException>(() => Server(module));
+
+        module = host.NewModule(); // the server's agent first
+        using var governed = Server(module);
+        Assert.Throws<InvalidOperationException>(() => OwnAi("p-2", module));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => host.UseUserAsync("standalone:p-2"));
+        await host.UseUserAsync("u-1"); // its own user's list: as before
+        using var first = OwnAi(null, module); // the device's first person beside a server: as before there were several
+    }
+
+    [Fact]
+    public async Task An_agent_that_is_refused_leaves_its_modules_free()
+    {
+        McpServerStore Of(string user) => new(Path.Combine(_root, FadenstackPaths.SafeName(user)), new Reversing());
+        var module = new LocalMcpModule([]);
+
+        Assert.Throws<ArgumentException>(() => OwnAi("P-2", module)); // no name for a person
+        using (OwnAi("p-2", module))
+        {
+        }
+
+        var (clean, bobs) = (new LocalMcpModule([]), new LocalMcpModule([]));
+        using var bob = OwnAi("bob", bobs);
+        Assert.Throws<InvalidOperationException>(() => OwnAi("alice", clean, bobs)); // the second module refuses her
+        using var carol = OwnAi("carol", clean);
+        Assert.Throws<InvalidOperationException>(() => OwnAi("carol", clean, bobs)); // her second agent is refused, her first one goes on
+        Assert.Throws<InvalidOperationException>(() => OwnAi("alice", clean)); // taken now, and stays so
+        Assert.Throws<InvalidOperationException>(() => OwnAi("alice", bobs));
+
+        using var host = new McpHost(Of);
+        var hosted = host.NewModule();
+        Assert.Throws<ArgumentException>(() => OwnAi("P-2", hosted));
+        await host.UseStandaloneAsync(); // not the list of a person nobody works for
+        Assert.Equal(McpServerStore.FileName, Path.GetFileName(host.Store!.FileOnDisk));
+        Assert.Equal("standalone", Path.GetFileName(Path.GetDirectoryName(host.Store.FileOnDisk)));
+    }
+
     private static FadenstackAgent OwnAi(string? person, McpHost host) => OwnAi(person, host.NewModule());
 
-    private static FadenstackAgent OwnAi(string? person, LocalMcpModule module) => FadenstackAgent.CreateBuilder()
-        .UseEndpoint(new ModelEndpoint { BaseUrl = new Uri("http://localhost:11434/v1"), Model = "qwen3:14b" })
-        .Use(module) // before the person is named: the module asks when it needs it
-        .UseLocalProfile(AgentDefinition.FromJson("""{"slug":"desktop-assistant"}"""), options: new LocalProfileOptions { Person = person, LocalMcp = true })
-        .Build();
+    private static FadenstackAgent OwnAi(string? person, params LocalMcpModule[] modules)
+    {
+        var builder = FadenstackAgent.CreateBuilder()
+            .UseEndpoint(new ModelEndpoint { BaseUrl = new Uri("http://localhost:11434/v1"), Model = "qwen3:14b" });
+        foreach (var module in modules)
+        {
+            builder.Use(module); // before the person is named: the module asks when it needs it
+        }
+        return builder.UseLocalProfile(AgentDefinition.FromJson("""{"slug":"desktop-assistant"}"""), options: new LocalProfileOptions { Person = person, LocalMcp = true })
+            .Build();
+    }
 }
