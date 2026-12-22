@@ -277,8 +277,11 @@ public sealed class McpScannerTests : IDisposable
         Assert.Equal(1, notListed.PortsChecked);
         Assert.Empty(server.Requests); // the table said nothing listens: not even a connect reached the server
 
-        var listed = await Scanner(listeners: () => [new IPEndPoint(IPAddress.Loopback, server.Port)]).ScanAsync(Ports(server.Port), [], null, CancellationToken.None);
-        var noTable = await Scanner(listeners: () => null).ScanAsync(Ports(server.Port), [], null, CancellationToken.None);
+        // The first MCP client of a .NET Framework process takes seconds to load on a busy machine, longer than Fast's handshake:
+        // this test is about which ports are tried, not about time.
+        var patient = Fast with { Handshake = TimeSpan.FromSeconds(30) };
+        var listed = await Scanner(patient, listeners: () => [new IPEndPoint(IPAddress.Loopback, server.Port)]).ScanAsync(Ports(server.Port), [], null, CancellationToken.None);
+        var noTable = await Scanner(patient, listeners: () => null).ScanAsync(Ports(server.Port), [], null, CancellationToken.None);
 
         Assert.Equal("table", Assert.Single(listed.Findings).Label);
         Assert.Equal("table", Assert.Single(noTable.Findings).Label);
