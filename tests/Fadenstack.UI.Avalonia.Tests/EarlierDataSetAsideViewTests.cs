@@ -54,7 +54,7 @@ public class EarlierDataSetAsideViewTests
 
     [AvaloniaTheory]
     [MemberData(nameof(Each))]
-    public async Task The_chat_shows_the_strip_with_its_text_and_button_and_the_button_hides_it_and_removes_the_flag(string language)
+    public async Task The_chat_shows_the_strip_with_its_text_and_button_and_the_button_hides_it_for_this_app(string language)
     {
         var user = "set-aside-" + Guid.NewGuid().ToString("N");
         var folder = FadenstackPaths.UserFolder(user);
@@ -90,13 +90,13 @@ public class EarlierDataSetAsideViewTests
         button.Command!.Execute(null);
         await UntilAsync(() => !notice.IsEffectivelyVisible);
 
-        Assert.False(File.Exists(Path.Combine(kept, "notices", "earlier-data-set-aside")));
+        Assert.True(File.Exists(Path.Combine(kept, "notices", "earlier-data-set-aside"))); // it stays for the person's other apps
         window.Close();
     }
 
     [AvaloniaTheory]
     [MemberData(nameof(Each))]
-    public async Task Earlier_data_for_another_address_shows_its_own_strip_and_the_button_hides_it_and_removes_the_flag(string language)
+    public async Task Earlier_data_for_another_address_shows_its_own_strip_and_the_button_hides_it_for_this_app(string language)
     {
         var user = "other-address-" + Guid.NewGuid().ToString("N");
         FadenstackPaths.User(FadenstackPaths.ServerUserId(new Uri("https://other.invalid"), user)); // the same id, under another address
@@ -130,7 +130,7 @@ public class EarlierDataSetAsideViewTests
         button.Command!.Execute(null);
         await UntilAsync(() => !notice.IsEffectivelyVisible);
 
-        Assert.False(File.Exists(Path.Combine(kept, "notices", "earlier-data-other-address")));
+        Assert.True(File.Exists(Path.Combine(kept, "notices", "earlier-data-other-address"))); // it stays for the person's other apps
         window.Close();
     }
 }

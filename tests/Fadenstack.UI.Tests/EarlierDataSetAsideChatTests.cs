@@ -64,7 +64,7 @@ public class EarlierDataSetAsideChatTests : IDisposable
     }
 
     [Fact]
-    public async Task The_strip_shows_while_the_flag_is_there_and_the_button_hides_it_and_removes_the_flag()
+    public async Task The_strip_shows_while_the_flag_is_there_and_the_button_hides_it_for_this_app()
     {
         var user = NewUser();
         LeaveEarlierFolder(user);
@@ -87,7 +87,7 @@ public class EarlierDataSetAsideChatTests : IDisposable
 
         Assert.False(chat.IsEarlierDataSetAside);
         Assert.Contains(nameof(AgentChatViewModel.IsEarlierDataSetAside), changed);
-        Assert.False(File.Exists(FlagFile(user)));
+        Assert.True(File.Exists(FlagFile(user))); // it stays: the person's other apps still show it
         Assert.False(agent.EarlierDataSetAside);
     }
 
@@ -127,7 +127,7 @@ public class EarlierDataSetAsideChatTests : IDisposable
     }
 
     [Fact]
-    public async Task Earlier_data_for_another_address_shows_its_own_strip_and_its_button_hides_it_and_removes_the_flag()
+    public async Task Earlier_data_for_another_address_shows_its_own_strip_and_its_button_hides_it_for_this_app()
     {
         var user = NewUser();
         FadenstackPaths.User(FadenstackPaths.ServerUserId(new Uri("https://other.example.test"), user)); // the same id, under another address
@@ -146,12 +146,12 @@ public class EarlierDataSetAsideChatTests : IDisposable
         chat.DismissEarlierDataOtherAddressCommand.Execute(null);
 
         Assert.False(chat.IsEarlierDataOtherAddress);
-        Assert.False(File.Exists(flag));
+        Assert.True(File.Exists(flag)); // it stays: the person's other apps still show it
         Assert.False(agent.EarlierDataOtherAddress);
     }
 
     // Compliance, 22 Dec 2026: a notice counts as told when it was shown, never when the data was found. The SDK records nothing at start
-    // but the flag, and only the person's OK removes it: an app that closes, or a chat that starts again, before the person said OK shows
+    // but the flag, and only the person's OK in an app marks it told for that app: an app that closes, or a chat that starts again, before the person said OK shows
     // the notice again, so none is lost. (The TypeScript panels also count a drawn notice as told; here only OK does.)
     [Theory]
     [InlineData(false)] // earlier data set aside

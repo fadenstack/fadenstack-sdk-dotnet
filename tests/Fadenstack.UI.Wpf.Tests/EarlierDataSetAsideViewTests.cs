@@ -37,7 +37,7 @@ public class EarlierDataSetAsideViewTests
 
     [Theory]
     [MemberData(nameof(Each))]
-    public void The_chat_shows_the_strip_with_its_text_and_button_and_the_button_hides_it_and_removes_the_flag(string language) => Sta.Run(() =>
+    public void The_chat_shows_the_strip_with_its_text_and_button_and_the_button_hides_it_for_this_app(string language) => Sta.Run(() =>
     {
         var user = "set-aside-" + Guid.NewGuid().ToString("N");
         var folder = FadenstackPaths.UserFolder(user);
@@ -74,12 +74,12 @@ public class EarlierDataSetAsideViewTests
         view.UpdateLayout();
 
         Assert.Equal(Visibility.Collapsed, notice.Visibility);
-        Assert.False(File.Exists(Path.Combine(kept, "notices", "earlier-data-set-aside")));
+        Assert.True(File.Exists(Path.Combine(kept, "notices", "earlier-data-set-aside"))); // it stays for the person's other apps
     });
 
     [Theory]
     [MemberData(nameof(Each))]
-    public void Earlier_data_for_another_address_shows_its_own_strip_and_the_button_hides_it_and_removes_the_flag(string language) => Sta.Run(() =>
+    public void Earlier_data_for_another_address_shows_its_own_strip_and_the_button_hides_it_for_this_app(string language) => Sta.Run(() =>
     {
         var user = "other-address-" + Guid.NewGuid().ToString("N");
         FadenstackPaths.User(FadenstackPaths.ServerUserId(new Uri("https://other.invalid"), user)); // the same id, under another address
@@ -114,6 +114,6 @@ public class EarlierDataSetAsideViewTests
         view.UpdateLayout();
 
         Assert.Equal(Visibility.Collapsed, notice.Visibility);
-        Assert.False(File.Exists(Path.Combine(kept, "notices", "earlier-data-other-address")));
+        Assert.True(File.Exists(Path.Combine(kept, "notices", "earlier-data-other-address"))); // it stays for the person's other apps
     });
 }

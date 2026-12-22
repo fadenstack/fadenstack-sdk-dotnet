@@ -253,6 +253,38 @@ public sealed class ServerPersonTests : IDisposable
         b.AcknowledgeEarlierDataOtherAddress(); // gone already: no error
     }
 
+    [Fact]
+    public async Task Each_app_tells_of_data_for_another_address_until_its_own_OK_and_none_once_it_was_removed()
+    {
+        using (var a = On(A))
+        {
+            await a.StartSessionAsync();
+        }
+        PersonFolderPreparer.ResetForTests();
+        using (var b = On(B))
+        {
+            await b.StartAsync();
+            Assert.True(b.EarlierDataOtherAddress);
+            b.AcknowledgeEarlierDataOtherAddress();
+        }
+        PersonFolderPreparer.ResetForTests();
+        using (var other = AppOn(B)) // another app of the same person: its own notice
+        {
+            await other.StartAsync();
+            Assert.True(other.EarlierDataOtherAddress);
+        }
+        PersonFolderPreparer.ResetForTests();
+        using (var onA = On(A)) // the person signs in at the earlier address again and removes all of it there
+        {
+            await onA.StartAsync();
+            await onA.DeleteMyDataAsync(DataScope.AllApps);
+        }
+        PersonFolderPreparer.ResetForTests();
+        using var again = AppOn(B);
+        await again.StartAsync();
+        Assert.False(again.EarlierDataOtherAddress); // what it would tell of is gone, though this app never said OK
+    }
+
     private const string TestApp = "Test app";
 
     private static FadenstackAgent AppOn(Uri server) => FadenstackAgent.CreateBuilder()

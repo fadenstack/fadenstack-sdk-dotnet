@@ -19,7 +19,10 @@ internal static class PersonFolderPreparer
     /// <summary>The file in a person's folder that holds the SHA-256 of the exact id (64 lowercase hex characters).</summary>
     internal const string OwnerRecordName = "owner.sha256";
 
-    /// <summary>The empty file in a person's folder that says earlier data was set aside (an app shows its notice once, then removes it).</summary>
+    /// <summary>
+    /// The empty file in a person's folder that says earlier data was set aside. It stays: each app shows its notice until the person says
+    /// OK in that app (<see cref="ToldFile"/>), so no app loses data silently.
+    /// </summary>
     internal static readonly string[] NoticeParts = { "notices", "earlier-data-set-aside" };
 
     /// <summary>The flag that earlier data for another address of a server is on the device (<see cref="OtherAddressNoticeFile"/>).</summary>
@@ -427,7 +430,64 @@ internal static class PersonFolderPreparer
         return File.Exists(owner) && !string.Equals(File.ReadAllText(owner, Encoding.ASCII).Trim(), hash, StringComparison.Ordinal);
     }
 
-    /// <summary>Leaves the flag that tells the app to show the person, once, that earlier data was set aside (<see cref="NoticeFile"/>).</summary>
+    /// <summary>
+    /// The mark in a person's folder that the app <paramref name="app"/> (its name as the app records give it) told the person of the
+    /// notice whose flag is <paramref name="flag"/>: <c>notices/told/&lt;app&gt;/&lt;flag name&gt;</c>. It lives as long as the flag.
+    /// </summary>
+    internal static string ToldFile(string flag, string app) =>
+        Path.Combine(Path.GetDirectoryName(flag)!, "told", FadenstackPaths.SafeName(app), Path.GetFileName(flag));
+
+    /// <summary>Notes that the app <paramref name="app"/> told the person of the notice <paramref name="flag"/> (<see cref="ToldFile"/>).</summary>
+    internal static void MarkTold(string flag, string app) => Flag(ToldFile(flag, app));
+
+    /// <summary>
+    /// Whether set-aside data is still below <paramref name="users"/>: a folder set aside whole (<c>aside.*</c>) or one marked as shared, not a
+    /// link. Once "Remove my data" took the last of it, no app tells of it any more. True when the folder cannot be read: the notice stays.
+    /// </summary>
+    internal static bool SetAsideLeft(string users)
+    {
+        try
+        {
+            return Directory.Exists(users) && Directory.EnumerateDirectories(users).Any(d => !IsLink(d) && !IsListable(d));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Whether data of the server's person <paramref name="userId"/> for another address of a server is still under
+    /// <paramref name="dataRoot"/>: the folder an earlier version kept for the same id, whose records name only other servers, or a folder
+    /// of the same id under another server key. Once "Remove my data" took it, no app tells of it any more. True when it cannot be read.
+    /// </summary>
+    internal static bool OtherAddressLeft(string dataRoot, string userId)
+    {
+        if (!FadenstackPaths.TryServerUser(userId, out var key, out var serverGiven))
+        {
+            return false;
+        }
+        var users = Path.Combine(dataRoot, "users");
+        try
+        {
+            var segment = FadenstackPaths.UserSegment(userId);
+            if (HasOtherAddressFolder(users, segment))
+            {
+                return true;
+            }
+            var earlierId = FadenstackPaths.EarlierGovernedUserId(serverGiven);
+            var earlier = FadenstackPaths.IdSegment(earlierId);
+            var folder = Path.Combine(users, earlier);
+            return !string.Equals(segment, earlier, StringComparison.Ordinal) && IsListedExactly(users, earlier) && !IsLink(folder)
+                && Usable(users, earlier, earlierId) && RecordsOf(folder, key) == EarlierRecords.OtherServers;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return true;
+        }
+    }
+
+    /// <summary>Leaves the flag that tells each app to show the person that earlier data was set aside (<see cref="NoticeFile"/>).</summary>
     internal static void FlagNotice(string personFolder) => Flag(NoticeFile(personFolder));
 
     private static void Flag(string flag)

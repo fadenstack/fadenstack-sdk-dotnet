@@ -176,60 +176,62 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
     /// <summary>
     /// True when the SDK set earlier data of this person's id aside, and the app has not yet shown that to the person. It happens when
     /// an older version kept the data of two ids in one folder, or a folder could not be told to belong to this id. The SDK moved that
-    /// folder as it was, without opening it, and started a fresh one. Check it after <see cref="StartAsync"/>, show a notice once, then
-    /// call <see cref="AcknowledgeEarlierDataSetAside"/>. False when nobody is signed in, or when nothing was set aside.
+    /// folder as it was, without opening it, and started a fresh one. Check it after <see cref="StartAsync"/>, show a notice, then
+    /// call <see cref="AcknowledgeEarlierDataSetAside"/>. Each app shows it: an OK in one app does not answer for another (apps tell
+    /// themselves apart by their name, <see cref="AgentBuilder.DescribeApp"/>). False when nobody is signed in, when nothing was set aside,
+    /// or once "Remove my data" took what was set aside.
     /// </summary>
     public bool EarlierDataSetAside =>
-        ProfileOrNull?.Principal is { } principal && File.Exists(PersonFolderPreparer.NoticeFile(FadenstackPaths.UserFolder(principal.UserId)));
+        ProfileOrNull?.Principal is { } principal && Untold(PersonFolderPreparer.NoticeFile(FadenstackPaths.UserFolder(principal.UserId)))
+        && PersonFolderPreparer.SetAsideLeft(Path.Combine(FadenstackPaths.DataRoot, "users"));
 
-    /// <summary>
-    /// Says the person has seen the notice (<see cref="EarlierDataSetAside"/>): removes the flag, so the property is false from now on.
-    /// It does nothing when there is no flag, and it never touches the set-aside folder.
-    /// </summary>
-    public void AcknowledgeEarlierDataSetAside()
+    // Whether the notice flag is there and this app has not told the person of it yet.
+    private bool Untold(string flag) => File.Exists(flag) && !File.Exists(PersonFolderPreparer.ToldFile(flag, AppName));
+
+    // Notes that this app told the person of the notice; where that fails, the notice shows again at the next start.
+    private void Told(Func<string, string> flagOf)
     {
         if (ProfileOrNull?.Principal is not { } principal)
         {
             return;
         }
+        var flag = flagOf(FadenstackPaths.UserFolder(principal.UserId));
+        if (!File.Exists(flag))
+        {
+            return;
+        }
         try
         {
-            File.Delete(PersonFolderPreparer.NoticeFile(FadenstackPaths.UserFolder(principal.UserId)));
+            PersonFolderPreparer.MarkTold(flag, AppName);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            // The flag stays; the notice shows again at the next start.
+            // The notice shows again at the next start.
         }
     }
+
+    /// <summary>
+    /// Says the person has seen the notice (<see cref="EarlierDataSetAside"/>) in this app: the property is false from now on for this app,
+    /// and other apps still show it. It does nothing when there is no notice, and it never touches the set-aside folder.
+    /// </summary>
+    public void AcknowledgeEarlierDataSetAside() => Told(PersonFolderPreparer.NoticeFile);
 
     /// <summary>
     /// True when this server's person started in a new folder while earlier data of the same user id is on the device for another server
     /// address: the folder an earlier version kept, whose app records name only other servers, or a folder of the same id keyed by another
-    /// address. The SDK did not open or delete it; "Remove my data" offers it, named by the address its records name. Check it after <see cref="StartAsync"/>, show a notice once, then call
-    /// <see cref="AcknowledgeEarlierDataOtherAddress"/>. False when nobody is signed in, or when there is no such data.
+    /// address. The SDK did not open or delete it; "Remove my data" offers it, named by the address its records name. Check it after <see cref="StartAsync"/>, show a notice, then call
+    /// <see cref="AcknowledgeEarlierDataOtherAddress"/>. Each app shows it, as <see cref="EarlierDataSetAside"/>. False when nobody is
+    /// signed in, when there is no such data, or once "Remove my data" took it.
     /// </summary>
     public bool EarlierDataOtherAddress =>
-        ProfileOrNull?.Principal is { } principal && File.Exists(PersonFolderPreparer.OtherAddressNoticeFile(FadenstackPaths.UserFolder(principal.UserId)));
+        ProfileOrNull?.Principal is { } principal && Untold(PersonFolderPreparer.OtherAddressNoticeFile(FadenstackPaths.UserFolder(principal.UserId)))
+        && PersonFolderPreparer.OtherAddressLeft(FadenstackPaths.DataRoot, principal.UserId);
 
     /// <summary>
-    /// Says the person has seen the notice (<see cref="EarlierDataOtherAddress"/>): removes the flag, so the property is false from now on.
-    /// It does nothing when there is no flag, and it never touches the other data.
+    /// Says the person has seen the notice (<see cref="EarlierDataOtherAddress"/>) in this app: the property is false from now on for this
+    /// app, and other apps still show it. It does nothing when there is no notice, and it never touches the other data.
     /// </summary>
-    public void AcknowledgeEarlierDataOtherAddress()
-    {
-        if (ProfileOrNull?.Principal is not { } principal)
-        {
-            return;
-        }
-        try
-        {
-            File.Delete(PersonFolderPreparer.OtherAddressNoticeFile(FadenstackPaths.UserFolder(principal.UserId)));
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            // The flag stays; the notice shows again at the next start.
-        }
-    }
+    public void AcknowledgeEarlierDataOtherAddress() => Told(PersonFolderPreparer.OtherAddressNoticeFile);
 
     /// <summary>The tools the agent runs, with their effective classes, once started.</summary>
     public IReadOnlyList<AgentTool> Tools => _tools;
