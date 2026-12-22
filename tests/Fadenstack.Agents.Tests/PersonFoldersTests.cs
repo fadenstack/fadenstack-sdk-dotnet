@@ -261,6 +261,51 @@ public sealed class PersonFoldersTests : IDisposable
         Assert.Equal(0, deletion.PersonFoldersLeft);
     }
 
+    [Theory]
+    [InlineData(DataScope.AllApps)]
+    [InlineData(DataScope.ThisApp)]
+    public async Task A_link_deep_in_the_persons_folder_goes_by_itself_and_the_rest_of_the_removal_runs(DataScope scope)
+    {
+        // The App Session's case (rc.1): users/<id>/skills/linked a junction to a folder outside. Directory.Delete with recursion
+        // took the link, then threw, and left the rest of the person's folder.
+        using var agent = AgentA();
+        await agent.StartAsync();
+        Chats("u-1", Gateway.Slug, 2);
+        var outside = Directory.CreateDirectory(Path.Combine(_temporary, "outside", "docs")).FullName;
+        File.WriteAllText(Path.Combine(outside, "private.txt"), "not Fadenstack's");
+        Directory.CreateDirectory(User("u-1", "skills", "notes"));
+        File.WriteAllText(User("u-1", "skills", "notes", "SKILL.md"), "Short sentences.");
+        Link(User("u-1", "skills", "linked"), outside);
+
+        var deletion = await agent.DeleteMyDataAsync(scope);
+
+        Assert.True(File.Exists(Path.Combine(outside, "private.txt"))); // what the link leads to stays
+        Assert.False(Directory.Exists(User("u-1", "skills")));
+        Assert.Equal(0, deletion.PersonFoldersLeft);
+        Assert.Equal(0, MyDataApps.Chats(FadenstackPaths.UserFolder("u-1"), new[] { Gateway.Slug }));
+        if (scope == DataScope.AllApps)
+        {
+            Assert.False(Directory.Exists(FadenstackPaths.UserFolder("u-1")));
+        }
+    }
+
+    [Fact]
+    public void A_folder_delete_never_enters_a_link_at_any_depth_and_takes_the_rest()
+    {
+        var outside = Directory.CreateDirectory(Path.Combine(_temporary, "outside-deep")).FullName;
+        File.WriteAllText(Path.Combine(outside, "keep.txt"), "not the person's");
+        var folder = User("u-1", "a");
+        Directory.CreateDirectory(Path.Combine(folder, "b", "c"));
+        File.WriteAllText(Path.Combine(folder, "b", "c", "chat.jsonl"), "{}");
+        Link(Path.Combine(folder, "b", "c", "deep"), outside);
+        Link(Path.Combine(folder, "top"), outside);
+
+        Assert.True(FadenstackPaths.DeleteUnderData(folder));
+
+        Assert.False(Directory.Exists(folder));
+        Assert.True(File.Exists(Path.Combine(outside, "keep.txt")));
+    }
+
     [Fact]
     public async Task A_folder_in_use_stays_alone_and_is_counted_while_the_rest_of_the_removal_goes()
     {

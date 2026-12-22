@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using Fadenstack.Auth;
 
@@ -228,8 +229,14 @@ public static class FadenstackPaths
 
     /// <summary>
     /// Deletes a folder with all it holds, if it exists; true when it did. Only a folder strictly below <see cref="DataRoot"/>
-    /// is deleted -- anything else, the root itself included, is refused.
+    /// is deleted -- anything else, the root itself included, is refused. A link in it (a symbolic link, or a junction on
+    /// Windows) goes by itself and what it leads to stays: the walk never enters one (OWASP ASVS 5.0 V5.3.2). Everything else is
+    /// tried before the first failure is thrown (a file in use on Windows), so as much as can go has gone.
     /// </summary>
+    /// <remarks>
+    /// Not <see cref="Directory.Delete(string, bool)"/> with recursion: on .NET Framework and .NET it throws at a junction after
+    /// taking the link, and leaves the rest of the folder.
+    /// </remarks>
     internal static bool DeleteUnderData(string folder)
     {
         var full = Path.GetFullPath(folder);
@@ -242,8 +249,58 @@ public static class FadenstackPaths
         {
             return false;
         }
-        Directory.Delete(full, recursive: true);
+        DeleteTree(full);
         return true;
+    }
+
+    // Depth first; a link is taken by itself and never followed. The first failure is thrown once the rest was tried.
+    private static void DeleteTree(string folder)
+    {
+        if (IsLink(folder))
+        {
+            DeleteLink(folder);
+            return;
+        }
+        ExceptionDispatchInfo? failure = null;
+        foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos().ToList())
+        {
+            try
+            {
+                if ((entry.Attributes & FileAttributes.ReparsePoint) != 0)
+                {
+                    DeleteLink(entry.FullName);
+                }
+                else if (entry is DirectoryInfo)
+                {
+                    DeleteTree(entry.FullName);
+                }
+                else
+                {
+                    File.Delete(entry.FullName);
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                failure ??= ExceptionDispatchInfo.Capture(e);
+            }
+        }
+        failure?.Throw();
+        Directory.Delete(folder, recursive: false);
+    }
+
+    private static bool IsLink(string path) => (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+
+    // A junction or a link to a folder: on Windows RemoveDirectory takes the link, not what it leads to; elsewhere unlink does.
+    private static void DeleteLink(string path)
+    {
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && Directory.Exists(path))
+        {
+            Directory.Delete(path, recursive: false);
+        }
+        else
+        {
+            File.Delete(path);
+        }
     }
 
     /// <summary>Whether <paramref name="full"/> is <paramref name="root"/> or lies below it (both full paths).</summary>
