@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+using Fadenstack.Storage;
 using Fadenstack.UI.Services;
 using Xunit;
 
@@ -6,14 +6,13 @@ namespace Fadenstack.UI.Tests;
 
 public class PreferencePathTests
 {
+    /// <summary>
+    /// The preferences lie directly in the settings root: on Windows the roaming folder (<c>StorageTests</c> checks the roots). This
+    /// assembly's roots point at a temporary folder (<c>TestRoot</c>), so the real roaming folder is never asked here.
+    /// </summary>
     [Fact]
-    public void On_Windows_the_preferences_stay_in_the_roaming_folder()
+    public void The_preferences_stay_in_the_settings_root()
     {
-        if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-        {
-            return;
-        }
-        var roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        Assert.Equal(Path.Combine(roaming, "Fadenstack", "preferences.json"), FilePreferenceStore.DefaultPath);
+        Assert.Equal(Path.Combine(FadenstackPaths.SettingsRoot, "preferences.json"), FilePreferenceStore.DefaultPath);
     }
 }

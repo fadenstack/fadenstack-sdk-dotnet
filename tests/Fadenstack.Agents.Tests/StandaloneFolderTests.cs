@@ -62,7 +62,10 @@ public class StandaloneFolderTests : IDisposable
         var principal = Governed(user);
         Assert.Equal("governed:" + user, principal.UserId);
         Assert.False(FadenstackPaths.IsStandaloneUser(principal.UserId));
-        Assert.Equal(Users("governed." + FadenstackPaths.SafeName(user)), FadenstackPaths.UserFolder(principal.UserId));
+        // Not a plain id: its folder has the hash of the exact id, so no spelling of it reaches the own-AI person's folder standalone.p-2.
+        Assert.StartsWith("governed.h.", FadenstackPaths.UserSegment(principal.UserId));
+        Assert.Equal(Users(FadenstackPaths.UserSegment(principal.UserId)), FadenstackPaths.UserFolder(principal.UserId));
+        Assert.NotEqual(Users("standalone.p-2"), FadenstackPaths.UserFolder(principal.UserId), StringComparer.OrdinalIgnoreCase);
     }
 
     [Theory]
