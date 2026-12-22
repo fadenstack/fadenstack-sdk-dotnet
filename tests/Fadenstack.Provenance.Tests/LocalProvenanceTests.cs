@@ -20,6 +20,7 @@ using Xunit;
 namespace Fadenstack.Provenance.Tests;
 
 /// <summary>sdk/51 F10: the device's own provenance backend, records signed on the device, the time-stamp, the local log.</summary>
+[Collection(PathsCollection.Name)]
 public class LocalProvenanceTests : IDisposable
 {
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "faden-local-prov-" + Guid.NewGuid());
@@ -528,7 +529,7 @@ public class LocalProvenanceTests : IDisposable
         Assert.Same(own, options.BackendFor(governed));
     }
 
-    private static FadenstackAgent AgentOf(string? person, WritingTools? tools = null, OpenAiFake? fake = null)
+    private static FadenstackAgent AgentOf(string? person, WritingTools? tools = null, OpenAiFake? fake = null, object? more = null)
     {
         var builder = FadenstackAgent.CreateBuilder()
             .UseEndpoint(new ModelEndpoint { BaseUrl = new Uri("http://localhost:11434/v1"), Model = "qwen3:14b", Handler = fake ?? new OpenAiFake() })
@@ -539,6 +540,10 @@ public class LocalProvenanceTests : IDisposable
         if (tools is not null)
         {
             builder.AddTools(tools);
+        }
+        if (more is not null)
+        {
+            builder.AddTools(more);
         }
         return builder.Use(new ProvenanceModule(o => o.UseLocalBackend(new LocalProvenanceOptions { Timestamping = false }))).Build();
     }
@@ -633,9 +638,10 @@ public class LocalProvenanceTests : IDisposable
     }
 
     [Theory]
-    [InlineData(null)]
-    [InlineData("p-2")]
-    public async Task After_a_removal_the_next_record_is_signed_with_a_new_key(string? person)
+    [InlineData(null, false)]
+    [InlineData("p-2", false)]
+    [InlineData("p-2", true)] // by another app: only the files say so
+    public async Task After_a_removal_the_next_record_is_signed_with_a_new_key(string? person, bool elsewhere)
     {
         // A key that outlives "Remove my data" would tie what the person makes afterwards to what was removed (GDPR Art. 17).
         using var root = FadenstackPaths.UseRootForTests(_folder);
@@ -646,13 +652,89 @@ public class LocalProvenanceTests : IDisposable
         var before = Key(await backend.SignRecordAsync(agent, Request(), default));
         Assert.Equal(before, Key(await backend.SignRecordAsync(agent, Request(), default)));
 
-        await agent.DeleteMyDataAsync(DataScope.AllApps);
+        if (elsewhere)
+        {
+            Directory.Delete(Path.Combine(FadenstackPaths.DataRoot, "users", "standalone." + person), true);
+        }
+        else
+        {
+            await agent.DeleteMyDataAsync(DataScope.AllApps);
+        }
         var after = Key(await backend.SignRecordAsync(agent, Request(), default));
 
         Assert.NotEqual(before, after);
         Assert.Equal(after, Key(await backend.SignRecordAsync(agent, Request(), default)));
         using var kept = DeviceSigner.ForInstallation(backend.For(agent).SignerFile, new Encrypting());
         Assert.Equal(after, kept.KeyId); // the key on disk is the one that signs
+        using var theirs = DeviceSigner.ForInstallation(Path.Combine(_folder, "theirs.key"), new Encrypting());
+        File.Copy(Path.Combine(_folder, "theirs.key"), backend.For(agent).SignerFile, true); // another app removed and made it anew
+        File.SetLastWriteTimeUtc(backend.For(agent).SignerFile, DateTime.UtcNow.AddSeconds(5));
+        Assert.Equal(theirs.KeyId, Key(await backend.SignRecordAsync(agent, Request(), default)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task After_a_removal_a_key_in_memory_is_not_used_any_more_either(bool locked)
+    {
+        using var root = FadenstackPaths.UseRootForTests(_folder);
+        using var backend = new LocalProvenanceBackend(new LocalProvenanceOptions
+        {
+            Timestamping = false, Clock = () => DateTimeOffset.UnixEpoch, Protector = locked ? new Encrypting { Locked = true } : new PlainProtector(),
+        });
+        using var agent = AgentOf("p-2");
+        using var other = AgentOf("p-3");
+        await agent.StartAsync();
+        await other.StartAsync();
+        if (locked) // a key is kept already, and cannot be read just now
+        {
+            DeviceSigner.ForInstallation(backend.For(agent).SignerFile, new Encrypting()).Dispose();
+        }
+        var before = backend.For(agent).Signer;
+        Assert.False(before.Persisted);
+        await other.DeleteMyDataAsync(DataScope.AllApps);
+        Assert.Same(before, backend.For(agent).Signer); // somebody else's removal changes nothing
+
+        await agent.DeleteMyDataAsync(DataScope.AllApps);
+
+        Assert.NotEqual(before.KeyId, backend.For(agent).Signer.KeyId);
+        Assert.Same(backend.For(agent).Signer, backend.For(agent).Signer);
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public void A_key_in_memory_signs_only_while_the_key_store_is_locked(bool entirely, bool hasKey)
+    {
+        // The key store was locked when the first record was signed: the kept key signs again soon after it opens, without a restart.
+        using var root = FadenstackPaths.UseRootForTests(_folder);
+        var (now, store) = (new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), new Encrypting());
+        var logs = new CapturingLoggerFactory();
+        using var backend = new LocalProvenanceBackend(new LocalProvenanceOptions { Clock = () => now, Protector = store, Logger = logs.CreateLogger(Log.Category) });
+        using var kept = hasKey ? DeviceSigner.ForInstallation(backend.SignerFile, store) : null;
+        var stored = hasKey ? File.ReadAllBytes(backend.SignerFile) : null;
+        (store.Locked, store.LockedEntirely) = (true, entirely);
+        var meanwhile = backend.Signer;
+        Assert.False(meanwhile.Persisted);
+        var asked = store.Asked;
+
+        now += LocalProvenanceBackend.KeyStoreRetry;
+        Assert.Same(meanwhile, backend.Signer); // still locked: the same key in memory, not one per try
+        Assert.True(store.Asked > asked);
+        asked = store.Asked;
+        (store.Locked, store.LockedEntirely) = (false, false);
+        Assert.Same(meanwhile, backend.Signer);
+        Assert.Equal(asked, store.Asked); // not asked again at once: a key store may ask the person each time
+        Assert.Equal(stored, hasKey ? File.ReadAllBytes(backend.SignerFile) : null);
+        Assert.Equal(hasKey, File.Exists(backend.SignerFile));
+        now += LocalProvenanceBackend.KeyStoreRetry;
+
+        Assert.True(backend.Signer.Persisted);
+        Assert.NotEqual(meanwhile.KeyId, backend.Signer.KeyId);
+        Assert.Equal(kept?.KeyId ?? backend.Signer.KeyId, backend.Signer.KeyId);
+        Assert.Single(logs.Entries, e => e.EventId == 4011); // said once, not with every record
+        Assert.NotNull(DeviceSigner.Verify(meanwhile.Sign(new JsonObject { ["id"] = "x" }))); // one that is signing with it at that moment is not cut off
     }
 
     /// <summary>Does something once, while the time-stamp is on its way.</summary>
@@ -723,6 +805,100 @@ public class LocalProvenanceTests : IDisposable
         Assert.Equal(removed ? 1 : waits == "the queue" ? 3 : 4, backend.For(agent).KeptRecords().Count);
     }
 
+    [Theory]
+    [InlineData("this app")]
+    [InlineData("another app")]
+    [InlineData("another person")]
+    [InlineData(null)]
+    public async Task A_placement_reported_after_its_record_was_removed_is_not_in_the_log(string? remover)
+    {
+        using var root = FadenstackPaths.UseRootForTests(_folder);
+        using var backend = new LocalProvenanceBackend(new LocalProvenanceOptions { Timestamping = false });
+        using var agent = AgentOf("p-9");
+        using var other = AgentOf("p-8");
+        await agent.StartAsync();
+        await other.StartAsync();
+        var signed = await backend.SignRecordAsync(agent, Request(), default);
+        var folder = Path.Combine(FadenstackPaths.DataRoot, "users", "standalone.p-9");
+        if (remover == "another app")
+        {
+            Directory.Delete(folder, true);
+        }
+        else if (remover is not null)
+        {
+            await (remover == "this app" ? agent : other).DeleteMyDataAsync(DataScope.AllApps);
+        }
+
+        await backend.ReportPlacementAsync(agent, new PlacementReport { RecordId = signed.Record.Id }, default);
+
+        var kept = remover is null or "another person";
+        Assert.Equal(kept, Directory.Exists(folder));
+        Assert.Equal(kept, File.Exists(Path.Combine(folder, "provenance", "placements.jsonl")));
+    }
+
+    [Theory]
+    [InlineData("chat_message", "before", true)] // signed after the removal: a new record, and its line with it
+    [InlineData("chat_message", "after", false)] // signed before it: gone with the rest
+    [InlineData("forget_to_mark", "before", false)] // a line without a record belongs to the call, which began before the removal
+    [InlineData("write_config", "before", false)]
+    public async Task A_tool_that_runs_during_a_removal_leaves_only_what_it_marks_afterwards(string tool, string removed, bool kept)
+    {
+        using var root = FadenstackPaths.UseRootForTests(_folder);
+        var fake = new OpenAiFake();
+        fake.Answers.Enqueue(OpenAiFake.Calls(("call-1", tool, "{\"text\":\"We will call you on Monday.\"}")));
+        fake.Answers.Enqueue(OpenAiFake.Text("Done."));
+        FadenstackAgent agent = null!;
+        var tools = new RemovedMeanwhile(removed, () => agent.DeleteMyDataAsync(DataScope.AllApps));
+        agent = AgentOf("p-9", fake: fake, more: tools);
+        using var _ = agent;
+
+        await (await agent.StartSessionAsync()).SendAsync("Tell the customer.");
+
+        Assert.True(tools.Ran);
+        var folder = Path.Combine(FadenstackPaths.DataRoot, "users", "standalone.p-9", "provenance");
+        Assert.Equal(kept, File.Exists(Path.Combine(folder, "placements.jsonl")));
+        Assert.Equal(kept ? 1 : 0, Directory.Exists(Path.Combine(folder, "records")) ? Directory.GetFiles(Path.Combine(folder, "records")).Length : 0);
+    }
+
+    /// <summary>Tools whose person removes everything while they run: before the text is placed, or once it is in its place.</summary>
+    private sealed class RemovedMeanwhile
+    {
+        private readonly string _when;
+        private readonly Func<Task> _remove;
+
+        public RemovedMeanwhile(string when, Func<Task> remove) => (_when, _remove) = (when, remove);
+
+        public bool Ran { get; private set; }
+
+        [AgentTool(ToolClass.Write), Emits("text", "text/plain"), System.ComponentModel.Description("Posts a chat message.")]
+        public Task<string> ChatMessageAsync(string text, IProvenance provenance, CancellationToken cancellationToken) =>
+            PlaceAsync(text, "text/plain", provenance, cancellationToken);
+
+        [AgentTool(ToolClass.Write), Emits("text", "application/json"), System.ComponentModel.Description("Writes a configuration.")]
+        public Task<string> WriteConfigAsync(string text, IProvenance provenance, CancellationToken cancellationToken) =>
+            PlaceAsync(text, "application/json", provenance, cancellationToken);
+
+        [AgentTool(ToolClass.Write), Emits("text", "text/plain"), System.ComponentModel.Description("Writes text without placing it.")]
+        public async Task<string> ForgetToMarkAsync(string text)
+        {
+            await _remove();
+            Ran = true;
+            return "Written.";
+        }
+
+        private async Task<string> PlaceAsync(string text, string mediaType, IProvenance provenance, CancellationToken cancellationToken)
+        {
+            if (_when == "before")
+            {
+                await _remove();
+            }
+            await provenance.PlaceAsync(new MarkableContent(text, mediaType, SinkInfo.Nothing("chat.message")),
+                _ => _when == "after" ? _remove() : Task.CompletedTask, cancellationToken);
+            Ran = true;
+            return "Posted.";
+        }
+    }
+
     [Fact]
     public async Task Records_in_a_folder_the_app_chose_are_the_apps_to_remove_and_still_stamped()
     {
@@ -783,12 +959,31 @@ public class LocalProvenanceTests : IDisposable
     {
         public bool Encrypts => true;
 
-        public byte[] Protect(byte[] data) => Enumerable.Reverse(data).ToArray();
-
-        /// <summary>Encrypts, but decrypts nothing, as a key store the person denied once.</summary>
+        /// <summary>Encrypts, but decrypts nothing.</summary>
         public bool Locked { get; set; }
 
-        public byte[] Unprotect(byte[] data) => Locked ? throw new System.Security.Cryptography.CryptographicException("locked") : Enumerable.Reverse(data).ToArray();
+        /// <summary>Does neither, and says so with an exception of its own kind, as the Keychain or the Secret Service does when the person says no.</summary>
+        public bool LockedEntirely { get; set; }
+
+        /// <summary>How often it was used: the real ones may ask the person each time.</summary>
+        public int Asked { get; private set; }
+
+        public byte[] Protect(byte[] data)
+        {
+            Asked++;
+            return LockedEntirely ? throw new KeyStoreException() : Enumerable.Reverse(data).ToArray();
+        }
+
+        public byte[] Unprotect(byte[] data)
+        {
+            Asked++;
+            return LockedEntirely ? throw new KeyStoreException()
+                : Locked ? throw new CryptographicException("locked") : Enumerable.Reverse(data).ToArray();
+        }
+
+        private sealed class KeyStoreException : Exception
+        {
+        }
     }
 
     [Fact]

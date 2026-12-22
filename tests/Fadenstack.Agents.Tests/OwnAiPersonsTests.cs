@@ -423,6 +423,25 @@ public class OwnAiPersonsTests : IDisposable
         Assert.Empty(await agent.ListSessionsAsync()); // the question itself belongs to what was removed
     }
 
+    [Theory]
+    [InlineData("no")]
+    [InlineData("no answer in time")]
+    public async Task A_question_that_was_open_at_a_removal_and_got_no_yes_leaves_nothing_behind(string answer)
+    {
+        FadenstackAgent agent = null!;
+        agent = WithComments(Commenting(), async () =>
+        {
+            await agent.DeleteMyDataAsync(DataScope.AllApps);
+            return answer == "no" ? ApprovalDecision.Deny("Not now.") : throw new OperationCanceledException();
+        }).Build();
+        using var _ = agent;
+
+        await (await agent.StartSessionAsync()).SendAsync("comment");
+
+        Assert.False(File.Exists(AuditFile));
+        Assert.Empty(await agent.ListSessionsAsync());
+    }
+
     [Fact]
     public async Task What_was_allowed_for_a_chat_is_asked_again_once_the_chat_was_removed()
     {

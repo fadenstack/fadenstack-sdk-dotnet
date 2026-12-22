@@ -51,4 +51,8 @@ internal static partial class Log
 
     [LoggerMessage(EventId = 4010, Level = LogLevel.Warning, Message = "A kept provenance record was skipped: its id is not a GUID")]
     internal static partial void RecordIdRejected(ILogger logger);
+
+    [LoggerMessage(EventId = 4011, Level = LogLevel.Warning,
+        Message = "The key store does not work just now: a key in memory signs the provenance records until it does")]
+    internal static partial void SignedInMemory(ILogger logger);
 }

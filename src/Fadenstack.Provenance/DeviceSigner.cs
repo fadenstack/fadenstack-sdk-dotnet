@@ -64,7 +64,7 @@ public sealed class DeviceSigner : IDisposable
     /// <summary>
     /// The installation's signer: its key from <paramref name="file"/>, decrypted by <paramref name="protector"/>, or a new
     /// key written there. A <paramref name="protector"/> that does not encrypt gets a key in memory only, and nothing is written; so does one
-    /// that cannot decrypt just now, where a key is kept already.
+    /// that is locked just now, or that the person did not allow to be used: what they make then is still signed, and a kept key stays.
     /// </summary>
     public static DeviceSigner ForInstallation(string file, ISecretProtector protector)
     {
@@ -89,8 +89,17 @@ public sealed class DeviceSigner : IDisposable
             return kept;
         }
         var signer = Create(persisted: true);
+        byte[] stored;
+        try
+        {
+            stored = protector.Protect(signer.Export());
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) // each key store has its own kind of exception
+        {
+            signer.Dispose();
+            return Ephemeral();
+        }
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file))!);
-        var stored = protector.Protect(signer.Export());
         if (SecretProtection.WriteNewOwnerOnly(file, stored))
         {
             return signer;
@@ -98,7 +107,7 @@ public sealed class DeviceSigner : IDisposable
         if (!SecretProtection.CanRead(protector, stored))
         {
             signer.Dispose();
-            return Ephemeral(); // the key store is locked or was denied: the kept key stays for the next run, this one signs with a key in memory
+            return Ephemeral(); // it encrypts, but decrypts nothing just now: the kept key stays
         }
         if (Read(file, protector) is { } theirs)
         {
@@ -117,7 +126,20 @@ public sealed class DeviceSigner : IDisposable
     {
         try
         {
-            return File.Exists(file) ? Load(protector.Unprotect(SecretProtection.ReadShared(file))) : null;
+            if (!File.Exists(file))
+            {
+                return null;
+            }
+            var kept = SecretProtection.ReadShared(file);
+            try
+            {
+                kept = protector.Unprotect(kept);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                return null; // whether the key store or the file is to blame is asked before anything is written over it
+            }
+            return Load(kept);
         }
         catch (Exception e) when (e is CryptographicException or FormatException or JsonException or KeyNotFoundException
             or FileNotFoundException or DirectoryNotFoundException)

@@ -161,7 +161,8 @@ public static class SecretProtection
 
     /// <summary>
     /// Whether <paramref name="protector"/> can decrypt just now what it has just encrypted. Asked before a kept file that cannot be read is
-    /// written over: with a key store that is locked or was denied, the file is fine and only has to be read later.
+    /// written over: with a key store that is locked or was denied, the file is fine and only has to be read later. Each key store says so with
+    /// an exception of its own kind, so any of them is a no.
     /// </summary>
     internal static bool CanRead(ISecretProtector protector, byte[] justProtected)
     {
@@ -170,7 +171,7 @@ public static class SecretProtection
             protector.Unprotect(justProtected);
             return true;
         }
-        catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is not OutOfMemoryException)
         {
             return false;
         }

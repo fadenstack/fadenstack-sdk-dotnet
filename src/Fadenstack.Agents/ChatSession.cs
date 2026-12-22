@@ -2781,7 +2781,10 @@ public sealed class ChatSession
                 throw;
             }
             var waited = (long)watch.Elapsed.TotalMilliseconds;
-            _audit.Removals = RecordRemovals(); // an answer given after "Remove my data" is a new one, and so is what it allows
+            if (decision is { Approved: true })
+            {
+                _audit.Removals = RecordRemovals(); // a yes given after "Remove my data" is a new one, and so is what it allows; a no, or no answer, does nothing new
+            }
             // What the request offered, and nothing more: a handler cannot widen it.
             var scope = decision is not { Approved: true } ? null
                 : decision.ForTime is { } d && durations.Contains(d) ? ApprovalScopes.Grant

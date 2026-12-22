@@ -242,7 +242,7 @@ public sealed class LocalMcpModule : IFadenstackModule, IChangingToolSource, ICo
             && (OwnAiPersonGuard.IsFurther(agent) || (OwnAiPersonGuard.IsFurther(list) && (agent is not null || isServer))))
         {
             throw new InvalidOperationException(
-                "The MCP servers of one person of the own AI (LocalProfileOptions.Person) cannot go to another one's agent. Build the agent with the host's module first, then call McpHost.UseStandaloneAsync().");
+                "The MCP servers of a person of the own AI (LocalProfileOptions.Person) cannot go to anyone else's agent, nor another list to theirs. Give each person's agent a module of its own (McpHost.NewModule), build it, then load the list (McpHost.UseStandaloneAsync, or UseUserAsync for a server's user).");
         }
     }
 

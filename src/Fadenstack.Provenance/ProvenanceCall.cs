@@ -51,11 +51,13 @@ internal sealed class ProvenanceCall : IProvenance
     private readonly ProvenanceState _state;
     private readonly ToolInvocation _call;
     private readonly List<Placement> _placements = new();
+    private readonly int _removals;
 
     public ProvenanceCall(ProvenanceState state, ToolInvocation call)
     {
         _state = state;
         _call = call;
+        _removals = state.Options.RemovalsOf(call.Agent);
     }
 
     private ProvenanceOptions Options => _state.Options;
@@ -644,7 +646,7 @@ internal sealed class ProvenanceCall : IProvenance
             limit.CancelAfter(ReportTimeout);
             try
             {
-                await Options.BackendFor(agent).ReportPlacementAsync(agent, report, limit.Token).ConfigureAwait(false);
+                await Options.ReportAsync(agent, report, _removals, limit.Token).ConfigureAwait(false);
                 reported = true;
             }
             catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)

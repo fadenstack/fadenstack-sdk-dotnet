@@ -255,6 +255,7 @@ internal sealed class OutputCheckStage : IToolStage
     {
         // Made now, so the tool gets the same one and the placements it makes are counted here.
         var provenance = invocation.GetService<IProvenance>();
+        var removals = _state.Options.RemovalsOf(invocation.Agent);
         var result = await next(invocation, cancellationToken).ConfigureAwait(false);
         if (invocation.Tool.Outputs.Count == 0 || provenance is null)
         {
@@ -275,7 +276,7 @@ internal sealed class OutputCheckStage : IToolStage
             var reported = await ReportAsync(invocation, new PlacementReport
             {
                 Tool = invocation.Tool.Name, SinkKind = "unmarked", MediaType = output.MediaType, EditKind = kind, LengthClass = length,
-            }, cancellationToken).ConfigureAwait(false);
+            }, removals, cancellationToken).ConfigureAwait(false);
             await invocation.RecordAsync(ProvenanceEntries.Unmarked, new
             {
                 call_id = invocation.Call.CallId, tool = invocation.Tool.Name, argument = output.Argument, media_type = output.MediaType,
@@ -316,7 +317,7 @@ internal sealed class OutputCheckStage : IToolStage
     };
 
     /// <summary>Reports unmarked content; whether the server took the report.</summary>
-    private async Task<bool> ReportAsync(ToolInvocation invocation, PlacementReport report, CancellationToken cancellationToken)
+    private async Task<bool> ReportAsync(ToolInvocation invocation, PlacementReport report, int removals, CancellationToken cancellationToken)
     {
         if (invocation.Agent is not { } agent)
         {
@@ -326,7 +327,7 @@ internal sealed class OutputCheckStage : IToolStage
         limit.CancelAfter(ReportTimeout);
         try
         {
-            await _state.Options.BackendFor(agent).ReportPlacementAsync(agent, report, limit.Token).ConfigureAwait(false);
+            await _state.Options.ReportAsync(agent, report, removals, limit.Token).ConfigureAwait(false);
             return true;
         }
         catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)

@@ -121,6 +121,8 @@ public sealed class LocalProvenanceBackend : IProvenanceBackend, IDisposable
     private readonly object _signerLock = new();
     private DeviceSigner? _signer;
     private DateTime _signerWritten;
+    private DateTimeOffset _signerTried;
+    private int _signerRemovals;
     private readonly Lazy<HttpClient> _http;
     private readonly object _logLock = new();
     private readonly SemaphoreSlim _queueGate = new(1, 1);
@@ -180,7 +182,8 @@ public sealed class LocalProvenanceBackend : IProvenanceBackend, IDisposable
 
     /// <summary>
     /// The device's signer (made, or read from the OS key store, on first use). A key whose file is gone or another one's is not used any
-    /// more: after "Remove my data", here or in another app, the next record is signed with a new key, not with the removed one.
+    /// more: after "Remove my data", here or in another app, the next record is signed with a new key, not with the removed one. While the
+    /// key store is locked a key in memory signs, and the kept one is asked for again after <see cref="KeyStoreRetry"/>.
     /// </summary>
     public DeviceSigner Signer
     {
@@ -192,23 +195,39 @@ public sealed class LocalProvenanceBackend : IProvenanceBackend, IDisposable
             }
             lock (_signerLock)
             {
-                if (_signer is { Persisted: false }) // in memory only: there is no file to look at
+                var protector = _options.Protector ?? SecretProtection.Default;
+                var removals = ChatRemovals.Count(FadenstackPaths.UserFolder(_userId), null);
+                var before = removals == _signerRemovals ? _signer : null; // a removal takes a key in memory too
+                if (before is { Persisted: false } && (!protector.Encrypts || (Now - _signerTried).Duration() < KeyStoreRetry))
                 {
-                    return _signer;
+                    return before;
                 }
                 var file = SignerFile;
                 var there = File.Exists(file);
                 var written = File.GetLastWriteTimeUtc(file); // looked at before the key is read, so one that is replaced meanwhile is read next time
-                if (_signer is null || !there || written != _signerWritten)
+                if (before is { Persisted: true } && there && written == _signerWritten)
                 {
-                    // The one before is not disposed: a record may be being signed with it.
-                    _signer = DeviceSigner.ForInstallation(file, _options.Protector ?? SecretProtection.Default);
-                    _signerWritten = there ? written : File.GetLastWriteTimeUtc(file);
+                    return before;
                 }
-                return _signer;
+                // The one before is not disposed: a record may be being signed with it.
+                var signer = DeviceSigner.ForInstallation(file, protector);
+                if (before is { Persisted: false } && !signer.Persisted)
+                {
+                    signer.Dispose(); // still locked: one key in memory for all of that time, not one per try
+                    signer = before;
+                }
+                else if (protector.Encrypts && !signer.Persisted)
+                {
+                    Log.SignedInMemory(_logger);
+                }
+                (_signer, _signerRemovals, _signerTried, _signerWritten) = (signer, removals, Now, there ? written : File.GetLastWriteTimeUtc(file));
+                return signer;
             }
         }
     }
+
+    /// <summary>How long a key in memory signs before the locked key store is asked for the kept one again: it may ask the person each time.</summary>
+    internal static readonly TimeSpan KeyStoreRetry = TimeSpan.FromMinutes(1);
 
     private DateTimeOffset Now => _options.Clock?.Invoke() ?? DateTimeOffset.UtcNow;
 
@@ -404,7 +423,7 @@ public sealed class LocalProvenanceBackend : IProvenanceBackend, IDisposable
     /// <summary>The person's folder, whose removal takes the records; null for a folder the app chose, which a removal leaves to the app.</summary>
     private string? RemovedWith => ChosenFolder is null ? FadenstackPaths.UserFolder(_userId) : null;
 
-    private int Removals() => ChatRemovals.Count(RemovedWith, null);
+    internal int Removals() => ChatRemovals.Count(RemovedWith, null);
 
     private KeptRecord? Read(string path)
     {
@@ -428,25 +447,40 @@ public sealed class LocalProvenanceBackend : IProvenanceBackend, IDisposable
         }
     }
 
-    /// <summary>Appends the report to the local log; nothing leaves the device.</summary>
+    /// <summary>Appends the report to the local log; nothing leaves the device. A report of a record that was removed since is not kept.</summary>
     public Task ReportPlacementAsync(FadenstackAgent agent, PlacementReport report, CancellationToken cancellationToken)
     {
-        if (For(agent) is var own && !ReferenceEquals(own, this))
-        {
-            return own.ReportPlacementAsync(agent, report, cancellationToken);
-        }
-        var line = JsonSerializer.Serialize(report, FadenstackJson.Options) + "\n";
-        lock (_logLock)
-        {
-            MakeFolder(Folder);
-            var log = Path.Combine(Folder, "placements.jsonl");
-            if (File.Exists(log) && new FileInfo(log).Length + Encoding.UTF8.GetByteCount(line) > _options.MaxLogBytes)
-            {
-                Rotate(log, Math.Max(0, _options.KeepLogs));
-            }
-            File.AppendAllText(log, line, new UTF8Encoding(false));
-        }
+        var own = For(agent);
+        own.Report(report, own.Removals());
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Appends the report of a call that began when the person's data had been removed <paramref name="removals"/> times. A line goes with its
+    /// record: one whose record was removed since, here or in another app, is not written, and one of a record made after the removal is. A line
+    /// without a record (unmarked or exempt content) belongs to its call, as the call's entry in the record of tool calls does (GDPR Art. 17).
+    /// </summary>
+    internal void Report(PlacementReport report, int removals)
+    {
+        var line = JsonSerializer.Serialize(report, FadenstackJson.Options) + "\n";
+        var recorded = TryFileName(report.RecordId, out var record);
+        ChatRemovals.Write(RemovedWith, null, recorded ? Removals() : removals, () =>
+        {
+            lock (_logLock)
+            {
+                if (recorded && !File.Exists(Path.Combine(RecordsFolder, record)))
+                {
+                    return;
+                }
+                MakeFolder(Folder);
+                var log = Path.Combine(Folder, "placements.jsonl");
+                if (File.Exists(log) && new FileInfo(log).Length + Encoding.UTF8.GetByteCount(line) > _options.MaxLogBytes)
+                {
+                    Rotate(log, Math.Max(0, _options.KeepLogs));
+                }
+                File.AppendAllText(log, line, new UTF8Encoding(false));
+            }
+        });
     }
 
     /// <summary>placements.jsonl becomes .1, .1 becomes .2, ...; the oldest beyond <paramref name="keep"/> goes.</summary>

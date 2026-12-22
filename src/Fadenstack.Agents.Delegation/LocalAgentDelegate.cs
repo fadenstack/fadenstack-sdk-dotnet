@@ -183,7 +183,8 @@ public sealed class LocalAgentDelegate : IAgentDelegate
     private DelegationResult NotRunning(string agent, string? document, string taskId, Stopwatch watch) =>
         new(DelegationOutcome.NotRunning,
             _person is not null
-                ? DisplayName(agent) + " is not open for the person this assistant works for, so nothing was handed over."
+                ? DisplayName(agent) + " is not open for the person this assistant works for" + (document is null ? "" : ", in " + document)
+                    + ": nothing was handed over. It may be open for another person of this device, whose assistant does not take the task."
                 : document is null
                 ? DisplayName(agent) + " is not open with the Fadenstack add-in: ask the person to open it."
                 : DisplayName(agent) + " is not open with the Fadenstack add-in in " + document + ": ask the person to open that document.",

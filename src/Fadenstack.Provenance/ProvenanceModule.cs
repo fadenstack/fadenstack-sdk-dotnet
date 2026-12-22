@@ -100,6 +100,21 @@ public sealed class ProvenanceOptions
     internal IProvenanceBackend BackendFor(FadenstackAgent agent) =>
         Backend ?? (agent.Connection == AgentConnection.Standalone ? LocalBackend : ServerProvenanceBackend.Instance);
 
+    /// <summary>How often the data of <paramref name="agent"/>'s person was removed by now: taken when a call begins, for <see cref="ReportAsync"/>.</summary>
+    internal int RemovalsOf(FadenstackAgent? agent) =>
+        agent is not null && BackendFor(agent) is LocalProvenanceBackend local ? local.For(agent).Removals() : 0;
+
+    /// <summary>Reports a placement of a call that began with <paramref name="removals"/> removals; a server, or an app's own backend, decides for itself what it keeps.</summary>
+    internal Task ReportAsync(FadenstackAgent agent, PlacementReport report, int removals, CancellationToken cancellationToken)
+    {
+        if (BackendFor(agent) is not LocalProvenanceBackend local)
+        {
+            return BackendFor(agent).ReportPlacementAsync(agent, report, cancellationToken);
+        }
+        local.For(agent).Report(report, removals);
+        return Task.CompletedTask;
+    }
+
     /// <summary>Counts a text's tokens; about four characters a token (one per CJK character) unless a tokenizer is given.</summary>
     public Func<string, int> CountTokens { get; private set; } = TokenEstimate.Of;
 

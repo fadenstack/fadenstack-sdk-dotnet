@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Fadenstack.Storage;
+using Xunit;
 
 namespace Fadenstack.Provenance.Tests;
 
@@ -15,4 +16,11 @@ internal static class TestRoot
 #pragma warning restore CA2255
     internal static void Redirect() =>
         FadenstackPaths.UseRootForTests(Path.Combine(Path.GetTempPath(), "faden-prov-tests-" + Guid.NewGuid().ToString("N")));
+}
+
+/// <summary>Tests that point the process's folders at one of their own, and remove what is there: never beside a test that writes into them.</summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class PathsCollection
+{
+    public const string Name = "Folders of the process";
 }
