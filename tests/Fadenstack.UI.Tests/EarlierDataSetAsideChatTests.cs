@@ -150,6 +150,55 @@ public class EarlierDataSetAsideChatTests : IDisposable
         Assert.False(agent.EarlierDataOtherAddress);
     }
 
+    // Compliance, 22 Dec 2026: a notice counts as told when it was shown, never when the data was found. The SDK records nothing at start
+    // but the flag, and only the person's OK removes it: an app that closes, or a chat that starts again, before the person said OK shows
+    // the notice again, so none is lost. (The TypeScript panels also count a drawn notice as told; here only OK does.)
+    [Theory]
+    [InlineData(false)] // earlier data set aside
+    [InlineData(true)] // earlier data for another address
+    public async Task A_notice_counts_as_told_only_once_the_person_says_OK_so_no_start_before_that_loses_it(bool otherAddress)
+    {
+        var user = NewUser();
+        if (otherAddress)
+        {
+            FadenstackPaths.User(FadenstackPaths.ServerUserId(new Uri("https://other.example.test"), user));
+        }
+        else
+        {
+            LeaveEarlierFolder(user);
+        }
+        bool Shows(AgentChatViewModel chat) => otherAddress ? chat.IsEarlierDataOtherAddress : chat.IsEarlierDataSetAside;
+
+        var (_, found) = NewChat(user);
+        using (found)
+        {
+            await found.StartAsync(); // found at start; the app closes before any chat shows it
+        }
+
+        var (shown, shownAgent) = NewChat(user);
+        using (shownAgent)
+        {
+            await shown.InitializeAsync();
+            Assert.True(Shows(shown)); // not lost
+        } // closed while it shows, without OK
+
+        var (again, againAgent) = NewChat(user);
+        using (againAgent)
+        {
+            await again.InitializeAsync();
+            Assert.True(Shows(again)); // shown again: the person did not say OK
+            (otherAddress ? again.DismissEarlierDataOtherAddressCommand : again.DismissEarlierDataSetAsideCommand).Execute(null);
+        }
+
+        var (after, afterAgent) = NewChat(user);
+        using (afterAgent)
+        {
+            await after.InitializeAsync();
+            Assert.False(Shows(after)); // told
+            Assert.False(after.IsEarlierDataSetAside || after.IsEarlierDataOtherAddress);
+        }
+    }
+
     [Theory]
     [InlineData("en", "This device has earlier data for another server address. It was not opened or deleted. To open or delete it, see the Help.")]
     [InlineData("de", "Auf diesem Gerät liegen frühere Daten zu einer anderen Serveradresse. Sie wurden nicht geöffnet und nicht gelöscht. Wie Sie die Daten öffnen oder löschen, steht in der Hilfe.")]
