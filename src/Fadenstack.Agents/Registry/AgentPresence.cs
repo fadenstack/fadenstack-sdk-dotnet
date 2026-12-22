@@ -22,6 +22,12 @@ public sealed record AgentPresence
     /// <summary>The host's window key, for hosts with an agent per window (Office panes).</summary>
     public string? Window { get; init; }
 
+    /// <summary>
+    /// The own-AI person the agent works for (<see cref="LocalProfileOptions.Person"/>), when it is a further one of the device; null for the
+    /// first one and for an agent of a server. Tasks are handed over only between agents of the same one.
+    /// </summary>
+    public string? Person { get; init; }
+
     /// <summary>Locations of the workspaces it is attached to.</summary>
     public IReadOnlyList<string> Workspaces { get; init; } = [];
 

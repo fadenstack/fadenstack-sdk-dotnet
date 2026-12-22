@@ -53,6 +53,19 @@ public class StandaloneFolderTests : IDisposable
     }
 
     [Theory]
+    [InlineData("standalone:p-2")]
+    [InlineData("Standalone:p-2")]
+    [InlineData("STANDALONE:P-2")]
+    public void A_governed_user_named_like_a_further_own_ai_person_lands_elsewhere(string user)
+    {
+        // Any case: the id stays apart from the person's own AI wherever it is looked at, not only in the folder's name.
+        var principal = Governed(user);
+        Assert.Equal("governed:" + user, principal.UserId);
+        Assert.False(FadenstackPaths.IsStandaloneUser(principal.UserId));
+        Assert.Equal(Users("governed." + FadenstackPaths.SafeName(user)), FadenstackPaths.UserFolder(principal.UserId));
+    }
+
+    [Theory]
     [InlineData("standalone ")]
     [InlineData("standalone.")]
     [InlineData("stand/alone")]

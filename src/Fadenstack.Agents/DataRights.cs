@@ -54,9 +54,15 @@ public sealed record DataDeletion(int FoldersRemoved, bool HostSessionStoreLeft,
     public int OtherIdentitiesRemoved { get; init; }
 
     /// <summary>
+    /// The ticked identities whose data could not be removed, or not all of it (a file in use, or the OS refused): the rest of the removal
+    /// went. The person closes the app that uses them and removes again.
+    /// </summary>
+    public IReadOnlyList<MyDataIdentity> OtherIdentitiesLeft { get; init; } = Array.Empty<MyDataIdentity>();
+
+    /// <summary>
     /// An app's own folders (<c>AgentBuilder.UsePersonFolders</c>) that stayed because a file in them is in use (Windows: an app
     /// still runs with it, such as a browser); the rest of the removal went. The panel asks the person to close the app and remove
-    /// again (sdk 0.3.1-rc.4).
+    /// again (sdk 0.3.1-rc.4). Counts too what stayed because a link in the person's folder leads to it: nothing is removed through one.
     /// </summary>
     public int PersonFoldersLeft { get; init; }
 }
@@ -105,10 +111,41 @@ internal static class DataExport
         var sessionAgents = Agents(sessions, slug).Where(a => only is null || only.Contains(a)).ToList();
         var approvalAgents = Agents(approvals, slug).Where(a => only is null || only.Contains(a)).ToList();
         int sessionCount = 0, approvalCount = 0, unreadable = 0;
+        var files = new PersonsFiles(appFolders, exportedFolders);
+        // The SDK's own stores read below the person's folder: not through a link there. A folder the host chose for a store is the host's.
+        var home = personFolder ?? FadenstackPaths.DataRoot;
+        var elsewhere = personFolder is not null && PersonFolders.IsLink(personFolder);
+        if (elsewhere)
+        {
+            files.Leave("(your whole folder)");
+            personFolder = null;
+            sharedPreferences = null;
+        }
+        bool Reached(string? root, params string[] parts)
+        {
+            if (root is null || !string.Equals(Path.GetFullPath(root), Path.GetFullPath(Path.Combine(home, parts[0])), StringComparison.Ordinal))
+            {
+                return true;
+            }
+            if (!elsewhere && PersonFolders.LinkOn(home, parts) is { } link)
+            {
+                files.Leave(link);
+                return false;
+            }
+            return !elsewhere;
+        }
+        var sessionRoot = (sessions as FileSessionStore)?.Root;
+        var approvalRoot = (approvals as FileApprovalStore)?.Root;
+        sessionAgents.RemoveAll(a => !Reached(sessionRoot, "sessions", a));
+        approvalAgents.RemoveAll(a => !Reached(approvalRoot, "approvals", a + ".json"));
         foreach (var agent in sessionAgents)
         {
             foreach (var info in await sessions.ListAsync(agent, cancellationToken).ConfigureAwait(false))
             {
+                if (!Reached(sessionRoot, "sessions", agent, info.Id + ".jsonl"))
+                {
+                    continue;
+                }
                 try
                 {
                     var entries = await sessions.ReadAsync(agent, info.Id, cancellationToken).ConfigureAwait(false);
@@ -130,7 +167,6 @@ internal static class DataExport
                 approvalCount += list.Count;
             }
         }
-        var files = new PersonsFiles(appFolders, exportedFolders);
         if (personFolder is not null && only is not null)
         {
             files.AddAppsOwn(zip, personFolder, scope!);
@@ -151,7 +187,8 @@ internal static class DataExport
         // Fadenstack app uses the device (the same rule as its removal). Read through the log, so decrypted, with its verification on top.
         int? auditEntries = null;
         var auditIntact = true;
-        if (audit is not null && only is null)
+        var auditRoot = (audit as FileAuditLog)?.Root;
+        if (audit is not null && only is null && Reached(auditRoot, "audit", FileAuditLog.FileName))
         {
             using var csv = new MemoryStream();
             await audit.ExportAsync(AuditExportFormat.Csv, csv, cancellationToken).ConfigureAwait(false);
@@ -233,6 +270,15 @@ internal static class DataExport
 
         public List<string> Left { get; } = new();
 
+        /// <summary>Names what stays on the device, once.</summary>
+        public void Leave(string relative)
+        {
+            if (!Left.Contains(relative))
+            {
+                Left.Add(relative);
+            }
+        }
+
         /// <summary>The apps' own folders (<see cref="AgentBuilder.UsePersonFolders(IEnumerable{string}, Func{HostDataRemoval, CancellationToken, Task}?)"/>) in the person's folder that are not exported: named in the README.</summary>
         public SortedSet<string> AppFolders { get; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -281,12 +327,79 @@ internal static class DataExport
                 return;
             }
             var full = Path.GetFullPath(personFolder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).OrderBy(p => p, StringComparer.Ordinal))
+            foreach (var (file, _) in EntriesBelow(Path.Combine(full, name), full))
             {
-                var relative = Path.GetFullPath(file).Substring(full.Length + 1).Replace(Path.DirectorySeparatorChar, '/').Replace(Path.AltDirectorySeparatorChar, '/');
-                AddAppFile(zip, file, relative, name);
+                AddAppFile(zip, file, Relative(file, full), name); // a link is left out there
             }
         }
+
+        /// <summary>
+        /// The files in <paramref name="folder"/> and the folders below it, by name. A link, to a file or a folder, is given as itself and never
+        /// followed: it could lead to another person's data or anywhere on the disk (OWASP ASVS 5.0 V5.3.2). What cannot be read is
+        /// named in the README, by its path from <paramref name="personFolder"/>; what went meanwhile is not there.
+        /// </summary>
+        private List<(string Path, bool IsLink)> EntriesBelow(string folder, string personFolder)
+        {
+            var found = new List<(string Path, bool IsLink)>();
+            var folders = new Stack<string>();
+            folders.Push(folder);
+            while (folders.Count > 0)
+            {
+                var current = folders.Pop();
+                try
+                {
+                    foreach (var entry in Directory.EnumerateFileSystemEntries(current))
+                    {
+                        var kind = Look(entry);
+                        if (kind is null)
+                        {
+                            continue;
+                        }
+                        if ((kind & FileAttributes.ReparsePoint) != 0)
+                        {
+                            found.Add((entry, true));
+                        }
+                        else if ((kind & FileAttributes.Directory) != 0)
+                        {
+                            folders.Push(entry);
+                        }
+                        else
+                        {
+                            found.Add((entry, false));
+                        }
+                    }
+                }
+                catch (DirectoryNotFoundException)
+                {
+                    // removed meanwhile
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    Left.Add(current.Length > personFolder.Length ? Relative(current, personFolder) : ".");
+                }
+            }
+            return found.OrderBy(e => e.Path, StringComparer.Ordinal).ToList();
+        }
+
+        /// <summary>What an entry is; null when it is gone (a write's temporary file). One that cannot be looked at counts as a link: left out.</summary>
+        private static FileAttributes? Look(string entry)
+        {
+            try
+            {
+                return File.GetAttributes(entry);
+            }
+            catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+            {
+                return null;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return FileAttributes.ReparsePoint;
+            }
+        }
+
+        private static string Relative(string path, string root) =>
+            path.Substring(root.Length + 1).Replace(Path.DirectorySeparatorChar, '/').Replace(Path.AltDirectorySeparatorChar, '/');
 
         public void AddFolder(ZipArchive zip, string folder)
         {
@@ -295,9 +408,9 @@ internal static class DataExport
                 return;
             }
             var root = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            foreach (var path in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).OrderBy(p => p, StringComparer.Ordinal))
+            foreach (var (path, isLink) in EntriesBelow(root, root))
             {
-                var relative = path.Substring(root.Length + 1).Replace(Path.DirectorySeparatorChar, '/').Replace(Path.AltDirectorySeparatorChar, '/');
+                var relative = Relative(path, root);
                 var top = relative.Split('/')[0];
                 if (relative.IndexOf('/') >= 0 && _exported.Contains(top))
                 {
@@ -307,6 +420,11 @@ internal static class DataExport
                 if (relative.IndexOf('/') >= 0 && _appFolders.Contains(top))
                 {
                     AppFolders.Add(top); // an app's own folder (a browser profile with sign-ins): never exported
+                    continue;
+                }
+                if (isLink)
+                {
+                    Leave(relative);
                     continue;
                 }
                 switch (KindOf(relative))
@@ -333,11 +451,22 @@ internal static class DataExport
         public void AddAppsOwn(ZipArchive zip, string folder, AppScope scope)
         {
             var record = MyDataApps.PathOf(folder, scope.App);
-            if (File.Exists(record))
+            if (PersonFolders.LinkOn(folder, "apps", Path.GetFileName(record)) is { } linkedRecord)
+            {
+                Leave(linkedRecord);
+            }
+            else if (File.Exists(record))
             {
                 Copy(zip, record, "apps/" + Path.GetFileName(record));
             }
-            AddOwnReasoning(zip, Path.Combine(folder, "preferences", "reasoning.json"), scope.Plan.OwnAgents);
+            if (PersonFolders.LinkOn(folder, "preferences", "reasoning.json") is { } linkedLevels)
+            {
+                Leave(linkedLevels);
+            }
+            else
+            {
+                AddOwnReasoning(zip, Path.Combine(folder, "preferences", "reasoning.json"), scope.Plan.OwnAgents);
+            }
             foreach (var own in scope.Plan.OwnFolders.Where(f => Directory.Exists(Path.Combine(folder, f))))
             {
                 if (_exported.Contains(own))
@@ -569,7 +698,7 @@ internal static class DataExport
         }
         if (files.Left.Count > 0)
         {
-            text.AppendLine("- Kept on this device and not exported (not known to this version, or not readable just now):");
+            text.AppendLine("- Kept on this device and not exported (not known to this version, not readable just now, or a link, which leads elsewhere):");
             foreach (var left in files.Left)
             {
                 text.AppendLine("  " + left);

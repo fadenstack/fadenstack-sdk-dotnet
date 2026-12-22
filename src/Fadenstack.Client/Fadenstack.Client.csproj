@@ -21,5 +21,7 @@
     <InternalsVisibleTo Include="Fadenstack.Skills.Tests" />
     <!-- The plain-http rule of MCP servers sorts addresses as the endpoints' does (NetworkAddress; sdk/51 F05). -->
     <InternalsVisibleTo Include="Fadenstack.Mcp" />
+    <!-- The device's signing key is written once, whoever starts first (SecretProtection.WriteNewOwnerOnly). -->
+    <InternalsVisibleTo Include="Fadenstack.Provenance" />
   </ItemGroup>
 </Project>

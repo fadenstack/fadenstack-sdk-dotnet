@@ -27,4 +27,10 @@ public sealed class LocalAgentDelegateOptions
 
     /// <summary>How often the registry is looked at while waiting (default 500 milliseconds).</summary>
     public TimeSpan PollInterval { get; set; } = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>
+    /// The own-AI person the calling agent works for (<see cref="LocalProfileOptions.Person"/>); null for the device's first one and for an agent
+    /// of a server. Only agents of the same one are found and get tasks. <see cref="DelegateToolModule"/> sets it by itself, from its agent.
+    /// </summary>
+    public string? Person { get; set; }
 }

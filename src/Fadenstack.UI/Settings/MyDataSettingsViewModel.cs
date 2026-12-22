@@ -460,7 +460,7 @@ public sealed class MyDataSettingsViewModel : ObservableObject, ISkillTexts
         {
             parts.Add(Strings.MyDataHostStores);
         }
-        if (deletion.PersonFoldersLeft > 0)
+        if (deletion.PersonFoldersLeft > 0 || deletion.OtherIdentitiesLeft.Count > 0)
         {
             parts.Add(Strings.MyDataFoldersInUse);
         }

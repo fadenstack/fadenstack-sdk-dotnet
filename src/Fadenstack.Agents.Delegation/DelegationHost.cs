@@ -202,6 +202,7 @@ public sealed class DelegationHost : IDisposable
             Agent = _agent.Slug,
             Instance = _options.Instance,
             Window = _options.Window,
+            Person = _agent.OwnAiPerson,
             Workspaces = Workspaces(),
             Delegation = _server.Endpoint,
         });
@@ -260,6 +261,11 @@ public sealed class DelegationHost : IDisposable
             if (string.IsNullOrWhiteSpace(request.Text))
             {
                 return new TaskOutcome(request.TaskId, TaskState.Rejected, "The task has no text.");
+            }
+            // The registry already shows a caller only the agents of its own person; this is for one that did not look, or is older.
+            if (!string.Equals(request.FromPerson, host._agent.OwnAiPerson, StringComparison.Ordinal))
+            {
+                return new TaskOutcome(request.TaskId, TaskState.Rejected, "This agent works for another person of this device's own AI.");
             }
             var workspaces = host.Workspaces();
             if (!string.IsNullOrWhiteSpace(request.Document) && workspaces.Count > 0 && !workspaces.Any(w => DocumentPaths.Same(w, request.Document)))

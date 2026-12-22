@@ -75,6 +75,29 @@ public sealed class SecretFileTests : IDisposable
     }
 
     [Fact]
+    public async Task Of_several_writers_of_a_new_file_exactly_one_writes_it()
+    {
+        for (var round = 0; round < 50; round++)
+        {
+            var file = File_ + round;
+            using var start = new Barrier(6);
+            var written = await Task.WhenAll(Enumerable.Range(0, 6).Select(i => Task.Factory.StartNew(() =>
+            {
+                start.SignalAndWait();
+                return SecretProtection.WriteNewOwnerOnly(file, new[] { (byte)i });
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)));
+
+            var first = Array.IndexOf(written, true);
+            Assert.Single(written, w => w);
+            Assert.Equal(new[] { (byte)first }, File.ReadAllBytes(file)); // the one that was told so
+            Assert.False(SecretProtection.WriteNewOwnerOnly(file, new[] { (byte)99 }));
+            Assert.Equal(new[] { (byte)first }, File.ReadAllBytes(file));
+            Assert.Equal(new[] { file }, Directory.GetFiles(_directory)); // no temporary file left behind
+            File.Delete(file);
+        }
+    }
+
+    [Fact]
     public void The_file_is_made_owner_only_while_it_is_still_empty()
     {
         long? lengthWhenRestricted = null;
@@ -118,6 +141,8 @@ public sealed class SecretFileTests : IDisposable
         Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(File_));
         SecretProtection.WriteOwnerOnly(File_, "again"u8.ToArray()); // replacing keeps it so
         Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(File_));
+        Assert.True(SecretProtection.WriteNewOwnerOnly(File_ + "-new", "secret"u8.ToArray()));
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(File_ + "-new"));
     }
 #endif
 }

@@ -583,11 +583,95 @@ public class LocalProvenanceTests : IDisposable
         Assert.DoesNotContain(backend.KeptRecords(), r => r.Signed.Record.Id == signed.Record.Id);
         var kept = Assert.Single(backend.For(second).KeptRecords());
         Assert.True(kept.Queued);
-        var folder = ownFolder ? Path.Combine(_folder, "standalone." + person) : Path.Combine(FadenstackPaths.DataRoot, "users", "standalone." + person, "provenance");
+        // Also with a folder the app chose for the first person: in the person's own, so "Remove my data" finds it, and nothing in the chosen one.
+        var folder = Path.Combine(FadenstackPaths.DataRoot, "users", "standalone." + person, "provenance");
+        Assert.False(ownFolder && Directory.Exists(_folder));
         Assert.True(File.Exists(Path.Combine(folder, "placements.jsonl")));
         tsa.Down = false;
         Assert.Equal(1, await backend.FlushTimestampQueueAsync(second)); // the person's own queue, asked of the first one's backend
         Assert.False(Assert.Single(backend.For(second).KeptRecords()).Queued);
+    }
+
+    [Fact]
+    public void A_server_agents_records_are_never_signed_with_a_further_own_ai_persons_key()
+    {
+        var backend = new LocalProvenanceBackend();
+        using var second = AgentOf("p-2");
+        using var governed = new Gateway().Builder().Build();
+
+        Assert.Same(backend, backend.For(second).For(governed)); // the first one's, whichever backend is asked
+        Assert.Same(backend, backend.For(governed));
+    }
+
+    [Fact]
+    public void Agents_that_start_together_get_one_backend_and_one_key()
+    {
+        // Many at the same time: a key made twice would leave records of one person under two keys, one of them kept nowhere.
+        for (var round = 0; round < 20; round++)
+        {
+            var file = Path.Combine(_folder, "keys-" + round, "provenance-signing.key");
+            var options = new ProvenanceOptions();
+            var backends = new System.Collections.Concurrent.ConcurrentBag<LocalProvenanceBackend>();
+            var keys = new System.Collections.Concurrent.ConcurrentBag<string>();
+            using var start = new Barrier(8);
+            var threads = Enumerable.Range(0, 8).Select(_ => new Thread(() =>
+            {
+                start.SignalAndWait();
+                backends.Add(options.LocalBackend);
+                using var signer = DeviceSigner.ForInstallation(file, new Encrypting());
+                keys.Add(signer.KeyId);
+            })).ToList();
+            threads.ForEach(t => t.Start());
+            threads.ForEach(t => t.Join());
+
+            Assert.Single(backends.Distinct());
+            using var kept = DeviceSigner.ForInstallation(file, new Encrypting());
+            Assert.Equal(kept.KeyId, Assert.Single(keys.Distinct()));
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("p-2")]
+    public async Task After_a_removal_the_next_record_is_signed_with_a_new_key(string? person)
+    {
+        // A key that outlives "Remove my data" would tie what the person makes afterwards to what was removed (GDPR Art. 17).
+        using var root = FadenstackPaths.UseRootForTests(_folder);
+        using var backend = new LocalProvenanceBackend(new LocalProvenanceOptions { Timestamping = false, Protector = new Encrypting() });
+        using var agent = AgentOf(person);
+        static string Key(SignedRecord signed) => JsonDocument.Parse(Convert.FromBase64String(signed.Signature.Split('.')[0].Replace('-', '+').Replace('_', '/')
+            .PadRight((signed.Signature.Split('.')[0].Length + 3) / 4 * 4, '='))).RootElement.GetProperty("kid").GetString()!;
+        var before = Key(await backend.SignRecordAsync(agent, Request(), default));
+        Assert.Equal(before, Key(await backend.SignRecordAsync(agent, Request(), default)));
+
+        await agent.DeleteMyDataAsync(DataScope.AllApps);
+        var after = Key(await backend.SignRecordAsync(agent, Request(), default));
+
+        Assert.NotEqual(before, after);
+        Assert.Equal(after, Key(await backend.SignRecordAsync(agent, Request(), default)));
+        using var kept = DeviceSigner.ForInstallation(backend.For(agent).SignerFile, new Encrypting());
+        Assert.Equal(after, kept.KeyId); // the key on disk is the one that signs
+    }
+
+    [Fact]
+    public void A_backend_that_ends_ends_the_further_persons_backends_too()
+    {
+        using var agent = AgentOf("p-2");
+        var backend = new LocalProvenanceBackend();
+        var signer = backend.For(agent).Signer;
+
+        backend.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() => signer.Sign(new JsonObject()));
+    }
+
+    private sealed class Encrypting : ISecretProtector
+    {
+        public bool Encrypts => true;
+
+        public byte[] Protect(byte[] data) => Enumerable.Reverse(data).ToArray();
+
+        public byte[] Unprotect(byte[] data) => Enumerable.Reverse(data).ToArray();
     }
 
     [Fact]

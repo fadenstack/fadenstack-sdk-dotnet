@@ -58,6 +58,9 @@ internal sealed record TaskRequest(string TaskId, string Text, IReadOnlyList<str
 {
     /// <summary>The document the task is about (see <see cref="DelegationRequest.Document"/>); null for none.</summary>
     public string? Document { get; init; }
+
+    /// <summary>The further own-AI person the calling agent works for (<see cref="AgentPresence.Person"/>); null for the first one, a server's and an older caller.</summary>
+    public string? FromPerson { get; init; }
 }
 
 /// <summary>An approval the embedded agent's loop needs, for the caller's person to decide.</summary>

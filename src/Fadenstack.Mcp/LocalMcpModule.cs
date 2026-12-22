@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Fadenstack.Agents;
 using Fadenstack.Models;
+using Fadenstack.Storage;
 using Fadenstack.Tools;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -203,11 +204,49 @@ public sealed class LocalMcpModule : IFadenstackModule, IChangingToolSource, ICo
     public void Configure(AgentBuilder builder)
     {
         _builder = builder;
+        builder.OnOwnAiPerson(ServeOwnAiPerson);
         builder.AddToolSource(this);
     }
 
-    /// <summary>The user id of the own-AI person the module's agent works for (<see cref="LocalProfileOptions.Person"/>); the device's first one's while it joined none.</summary>
-    internal string OwnAiUserId => _builder?.OwnAiUserId ?? LocalAgentBackend.StandaloneId;
+    /// <summary>
+    /// The user id of the own-AI person the module's agent works for (<see cref="LocalProfileOptions.Person"/>); the device's first one's while it
+    /// joined none. An agent that was built counts before one that is only being built, which may still be refused.
+    /// </summary>
+    internal string OwnAiUserId => _ownAiPerson.UserId ?? _builder?.OwnAiUserId ?? LocalAgentBackend.StandaloneId;
+
+    private readonly OwnAiPersonGuard _ownAiPerson = new(nameof(LocalMcpModule));
+    private string? _listUserId;
+
+    private void ServeOwnAiPerson(string userId)
+    {
+        lock (_gate)
+        {
+            RequireSamePerson(_listUserId, userId);
+            _ownAiPerson.Serve(userId);
+        }
+    }
+
+    /// <summary>
+    /// <see cref="McpHost"/> gives the module the servers of <paramref name="userId"/>'s list (null: a list in memory). The list of one own-AI person
+    /// never goes to another one's agent, whichever of the two came first (OWASP ASVS 5.0 V8.2.2).
+    /// </summary>
+    internal void UseListOf(string? userId)
+    {
+        lock (_gate)
+        {
+            RequireSamePerson(userId, _ownAiPerson.UserId);
+            _listUserId = userId;
+        }
+    }
+
+    private static void RequireSamePerson(string? list, string? agent)
+    {
+        if (list is not null && agent is not null && FadenstackPaths.IsStandaloneUser(list) && !string.Equals(list, agent, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                "The MCP servers of one person of the own AI (LocalProfileOptions.Person) cannot go to another one's agent. Build the agent with the host's module first, then call McpHost.UseStandaloneAsync().");
+        }
+    }
 
     public async Task<IReadOnlyList<AgentTool>> GetToolsAsync(AgentContext context, CancellationToken cancellationToken)
     {

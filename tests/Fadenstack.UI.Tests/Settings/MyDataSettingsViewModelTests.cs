@@ -211,6 +211,23 @@ public class MyDataSettingsViewModelTests
     }
 
     [Fact]
+    public async Task The_result_says_when_another_identitys_data_could_not_be_removed()
+    {
+        var fake = FakeMyData.Of("confirm-shared");
+        fake.Deletion = scope => new DataDeletion(1, false, false)
+        {
+            Scope = scope, OtherIdentitiesRemoved = 1, OtherIdentitiesLeft = new[] { new MyDataIdentity("standalone.p-2") { IsOwnAi = true, Person = "p-2" } },
+        };
+        var model = Model(fake);
+
+        await model.RemoveCommand.ExecuteAsync(null);
+        await model.ConfirmCommand.ExecuteAsync(null);
+
+        Assert.Contains("Other connections removed: 1.", model.StatusText);
+        Assert.Contains("Some files are still in use by an open app and stayed on this device.", model.StatusText);
+    }
+
+    [Fact]
     public async Task Cancel_leaves_a_confirmation_and_deletes_nothing()
     {
         var fake = FakeMyData.Of("confirm-shared");

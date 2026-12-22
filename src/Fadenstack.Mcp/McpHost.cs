@@ -187,6 +187,7 @@ public sealed class McpHost : IDisposable
         {
             if (_disposed || _module is not { } module || (_store is not null && _userId == userId))
                 return _loading;
+            module.UseListOf(userId);
             _userId = userId;
             DropStore();
             var store = userId is null ? McpServerStore.InMemory() : _openStore(userId);
@@ -203,7 +204,8 @@ public sealed class McpHost : IDisposable
     /// <summary>
     /// Loads the servers of the own-AI person the module's agent works for. The device's first person has one list for each OS user, which
     /// the desktop and Office share (<see cref="McpServerStore.ForStandalone"/>), the same as <see cref="UseUserAsync"/> for the user
-    /// <c>standalone</c>; each further one (<see cref="LocalProfileOptions.Person"/>) has a list of their own.
+    /// <c>standalone</c>; each further one (<see cref="LocalProfileOptions.Person"/>) has a list of their own. For a further one, call it once their
+    /// agent is built with <see cref="Module"/>: before that it means the first person, and the build is then refused. One host serves one person at a time.
     /// </summary>
     public Task UseStandaloneAsync() => UseUserAsync(Module?.OwnAiUserId ?? LocalAgentBackend.StandaloneId);
 

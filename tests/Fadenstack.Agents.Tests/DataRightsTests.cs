@@ -68,6 +68,32 @@ public class DataRightsTests : IDisposable
         });
     }
 
+    [Theory]
+    [InlineData(Principal, DataScope.ThisApp)]
+    [InlineData(Principal, DataScope.AllApps)]
+    [InlineData(null, DataScope.ThisApp)] // a gateway that names no user: the shared folders
+    [InlineData(null, DataScope.AllApps)]
+    public async Task What_belongs_to_a_removed_turn_is_not_written_afterwards(string? principal, DataScope scope)
+    {
+        var gateway = principal is null ? new Gateway() : new Gateway { Principal = principal };
+        gateway.Says("Hi.").Says("Again.");
+        using var agent = Plain(gateway).Build();
+        var chat = await agent.StartSessionAsync();
+        await chat.SendAsync("hello");
+        var turn = (await agent.SessionStore.ReadAsync(agent.Slug, chat.Id)).First(e => e.TurnId is not null).TurnId;
+        await chat.RecordAsync("copy", turn, new { }); // such as the mark on text the person copies from an answer
+        Assert.Contains(await agent.SessionStore.ReadAsync(agent.Slug, chat.Id), e => e.Type == "copy");
+        var reopened = await agent.OpenSessionAsync(chat.Id);
+
+        await agent.DeleteMyDataAsync(scope);
+        await chat.RecordAsync("copy", turn, new { });
+        await reopened!.RecordAsync("copy", turn, new { });
+
+        Assert.Empty(await agent.ListSessionsAsync());
+        await reopened.SendAsync("again");
+        Assert.Single(await agent.ListSessionsAsync());
+    }
+
     [Fact]
     public async Task The_export_holds_every_session_and_approval_of_the_user_decrypted_and_a_readme()
     {

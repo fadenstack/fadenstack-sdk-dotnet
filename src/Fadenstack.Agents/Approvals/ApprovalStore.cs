@@ -117,6 +117,7 @@ public sealed class FileApprovalStore : IApprovalStore, IListsAgents
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly ILogger _log;
     private byte[]? _sealKey;
+    private DateTime _sealKeyWritten;
 
     /// <param name="directory">The folder; the data root's <c>approvals</c> by default.</param>
     /// <param name="protector">How the files are encrypted; <see cref="SecretProtection.Default"/> by default.</param>
@@ -129,6 +130,9 @@ public sealed class FileApprovalStore : IApprovalStore, IListsAgents
         _protector = protector ?? SecretProtection.Default;
         _log = logger ?? NullLogger.Instance;
     }
+
+    /// <summary>The folder the agents' files lie in.</summary>
+    internal string Root => _root;
 
     public async Task<IReadOnlyList<StoredApproval>> ListAsync(string agent, CancellationToken cancellationToken = default)
     {
@@ -220,7 +224,7 @@ public sealed class FileApprovalStore : IApprovalStore, IListsAgents
             return;
         }
         Directory.CreateDirectory(_root); // the user's data may have been deleted (FadenstackAgent.DeleteMyDataAsync)
-        var key = SealKey(create: true)!;
+        var key = SealKey(create: true) ?? throw new IOException("The approvals' seal key cannot be written.");
         var records = approvals.Select(a => SealedApproval.From(a)).Select(r => r with { Seal = Seal(key, agent, r) }).ToList();
         SecretProtection.WriteOwnerOnly(path, _protector.Protect(JsonSerializer.SerializeToUtf8Bytes(records, FadenstackJson.Options)));
     }
@@ -252,36 +256,65 @@ public sealed class FileApprovalStore : IApprovalStore, IListsAgents
 
     /// <summary>
     /// This folder's seal key: 32 random bytes, encrypted with the store's protector (owner-only where nothing encrypts), made at the
-    /// first write. Null before that, or when it cannot be read: then no approval is held.
+    /// first write. Null before that, or when it cannot be read: then no approval is held. The key in memory counts only as long as its file
+    /// is the one it came from: after "Remove my data", here or in another app, an approval sealed with the old key would be forgotten at
+    /// the next start.
     /// </summary>
     private byte[]? SealKey(bool create)
     {
-        if (_sealKey is not null)
+        if (ReadSealKey(forWrite: create) is { } key)
         {
-            return _sealKey;
-        }
-        try
-        {
-            if (File.Exists(_sealKeyFile))
-            {
-                return _sealKey = _protector.Unprotect(SecretProtection.ReadShared(_sealKeyFile)) is { Length: 32 } kept ? kept : null;
-            }
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException)
-        {
-            return null;
+            return key;
         }
         if (!create)
         {
             return null;
         }
+        return MakeSealKey();
+    }
+
+    /// <summary>Null without a readable key; before a write a file that is only held at the moment stays an error, so it is never written over.</summary>
+    private byte[]? ReadSealKey(bool forWrite)
+    {
+        try
+        {
+            if (!File.Exists(_sealKeyFile))
+            {
+                return _sealKey = null;
+            }
+            var written = File.GetLastWriteTimeUtc(_sealKeyFile);
+            if (_sealKey is null || written != _sealKeyWritten)
+            {
+                _sealKey = _protector.Unprotect(SecretProtection.ReadShared(_sealKeyFile)) is { Length: 32 } kept ? kept : null;
+                _sealKeyWritten = written;
+            }
+            return _sealKey;
+        }
+        catch (Exception e) when (e is CryptographicException or FileNotFoundException or DirectoryNotFoundException
+            || (!forWrite && e is IOException or UnauthorizedAccessException))
+        {
+            return null;
+        }
+    }
+
+    private byte[] MakeSealKey()
+    {
         var key = new byte[32];
         using (var random = RandomNumberGenerator.Create())
         {
             random.GetBytes(key);
         }
         Directory.CreateDirectory(Path.GetDirectoryName(_sealKeyFile)!);
-        SecretProtection.WriteOwnerOnly(_sealKeyFile, _protector.Protect(key));
+        var kept = _protector.Protect(key);
+        if (!SecretProtection.WriteNewOwnerOnly(_sealKeyFile, kept))
+        {
+            if (ReadSealKey(forWrite: true) is { } theirs)
+            {
+                return theirs; // another store of this folder made it at the same moment: one key for both
+            }
+            SecretProtection.WriteOwnerOnly(_sealKeyFile, kept); // there, but not readable as a key: a new one takes its place
+        }
+        _sealKeyWritten = File.GetLastWriteTimeUtc(_sealKeyFile);
         return _sealKey = key;
     }
 

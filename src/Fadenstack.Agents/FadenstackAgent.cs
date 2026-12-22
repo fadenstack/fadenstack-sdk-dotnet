@@ -157,6 +157,10 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
     /// <summary>The user id of the own-AI person this agent works for (<see cref="LocalProfileOptions.Person"/>); null with a server.</summary>
     internal string? OwnAiUserId => (_settings.Backend as LocalAgentBackend)?.UserId;
 
+    /// <summary>The further own-AI person the agent works for (<see cref="LocalProfileOptions.Person"/>); null for the first one and with a server.</summary>
+    internal string? OwnAiPerson => OwnAiUserId is { } id && id.StartsWith(FadenstackPaths.StandaloneMarker, StringComparison.Ordinal)
+        ? id.Substring(FadenstackPaths.StandaloneMarker.Length) : null;
+
     /// <summary>The server's provenance routes, for Fadenstack.Provenance's server backend; only a server has them.</summary>
     internal IProvenanceRoutes ProvenanceRoutes => _settings.Backend as IProvenanceRoutes
         ?? throw new InvalidOperationException("This agent has no Fadenstack server, so it has no provenance routes.");
@@ -262,6 +266,10 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
 
     /// <summary>The host's store, or the default one once <see cref="StartAsync"/> knows whose it is.</summary>
     internal ISessionStore SessionStore => _settings.Sessions ?? _sessions ?? throw new InvalidOperationException("Call StartAsync first.");
+
+    /// <summary>The folder whose removal takes this agent's chats (<see cref="ChatRemovals"/>); null with a store the host passed: a removal leaves it.</summary>
+    internal string? ChatsFolder => _settings.Sessions is not null ? null
+        : ProfileOrNull?.Principal is { } principal ? FadenstackPaths.UserFolder(principal.UserId) : FadenstackPaths.DataRoot;
 
     internal IApprovalStore ApprovalStore => _settings.ApprovalStore ?? _approvalStore ?? throw new InvalidOperationException("Call StartAsync first.");
 
@@ -1086,7 +1094,11 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
     /// owner, 20 Nov 2026). Each must be one a fresh listing still holds, or nothing is removed (<see cref="ArgumentException"/>). An
     /// identity's kept sign-in is the host's: <see cref="AgentBuilder.UseHostDataRemoval"/>
     /// tells it which identities went (<see cref="Auth.AgentTokenProvider.ForgetAsync"/> forgets a sign-in on this device).
-    /// <see cref="DataDeletion.OtherIdentitiesRemoved"/> counts them.
+    /// <see cref="DataDeletion.OtherIdentitiesRemoved"/> counts them. One that could not be removed as a whole does not stop the rest: it is in
+    /// <see cref="DataDeletion.OtherIdentitiesLeft"/>. An app that runs agents of several own-AI persons at the same time
+    /// (<see cref="LocalProfileOptions.Person"/>) disposes those of the ones that go before it calls this, or in
+    /// <see cref="AgentBuilder.UsePersonFolders(IEnumerable{AppFolder}, Func{HostDataRemoval, CancellationToken, Task}?)"/>'s callback: an agent
+    /// that still runs would write its chats again.
     /// </summary>
     public async Task<DataDeletion> DeleteMyDataAsync(DataScope scope, IReadOnlyCollection<MyDataIdentity> alsoFor, CancellationToken cancellationToken = default)
     {
@@ -1105,23 +1117,31 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
         var deletion = DeleteSdkData(scope);
         if (others.Count > 0)
         {
-            try
+            var (removed, left) = (0, 0);
+            var notRemoved = new List<MyDataIdentity>();
+            foreach (var other in others)
             {
-                var results = others.Select(o => MyDataIdentities.Remove(o, scope, AppName, Slug, _settings.PersonFolders)).ToList();
-                var removed = results.Sum(r => r.Removed);
-                Log.DataDeleted(Logger, removed);
-                deletion = deletion with
+                // Each on its own: one whose folder is in use stays and is reported, the others still go.
+                try
                 {
-                    FoldersRemoved = deletion.FoldersRemoved + removed,
-                    OtherIdentitiesRemoved = others.Count,
-                    PersonFoldersLeft = deletion.PersonFoldersLeft + results.Sum(r => r.Left),
-                };
+                    var result = MyDataIdentities.Remove(other, scope, AppName, Slug, _settings.PersonFolders);
+                    removed += result.Removed;
+                    left += result.Left;
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    Log.DataDeletionFailed(Logger, e.GetType().Name);
+                    notRemoved.Add(other);
+                }
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            Log.DataDeleted(Logger, removed);
+            deletion = deletion with
             {
-                Log.DataDeletionFailed(Logger, e.GetType().Name);
-                throw;
-            }
+                FoldersRemoved = deletion.FoldersRemoved + removed,
+                OtherIdentitiesRemoved = others.Count - notRemoved.Count,
+                OtherIdentitiesLeft = notRemoved,
+                PersonFoldersLeft = deletion.PersonFoldersLeft + left,
+            };
         }
         // The app's own log files go with the person's data (the desktop's, Office's, every host's that logs with the SDK); with
         // AllApps every other file in the user's log folder too. Never throws: a file that stays is counted and logged.
@@ -1166,6 +1186,7 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
             var left = 0;
             if (principal is null)
             {
+                ChatRemovals.Removing(FadenstackPaths.DataRoot, null);
                 var shared = new[] { Path.Combine(FadenstackPaths.DataRoot, "sessions"), Path.Combine(FadenstackPaths.DataRoot, "approvals"), Path.Combine(FadenstackPaths.DataRoot, "preferences"), Path.Combine(FadenstackPaths.DataRoot, "audit") };
                 removed = shared.Count(FadenstackPaths.DeleteUnderData);
             }
@@ -1206,6 +1227,7 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
                 var safe = FadenstackPaths.SafeName(Slug);
                 var sessions = Path.Combine(FadenstackPaths.DataRoot, "sessions", safe);
                 var approvals = Path.Combine(FadenstackPaths.DataRoot, "approvals", safe + ".json");
+                ChatRemovals.Removing(FadenstackPaths.DataRoot, new[] { Slug });
                 removed = (Directory.Exists(sessions) && FadenstackPaths.DeleteUnderData(sessions) ? 1 : 0)
                     + (File.Exists(approvals) ? 1 : 0);
                 if (File.Exists(approvals))

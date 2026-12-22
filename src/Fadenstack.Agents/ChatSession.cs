@@ -74,6 +74,7 @@ public sealed class ChatSession
         _entries = entries;
         ToolMode = toolMode;
         _context = new ContextBuilder { TokenBudget = agent.Settings.HistoryTokens };
+        _removalsAtOpen = Removals();
     }
 
     public string Id { get; }
@@ -759,6 +760,12 @@ public sealed class ChatSession
     /// <summary>An entry a module writes outside a turn's own flow (the mark on a copy): into the transcript, in the turn it names.</summary>
     internal Task RecordAsync(string type, string? turnId, object data) => AppendAsync(type, turnId, data);
 
+    // How often the person's chats had been removed when this chat was opened, and when each turn since then began (ChatRemovals).
+    private readonly int _removalsAtOpen;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _removalsAtTurn = new(StringComparer.Ordinal);
+
+    private int Removals() => _agent.ChatsFolder is { } folder ? ChatRemovals.Count(folder, _agent.Slug) : 0;
+
     private async Task AppendAsync(string type, string? turnId, object data, string? status = null)
     {
         var entry = new TranscriptEntry
@@ -769,8 +776,24 @@ public sealed class ChatSession
             Status = status,
             Data = JsonSerializer.SerializeToElement(data, FadenstackJson.Options),
         };
-        // Never cancelled: a turn that was stopped is still recorded as stopped.
-        await _agent.SessionStore.AppendAsync(_agent.Slug, Id, entry, CancellationToken.None).ConfigureAwait(false);
+        // Never cancelled: a turn that was stopped is still recorded as stopped. A turn that began before "Remove my data" took the chats is
+        // not recorded any more: its question and answer belong to what the person removed.
+        var folder = _agent.ChatsFolder;
+        int? began = turnId is null ? null : _removalsAtTurn.TryGetValue(turnId, out var removals) ? removals : _removalsAtOpen;
+        if (folder is null || ChatRemovals.Begin(folder, _agent.Slug, began))
+        {
+            try
+            {
+                await _agent.SessionStore.AppendAsync(_agent.Slug, Id, entry, CancellationToken.None).ConfigureAwait(false);
+            }
+            finally
+            {
+                if (folder is not null)
+                {
+                    ChatRemovals.End(folder);
+                }
+            }
+        }
         _entries.Add(entry);
     }
 
@@ -922,6 +945,7 @@ public sealed class ChatSession
             _session = session;
             _id = id;
             _writer = writer;
+            session._removalsAtTurn[id] = session.Removals();
         }
 
         private FadenstackAgent Agent => _session._agent;

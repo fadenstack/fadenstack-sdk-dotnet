@@ -192,6 +192,9 @@ public sealed class FileAuditLog : IAuditLog
         _ = logger ?? NullLogger.Instance;
     }
 
+    /// <summary>The folder the log's files lie in.</summary>
+    internal string Root => _root;
+
     public async Task<AuditEntry> AppendAsync(AuditRecord record, CancellationToken cancellationToken = default)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);

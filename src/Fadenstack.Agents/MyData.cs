@@ -273,7 +273,8 @@ internal static class MyDataApps
     /// Removes what <paramref name="plan"/> takes from the person's folder and says how many items went: each own agent's
     /// sessions and "Allow always", its thinking level, this app's own folders, this app's record; with
     /// <see cref="MyDataPlan.SharedGoes"/>, the whole folder. The approvals' seal key goes once no approvals are left. An app folder
-    /// that cannot go (a file in use) is counted in <c>Left</c> and the rest still goes.
+    /// that cannot go (a file in use) is counted in <c>Left</c> and the rest still goes; so is what a link in the person's folder leads
+    /// to: it may be another person's data, so nothing is removed through one (<see cref="PersonFolders.LinkOn"/>).
     /// </summary>
     internal static (int Removed, int Left) Remove(string personFolder, string thisApp, MyDataPlan plan)
     {
@@ -281,26 +282,51 @@ internal static class MyDataApps
         {
             return PersonFolders.RemoveWhole(personFolder, plan.AllFolders);
         }
+        ChatRemovals.Removing(personFolder, plan.OwnAgents);
+        if (PersonFolders.IsLink(personFolder))
+        {
+            return (0, 1); // the person's folder is itself a link: nothing behind it is this person's for certain
+        }
         var (removed, left) = PersonFolders.Remove(personFolder, plan.OwnFolders);
+        var linked = new HashSet<string>(StringComparer.Ordinal);
+        bool Reached(params string[] parts)
+        {
+            if (PersonFolders.LinkOn(personFolder, parts) is not { } link)
+            {
+                return true;
+            }
+            linked.Add(link);
+            return false;
+        }
+        var approvals = Path.Combine(personFolder, "approvals");
         foreach (var agent in plan.OwnAgents)
         {
             var safe = FadenstackPaths.SafeName(agent);
             var sessions = Path.Combine(personFolder, "sessions", safe);
-            if (Directory.Exists(sessions))
+            if (Reached("sessions", safe) && Directory.Exists(sessions))
             {
                 FadenstackPaths.DeleteUnderData(sessions);
                 removed++;
             }
-            removed += DeleteFile(Path.Combine(personFolder, "approvals", safe + ".json"));
+            if (Reached("approvals", safe + ".json"))
+            {
+                removed += DeleteFile(Path.Combine(approvals, safe + ".json"));
+            }
         }
-        removed += ForgetReasoning(Path.Combine(personFolder, "preferences", "reasoning.json"), plan.OwnAgents);
-        removed += DeleteFile(PathOf(personFolder, thisApp));
-        var approvals = Path.Combine(personFolder, "approvals");
-        if (Directory.Exists(approvals) && !Directory.EnumerateFiles(approvals, "*.json").Any())
+        if (Reached("preferences", "reasoning.json"))
+        {
+            removed += ForgetReasoning(Path.Combine(personFolder, "preferences", "reasoning.json"), plan.OwnAgents);
+        }
+        var record = PathOf(personFolder, thisApp);
+        if (Reached(Folder, Path.GetFileName(record)))
+        {
+            removed += DeleteFile(record);
+        }
+        if (Reached("approvals", FileApprovalStore.SealKeyName) && Directory.Exists(approvals) && !Directory.EnumerateFiles(approvals, "*.json").Any())
         {
             removed += DeleteFile(Path.Combine(approvals, FileApprovalStore.SealKeyName));
         }
-        return (removed, left);
+        return (removed, left + linked.Count);
     }
 
     /// <summary>The agents with data in the person's folder, by their file names (<see cref="FadenstackPaths.SafeName"/>).</summary>

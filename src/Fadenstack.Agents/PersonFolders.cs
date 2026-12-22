@@ -93,9 +93,15 @@ internal static class PersonFolders
     /// </summary>
     internal static (int Removed, int Left) RemoveWhole(string personFolder, IEnumerable<string> appFolders)
     {
+        ChatRemovals.Removing(personFolder, null);
         if (!Directory.Exists(personFolder))
         {
             return (0, 0);
+        }
+        if (IsLink(personFolder))
+        {
+            RemoveLink(personFolder); // what it leads to stays, and is said to
+            return (0, 1);
         }
         var names = Valid(appFolders).ToList();
         var (_, left) = Remove(personFolder, names);
@@ -126,7 +132,26 @@ internal static class PersonFolders
         return (0, left);
     }
 
-    private static bool IsLink(string path)
+    /// <summary>
+    /// The first link on the way from <paramref name="personFolder"/> down to <paramref name="parts"/>, relative to it with <c>/</c>; null
+    /// when there is none. What lies behind one may be another person's data: it is neither exported nor removed (OWASP ASVS 5.0 V5.3.2).
+    /// </summary>
+    internal static string? LinkOn(string personFolder, params string[] parts)
+    {
+        var path = personFolder;
+        for (var i = 0; i < parts.Length; i++)
+        {
+            path = Path.Combine(path, parts[i]);
+            if (IsLink(path))
+            {
+                return string.Join("/", parts.Take(i + 1));
+            }
+        }
+        return null;
+    }
+
+    /// <summary>Whether a path is a link (a symbolic link or a junction), not what it leads to.</summary>
+    internal static bool IsLink(string path)
     {
         try
         {

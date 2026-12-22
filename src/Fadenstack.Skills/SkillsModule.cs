@@ -126,8 +126,11 @@ public sealed class SkillsModule : IFadenstackModule, ICoreToolSource, IChanging
         }
     }
 
+    private readonly OwnAiPersonGuard _ownAiPerson = new(nameof(SkillsModule));
+
     public void Configure(AgentBuilder builder)
     {
+        builder.OnOwnAiPerson(_ownAiPerson.Serve);
         builder.AddToolSource(this);
         builder.AddChatStage(StageOrder.Context, inner => new InstructionsStage(inner, this));
     }

@@ -97,6 +97,19 @@ public class OwnSkillsTests
     }
 
     [Fact]
+    public void One_module_never_serves_two_own_ai_persons()
+    {
+        // ASVS 5.0 V8.2.2: the module holds one person's folder, switches and list; a second one's agent would get whichever it read last.
+        var module = new SkillsModule(new SkillsOptions());
+        AgentBuilder Of(string? person) => Standalone(new ScriptedModel(), null, local: new LocalProfileOptions { Person = person }).Use(module);
+        using var first = Of("p-2").Build();
+        using var again = Of("p-2").Build(); // the next agent of the same person: fine
+
+        Assert.Throws<InvalidOperationException>(() => Of(null).Build());
+        Assert.Throws<InvalidOperationException>(() => Of("p-3").Build());
+    }
+
+    [Fact]
     public async Task A_switch_in_the_persons_own_file_keeps_their_skill_from_the_model()
     {
         var user = Person();

@@ -62,9 +62,13 @@ public sealed record LocalProvenanceOptions
     /// </summary>
     public DeviceSigner? Signer { get; init; }
 
+    /// <summary>How the key's file is encrypted, for a test; the device's default otherwise.</summary>
+    internal ISecretProtector? Protector { get; init; }
+
     /// <summary>
-    /// Where the records, the queue and the placement log go; the <c>provenance</c> folder of the agent's own-AI person when null. In a folder
-    /// the app gives, a further person's (<see cref="LocalProfileOptions.Person"/>) go into one of their own below it.
+    /// Where the records, the queue and the placement log go; the <c>provenance</c> folder of the agent's own-AI person when null. A folder
+    /// the app gives is the first person's: a further one's (<see cref="LocalProfileOptions.Person"/>) always go into their own
+    /// <c>provenance</c> folder, so that "Export my data" and "Remove my data" find each person's records and nobody else's.
     /// </summary>
     public string? Folder { get; init; }
 
@@ -114,7 +118,9 @@ public sealed class LocalProvenanceBackend : IProvenanceBackend, IDisposable
     private readonly Dictionary<string, LocalProvenanceBackend> _persons = new(StringComparer.Ordinal);
     private readonly LocalProvenanceBackend _first;
     private readonly LocalProvenanceOptions _options;
-    private readonly Lazy<DeviceSigner> _signer;
+    private readonly object _signerLock = new();
+    private DeviceSigner? _signer;
+    private DateTime _signerWritten;
     private readonly Lazy<HttpClient> _http;
     private readonly object _logLock = new();
     private readonly SemaphoreSlim _queueGate = new(1, 1);
@@ -130,7 +136,6 @@ public sealed class LocalProvenanceBackend : IProvenanceBackend, IDisposable
         _first = first ?? this;
         _options = options ?? new LocalProvenanceOptions();
         _logger = _options.Logger ?? NullLogger.Instance;
-        _signer = new Lazy<DeviceSigner>(() => _options.Signer ?? DeviceSigner.ForInstallation(SignerFile, SecretProtection.Default));
         _http = new Lazy<HttpClient>(() => _options.Handler is { } handler
             ? new HttpClient(handler, disposeHandler: false)
             : new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }));
@@ -150,7 +155,8 @@ public sealed class LocalProvenanceBackend : IProvenanceBackend, IDisposable
         {
             throw new ArgumentNullException(nameof(agent));
         }
-        var userId = agent.OwnAiUserId ?? _userId;
+        // An agent of a server has no own-AI person: its records are the first one's, whichever person's backend is asked.
+        var userId = agent.OwnAiUserId ?? _first._userId;
         if (string.Equals(userId, _userId, StringComparison.Ordinal))
         {
             return this;
@@ -172,14 +178,42 @@ public sealed class LocalProvenanceBackend : IProvenanceBackend, IDisposable
     /// <summary>Where the person's signing key lies, when the app gave no signer.</summary>
     internal string SignerFile => Path.Combine(FadenstackPaths.User(_userId, "keys"), "provenance-signing.key");
 
-    /// <summary>The device's signer (made, or read from the OS key store, on first use).</summary>
-    public DeviceSigner Signer => _signer.Value;
+    /// <summary>
+    /// The device's signer (made, or read from the OS key store, on first use). A key whose file is gone or another one's is not used any
+    /// more: after "Remove my data", here or in another app, the next record is signed with a new key, not with the removed one.
+    /// </summary>
+    public DeviceSigner Signer
+    {
+        get
+        {
+            if (_options.Signer is { } given)
+            {
+                return given;
+            }
+            lock (_signerLock)
+            {
+                if (_signer is { Persisted: false }) // in memory only: there is no file to look at
+                {
+                    return _signer;
+                }
+                var file = SignerFile;
+                var there = File.Exists(file);
+                var written = File.GetLastWriteTimeUtc(file); // looked at before the key is read, so one that is replaced meanwhile is read next time
+                if (_signer is null || !there || written != _signerWritten)
+                {
+                    // The one before is not disposed: a record may be being signed with it.
+                    _signer = DeviceSigner.ForInstallation(file, _options.Protector ?? SecretProtection.Default);
+                    _signerWritten = there ? written : File.GetLastWriteTimeUtc(file);
+                }
+                return _signer;
+            }
+        }
+    }
 
     private DateTimeOffset Now => _options.Clock?.Invoke() ?? DateTimeOffset.UtcNow;
 
-    // A folder the app chose holds the first person's records; a further person's go below it, under the name of their own folder.
-    private string Folder => _options.Folder is not { } chosen ? FadenstackPaths.User(_userId, "provenance")
-        : ReferenceEquals(_first, this) ? chosen : Path.Combine(chosen, Path.GetFileName(FadenstackPaths.UserFolder(_userId)));
+    // A folder the app chose holds the first person's records; a further person's stay with the rest of that person's data.
+    private string Folder => _options.Folder is { } chosen && ReferenceEquals(_first, this) ? chosen : FadenstackPaths.User(_userId, "provenance");
 
     private string RecordsFolder => Path.Combine(Folder, "records");
 
@@ -494,9 +528,9 @@ public sealed class LocalProvenanceBackend : IProvenanceBackend, IDisposable
         {
             _http.Value.Dispose();
         }
-        if (_signer.IsValueCreated && _options.Signer is null)
+        lock (_signerLock)
         {
-            _signer.Value.Dispose();
+            _signer?.Dispose(); // never the app's own (LocalProvenanceOptions.Signer)
         }
         _queueGate.Dispose();
     }

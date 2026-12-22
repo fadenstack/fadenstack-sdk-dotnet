@@ -120,7 +120,46 @@ public static class SecretProtection
     public static void WriteOwnerOnly(string path, byte[] data) => WriteOwnerOnly(path, data, RequireOwnerOnly);
 
     /// <summary>The same, with the step that makes the empty file owner-only given (tests simulate its failure).</summary>
-    internal static void WriteOwnerOnly(string path, byte[] data, Action<string> ownerOnly)
+    internal static void WriteOwnerOnly(string path, byte[] data, Action<string> ownerOnly) => Write(path, data, ownerOnly, Replace);
+
+    /// <summary>
+    /// The same for a file that must not be there yet, such as a key: false, and nothing written, when there is one. Of several writers at
+    /// the same time, in one process or in several, exactly one gets true.
+    /// </summary>
+    internal static bool WriteNewOwnerOnly(string path, byte[] data)
+    {
+        try
+        {
+            Write(path, data, RequireOwnerOnly, MoveNew);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException && File.Exists(path))
+        {
+            return false;
+        }
+    }
+
+    // Windows refuses an existing target itself. Elsewhere File.Move looks first and renames then, so two writers could both succeed: a hard
+    // link is refused by the system when the name is taken.
+    private static void MoveNew(string temporary, string target)
+    {
+        if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+        {
+            if (link(temporary, target) == 0)
+            {
+                File.Delete(temporary);
+                return;
+            }
+            if (File.Exists(target))
+            {
+                throw new IOException("The file is there already.");
+            }
+            // A file system without hard links (exFAT, some network folders): the look and the rename are all there is.
+        }
+        File.Move(temporary, target);
+    }
+
+    private static void Write(string path, byte[] data, Action<string> ownerOnly, Action<string, string> moveTo)
     {
         var target = Path.GetFullPath(path);
         // A name of its own for every write, in the same folder, so the last step is a rename on one volume.
@@ -135,7 +174,7 @@ public static class SecretProtection
                 stream.Write(data, 0, data.Length);
                 stream.Flush(flushToDisk: true); // on disk before the rename, so a crash leaves the old file or the new one
             }
-            Replace(temporary, target);
+            moveTo(temporary, target);
         }
         catch
         {
@@ -321,6 +360,9 @@ public static class SecretProtection
 
     [DllImport("libc", SetLastError = true)]
     private static extern int chmod(string path, int mode);
+
+    [DllImport("libc")]
+    private static extern int link(string existing, string name);
 
 #if !NET
     private const uint MoveFileReplaceExisting = 0x1;

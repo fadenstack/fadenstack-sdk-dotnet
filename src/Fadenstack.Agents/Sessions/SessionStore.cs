@@ -137,6 +137,9 @@ public sealed class FileSessionStore : ISessionStore, IListsAgents, IPrunesSessi
         _log = logger ?? NullLogger.Instance;
     }
 
+    /// <summary>The folder the agents' folders lie in.</summary>
+    internal string Root => _root;
+
     public async Task AppendAsync(string agent, string sessionId, TranscriptEntry entry, CancellationToken cancellationToken = default)
     {
         var path = PathOf(agent, sessionId);

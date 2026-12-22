@@ -253,7 +253,7 @@ public class LanguagePickTests
             Assert.Null(new FilePreferenceStore(file).Get("language"));
             new FilePreferenceStore(file).Set("language", "fr"); // starts again
             Assert.Equal("fr", new FilePreferenceStore(file).Get("language"));
-            Assert.EndsWith(Path.Combine("Fadenstack", "preferences.json"), FilePreferenceStore.DefaultPath);
+            Assert.Equal(Path.Combine(Fadenstack.Storage.FadenstackPaths.SettingsRoot, "preferences.json"), FilePreferenceStore.DefaultPath);
         }
         finally
         {

@@ -20,6 +20,7 @@ public sealed class LocalAgentDelegate : IAgentDelegate
     private readonly string _fromName;
     private readonly IReadOnlyDictionary<string, string> _names;
     private readonly LocalAgentDelegateOptions _options;
+    private readonly string? _person;
 
     /// <param name="registry">The device's agent registry.</param>
     /// <param name="fromSlug">The calling agent's slug.</param>
@@ -51,7 +52,17 @@ public sealed class LocalAgentDelegate : IAgentDelegate
         _fromName = fromName ?? "";
         _names = names ?? new Dictionary<string, string>();
         _client = client;
+        _person = _options.Person;
     }
+
+    private LocalAgentDelegate(LocalAgentDelegate other, string? person)
+    {
+        (_registry, _client, _fromSlug, _fromName, _names, _options) = (other._registry, other._client, other._fromSlug, other._fromName, other._names, other._options);
+        _person = person;
+    }
+
+    /// <summary>The same delegate for an agent of <paramref name="person"/>, whatever <see cref="LocalAgentDelegateOptions.Person"/> said.</summary>
+    internal LocalAgentDelegate For(string? person) => string.Equals(_person, person, StringComparison.Ordinal) ? this : new LocalAgentDelegate(this, person);
 
     public AgentCardSummary? FindCard(string agent) => Find(agent, null)?.Delegation?.Card;
 
@@ -118,7 +129,7 @@ public sealed class LocalAgentDelegate : IAgentDelegate
         try
         {
             var outcome = await _client.RunAsync(endpoint,
-                new TaskRequest(taskId, request.Task, request.References ?? Array.Empty<string>(), _fromSlug, _fromName) { Document = document },
+                new TaskRequest(taskId, request.Task, request.References ?? Array.Empty<string>(), _fromSlug, _fromName) { Document = document, FromPerson = _person },
                 observer, cancellationToken).ConfigureAwait(false);
             return new DelegationResult(outcome.State switch
             {
@@ -191,8 +202,10 @@ public sealed class LocalAgentDelegate : IAgentDelegate
         return running.LastOrDefault(p => p.Status == AgentStatus.Idle) ?? running.LastOrDefault();
     }
 
+    // An agent of another own-AI person is not there for this one: the task, its answer and the chat it makes would cross over (ASVS 5.0 V8.2.2).
     private IEnumerable<AgentPresence> Running(string agent) => _registry.List()
-        .Where(p => p.Delegation is not null && (p.Agent == agent || p.Delegation.Card.Slug == agent));
+        .Where(p => p.Delegation is not null && string.Equals(p.Person, _person, StringComparison.Ordinal)
+            && (p.Agent == agent || p.Delegation.Card.Slug == agent));
 
     /// <summary>The different documents the agent's instances work in (instances without one do not count).</summary>
     private List<string> OpenDocuments(string agent)

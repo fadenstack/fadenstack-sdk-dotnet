@@ -58,6 +58,9 @@ public sealed class DeviceSigner : IDisposable
     /// <summary>The self-signed certificate of the public key, DER, as the JWS carries it.</summary>
     public byte[] Certificate => (byte[])_certificate.Clone();
 
+    /// <summary>Held while a key is read or made: two agents of a process that start together get the same key, not one each. Across processes the file decides.</summary>
+    private static readonly object Installing = new();
+
     /// <summary>
     /// The installation's signer: its key from <paramref name="file"/>, decrypted by <paramref name="protector"/>, or a new
     /// key written there. A <paramref name="protector"/> that does not encrypt gets a key in memory only, and nothing is written.
@@ -72,22 +75,49 @@ public sealed class DeviceSigner : IDisposable
         {
             return Ephemeral();
         }
-        if (File.Exists(file))
+        lock (Installing)
         {
-            try
-            {
-                return Load(protector.Unprotect(File.ReadAllBytes(file)));
-            }
-            catch (Exception e) when (e is CryptographicException or FormatException or JsonException or KeyNotFoundException)
-            {
-                // A key this user cannot read (another user's copy, a damaged file): a new one takes its place. Records signed
-                // before keep their own public key, so they still verify.
-            }
+            return ReadOrMake(file, protector);
+        }
+    }
+
+    private static DeviceSigner ReadOrMake(string file, ISecretProtector protector)
+    {
+        if (Read(file, protector) is { } kept)
+        {
+            return kept;
         }
         var signer = Create(persisted: true);
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file))!);
-        SecretProtection.WriteOwnerOnly(file, protector.Protect(signer.Export()));
+        var stored = protector.Protect(signer.Export());
+        if (SecretProtection.WriteNewOwnerOnly(file, stored))
+        {
+            return signer;
+        }
+        if (Read(file, protector) is { } theirs)
+        {
+            signer.Dispose(); // another app of the person made the key at the same moment: that one is the installation's
+            return theirs;
+        }
+        SecretProtection.WriteOwnerOnly(file, stored);
         return signer;
+    }
+
+    /// <summary>
+    /// The key in the file; null without one, or for one this user cannot read (another user's copy, a damaged file): a new one takes its
+    /// place. Records signed before keep their own public key, so they still verify.
+    /// </summary>
+    private static DeviceSigner? Read(string file, ISecretProtector protector)
+    {
+        try
+        {
+            return File.Exists(file) ? Load(protector.Unprotect(SecretProtection.ReadShared(file))) : null;
+        }
+        catch (Exception e) when (e is CryptographicException or FormatException or JsonException or KeyNotFoundException
+            or FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
+        }
     }
 
     /// <summary>A signer whose key lives in memory only.</summary>

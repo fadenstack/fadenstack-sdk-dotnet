@@ -631,6 +631,69 @@ public class ApprovalStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task An_approval_given_after_the_folder_was_removed_is_held_at_the_next_start()
+    {
+        var at = DateTimeOffset.Parse("2026-10-11T08:00:00Z");
+        var running = new FileApprovalStore(_directory, new XorProtector());
+        await running.AddAsync("a", new StoredApproval("add_comment", ToolClass.Write, at));
+        Directory.Delete(_directory, true); // "Remove my data"
+        await running.AddAsync("a", new StoredApproval("read_page", ToolClass.Read, at));
+
+        Assert.Equal(new[] { "read_page" }, (await running.ListAsync("a")).Select(a => a.Tool));
+        Assert.Equal(new[] { "read_page" }, (await new FileApprovalStore(_directory, new XorProtector()).ListAsync("a")).Select(a => a.Tool));
+    }
+
+    [Fact]
+    public async Task A_running_store_takes_the_key_another_app_made_after_a_removal()
+    {
+        var at = DateTimeOffset.Parse("2026-10-11T08:00:00Z");
+        var running = new FileApprovalStore(_directory, new XorProtector());
+        await running.AddAsync("a", new StoredApproval("add_comment", ToolClass.Write, at));
+        Directory.Delete(_directory, true);
+        await new FileApprovalStore(_directory, new XorProtector()).AddAsync("b", new StoredApproval("stamp", ToolClass.Write, at));
+        File.SetLastWriteTimeUtc(Path.Combine(_directory, FileApprovalStore.SealKeyName), DateTime.UtcNow.AddMinutes(1)); // a coarse clock would hide it
+
+        Assert.Equal(new[] { "stamp" }, (await running.ListAsync("b")).Select(a => a.Tool));
+        await running.AddAsync("a", new StoredApproval("read_page", ToolClass.Read, at));
+        Assert.Single(await new FileApprovalStore(_directory, new XorProtector()).ListAsync("a"));
+    }
+
+    [Fact]
+    public async Task Stores_that_write_for_the_first_time_together_seal_with_one_key()
+    {
+        for (var round = 0; round < 25; round++)
+        {
+            var folder = Path.Combine(_directory, "round-" + round);
+            using var start = new Barrier(6);
+            await Task.WhenAll(Enumerable.Range(0, 6).Select(i => Task.Factory.StartNew(() =>
+            {
+                var store = new FileApprovalStore(folder, new XorProtector());
+                start.SignalAndWait();
+                store.AddAsync("agent-" + i, new StoredApproval("add_comment", ToolClass.Write, DateTimeOffset.UtcNow)).GetAwaiter().GetResult();
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)));
+
+            var later = new FileApprovalStore(folder, new XorProtector());
+            for (var i = 0; i < 6; i++)
+            {
+                Assert.Single(await later.ListAsync("agent-" + i));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A_damaged_seal_key_costs_what_it_sealed_and_a_new_one_takes_its_place()
+    {
+        var at = DateTimeOffset.Parse("2026-10-11T08:00:00Z");
+        await new FileApprovalStore(_directory, new XorProtector()).AddAsync("a", new StoredApproval("add_comment", ToolClass.Write, at));
+        File.WriteAllText(Path.Combine(_directory, FileApprovalStore.SealKeyName), "damaged");
+
+        var store = new FileApprovalStore(_directory, new XorProtector());
+        Assert.Empty(await store.ListAsync("a")); // asked again
+        await store.AddAsync("a", new StoredApproval("read_page", ToolClass.Read, at));
+        Assert.Equal(new[] { "read_page" }, (await new FileApprovalStore(_directory, new XorProtector()).ListAsync("a")).Select(a => a.Tool));
+    }
+
+    [Fact]
     public async Task A_file_that_cannot_be_read_approves_nothing()
     {
         Directory.CreateDirectory(_directory);

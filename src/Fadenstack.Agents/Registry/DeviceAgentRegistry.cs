@@ -100,7 +100,8 @@ public sealed class DeviceAgentRegistry
         {
             name.Append(char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_');
         }
-        return name + ".json";
+        // Agents of several own-AI persons in one process have an entry each. No other part of the name has a dot.
+        return (entry.Person is null ? name.ToString() : name + "." + FadenstackPaths.SafeName(entry.Person)) + ".json";
     }
 }
 

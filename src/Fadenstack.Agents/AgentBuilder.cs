@@ -39,6 +39,15 @@ public sealed class AgentBuilder
 
     /// <summary>The user id of the own-AI person the agent will work for (<see cref="LocalProfileOptions.Person"/>); a server names its own user.</summary>
     internal string OwnAiUserId => Storage.FadenstackPaths.StandaloneUser(_localOptions?.Person);
+
+    private readonly List<Action<string>> _ownAiPersonChecks = new();
+
+    /// <summary>
+    /// What a module checks before an agent on the own AI is built: it is given the user id of the agent's person and throws when it cannot
+    /// work for them (<see cref="OwnAiPersonGuard"/>). At <see cref="Build"/>, so the order of the builder's calls does not matter.
+    /// </summary>
+    internal void OnOwnAiPerson(Action<string> check) => _ownAiPersonChecks.Add(check);
+
     private MachinePolicy _policy = MachinePolicy.None;
     private string? _agent;
     private IApprovalHandler _approvals = DenyAllApprovals.Instance;
@@ -603,6 +612,10 @@ public sealed class AgentBuilder
                 LocalMcp = local.LocalMcp && _policy.Mcp.AllowsAny,
                 LocalSkills = local.LocalSkills && _policy.Skills.AllowsAny,
             };
+            foreach (var check in _ownAiPersonChecks)
+            {
+                check(OwnAiUserId);
+            }
             // An endpoint's client is the agent's (disposed with it); a host's own chat client stays the host's.
             backend = new LocalAgentBackend(definition, _chatClient ?? new DirectChatClient(endpoint!), ownsChat: _chatClient is null,
                 endpoint, _endpointReport, local);

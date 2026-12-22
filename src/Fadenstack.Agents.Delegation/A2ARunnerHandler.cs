@@ -99,7 +99,7 @@ internal sealed class A2ARunnerHandler : A2A.IAgentHandler, A2A.IAgentCancellati
                 var (from, references, document) = Metadata(context.Message);
                 run = new Run(context.TaskId);
                 _runs[context.TaskId] = run;
-                run.Start(_runner, new TaskRequest(context.TaskId, context.UserText ?? "", references, from.Slug, from.Name) { Document = document },
+                run.Start(_runner, new TaskRequest(context.TaskId, context.UserText ?? "", references, from.Slug, from.Name) { Document = document, FromPerson = from.Person },
                     () => _runs.TryRemove(context.TaskId, out _));
             }
             else if (!_runs.TryGetValue(context.TaskId, out run))
@@ -187,14 +187,15 @@ internal sealed class A2ARunnerHandler : A2A.IAgentHandler, A2A.IAgentCancellati
 
     private static (FromInfo From, IReadOnlyList<string> References, string? Document) Metadata(A2A.Message message)
     {
-        var from = new FromInfo("", "");
+        var from = new FromInfo("", "", null);
         var references = new List<string>();
         string? document = null;
         if (message.Metadata is { } metadata && metadata.TryGetValue(A2AParts.MetadataKey, out var info) && info.ValueKind == JsonValueKind.Object)
         {
             if (info.TryGetProperty("from", out var party))
             {
-                from = new FromInfo(A2AParts.String(party, "slug"), A2AParts.String(party, "name"));
+                var person = A2AParts.String(party, "person");
+                from = new FromInfo(A2AParts.String(party, "slug"), A2AParts.String(party, "name"), person.Length == 0 ? null : person);
             }
             if (info.TryGetProperty("document", out var file) && file.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(file.GetString()))
             {
@@ -208,7 +209,7 @@ internal sealed class A2ARunnerHandler : A2A.IAgentHandler, A2A.IAgentCancellati
         return (from, references, document);
     }
 
-    private readonly record struct FromInfo(string Slug, string Name);
+    private readonly record struct FromInfo(string Slug, string Name, string? Person);
 
     /// <summary>One delegated task's run: the runner on a background task, and the events it tells the A2A stream.</summary>
     private sealed class Run : IDelegatedTaskChannel
