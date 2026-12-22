@@ -101,8 +101,17 @@ public sealed class ProvenanceOptions
         Backend ?? (agent.Connection == AgentConnection.Standalone ? LocalBackend : ServerProvenanceBackend.Instance);
 
     /// <summary>How often the data of <paramref name="agent"/>'s person was removed by now: taken when a call begins, for <see cref="ReportAsync"/>.</summary>
-    internal int RemovalsOf(FadenstackAgent? agent) =>
-        agent is not null && BackendFor(agent) is LocalProvenanceBackend local ? local.For(agent).Removals() : 0;
+    internal int RemovalsOf(FadenstackAgent? agent)
+    {
+        try
+        {
+            return agent is not null && BackendFor(agent) is LocalProvenanceBackend local ? local.For(agent).Removals() : 0;
+        }
+        catch (InvalidOperationException)
+        {
+            return 0; // an agent of a server that names no person: nothing is signed or kept for it
+        }
+    }
 
     /// <summary>Reports a placement of a call that began with <paramref name="removals"/> removals; a server, or an app's own backend, decides for itself what it keeps.</summary>
     internal Task ReportAsync(FadenstackAgent agent, PlacementReport report, int removals, CancellationToken cancellationToken)

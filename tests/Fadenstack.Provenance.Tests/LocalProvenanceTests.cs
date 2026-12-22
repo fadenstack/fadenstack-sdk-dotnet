@@ -600,14 +600,22 @@ public class LocalProvenanceTests : IDisposable
     }
 
     [Fact]
-    public void A_server_agents_records_are_never_signed_with_a_further_own_ai_persons_key()
+    public async Task A_server_agents_records_are_never_signed_with_an_own_ai_persons_key()
     {
         var backend = new LocalProvenanceBackend();
         using var second = AgentOf("p-2");
-        using var governed = new Gateway().Builder().Build();
+        using var unnamed = new Gateway().Builder().Build();
+        var gateway = new Gateway { Principal = Gateway.HostPrincipal };
+        using var governed = gateway.Builder().Build();
+        await governed.StartAsync();
 
-        Assert.Same(backend, backend.For(second).For(governed)); // the first one's, whichever backend is asked
-        Assert.Same(backend, backend.For(governed));
+        // The person the server signed in has a backend of their own, whichever backend is asked (ASVS 5.0 V8.2.2).
+        var own = backend.For(governed);
+        Assert.NotSame(backend, own);
+        Assert.NotSame(backend.For(second), own);
+        Assert.Same(own, backend.For(second).For(governed));
+        // A server that has named no person gets none: no own-AI person's key signs for it.
+        Assert.Throws<InvalidOperationException>(() => backend.For(unnamed));
     }
 
     [Fact]

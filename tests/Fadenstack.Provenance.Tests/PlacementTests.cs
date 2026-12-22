@@ -4,6 +4,7 @@ using Fadenstack.Agents.Sessions;
 using Fadenstack.Agents.Tests;
 using Fadenstack.Governance;
 using Fadenstack.Models;
+using Fadenstack.Storage;
 using Fadenstack.Tools;
 using Xunit;
 
@@ -26,6 +27,37 @@ public class PlacementTests
         var session = await agent.StartSessionAsync(ToolMode.Auto);
         var result = await session.SendAsync(message);
         return (session, result);
+    }
+
+    [Fact]
+    public async Task A_server_agent_on_the_device_backend_keeps_its_records_and_key_in_its_own_persons_folder()
+    {
+        var gateway = NewGateway().Calls(("call-1", "add_crm_note", Args(new { note = TestAgents.LongText }))).Says("Done.");
+        gateway.Principal = Gateway.HostPrincipal;
+        var tools = new WritingTools();
+        using var agent = TestAgents.Build(gateway, tools, o => o.UseBackend(new LocalProvenanceBackend()));
+
+        await RunAsync(agent);
+
+        var id = tools.Placed.Single().RecordId;
+        Assert.NotNull(id);
+        static bool Holds(string folder, string id) =>
+            Directory.Exists(folder) && Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Any(f => Path.GetFileName(f).Contains(id));
+        Assert.True(Holds(Path.Combine(FadenstackPaths.UserFolder("user-test"), "provenance"), id!));
+        Assert.False(Holds(Path.Combine(FadenstackPaths.UserFolder("standalone"), "provenance"), id!));
+    }
+
+    [Fact]
+    public async Task A_server_agent_on_the_device_backend_whose_server_names_no_person_keeps_nothing()
+    {
+        var gateway = NewGateway("""{"on_missing":"refuse","short_text_tokens":200}""")
+            .Calls(("call-1", "add_crm_note", Args(new { note = TestAgents.LongText }))).Says("Done.");
+        var tools = new WritingTools();
+        using var agent = TestAgents.Build(gateway, tools, o => o.UseBackend(new LocalProvenanceBackend()));
+
+        await RunAsync(agent);
+
+        Assert.DoesNotContain(tools.Placed, p => p.RecordId is not null);
     }
 
     [Fact]

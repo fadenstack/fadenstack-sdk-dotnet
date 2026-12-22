@@ -149,16 +149,18 @@ public sealed class LocalProvenanceBackend : IProvenanceBackend, IDisposable
     /// The backend of <paramref name="agent"/>'s own-AI person (<see cref="LocalProfileOptions.Person"/>): this one for the device's first
     /// person, one of their own for each further one, with that person's records and signing key. Signing, reporting and
     /// <see cref="FlushTimestampQueueAsync"/> go to it by themselves; an app asks for it to read a person's <see cref="KeptRecords"/>.
-    /// Asked by the agent, not by its profile, so it is right before the agent has started (OWASP ASVS 5.0 V8.2.2).
+    /// Asked by the agent, not by its profile, so it is right before the agent has started (OWASP ASVS 5.0 V8.2.2). An agent signed in
+    /// to a server (an app that passes this backend for it) has no own-AI person: its records and key go to the folder of the person
+    /// the server signed in, where that identity's export and removal find them, never into an own-AI person's (ASVS 5.0 V8.2.2).
     /// </summary>
+    /// <exception cref="InvalidOperationException">An agent of a server whose profile names no person (not started, or an older server).</exception>
     public LocalProvenanceBackend For(FadenstackAgent agent)
     {
         if (agent is null)
         {
             throw new ArgumentNullException(nameof(agent));
         }
-        // An agent of a server has no own-AI person: its records are the first one's, whichever person's backend is asked.
-        var userId = agent.OwnAiUserId ?? _first._userId;
+        var userId = agent.OwnAiUserId ?? ServerPerson(agent);
         if (string.Equals(userId, _userId, StringComparison.Ordinal))
         {
             return this;
@@ -175,6 +177,22 @@ public sealed class LocalProvenanceBackend : IProvenanceBackend, IDisposable
             }
             return own;
         }
+    }
+
+    /// <summary>The user id of the person a server signed in for <paramref name="agent"/>, as the SDK keeps it (its folder's id).</summary>
+    private static string ServerPerson(FadenstackAgent agent)
+    {
+        Models.AgentPrincipal? principal;
+        try
+        {
+            principal = agent.Profile.Principal;
+        }
+        catch (InvalidOperationException)
+        {
+            principal = null; // not started: no person is known yet
+        }
+        return principal?.UserId is { Length: > 0 } user ? user
+            : throw new InvalidOperationException("The agent's server has named no person yet, so its provenance records have no folder to go to.");
     }
 
     /// <summary>Where the person's signing key lies, when the app gave no signer.</summary>
