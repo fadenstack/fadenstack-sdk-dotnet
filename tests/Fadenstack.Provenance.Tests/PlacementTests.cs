@@ -43,7 +43,7 @@ public class PlacementTests
         Assert.NotNull(id);
         static bool Holds(string folder, string id) =>
             Directory.Exists(folder) && Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Any(f => Path.GetFileName(f).Contains(id));
-        Assert.True(Holds(Path.Combine(FadenstackPaths.UserFolder("user-test"), "provenance"), id!));
+        Assert.True(Holds(Path.Combine(Gateway.PersonFolder("user-test"), "provenance"), id!));
         Assert.False(Holds(Path.Combine(FadenstackPaths.UserFolder("standalone"), "provenance"), id!));
     }
 
