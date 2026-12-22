@@ -286,7 +286,7 @@ public sealed class WebSearchModule : IFadenstackModule, ICoreToolSource, IChang
     {
         var builder = new StringBuilder();
         var inTag = false;
-        foreach (var c in text ?? "")
+        foreach (var c in UntrustedContent.RemoveHidden(text))
         {
             if (c == '<')
             {
@@ -296,11 +296,6 @@ public sealed class WebSearchModule : IFadenstackModule, ICoreToolSource, IChang
             if (inTag)
             {
                 inTag = c != '>';
-                continue;
-            }
-            if (c is '\u200B' or '\u2060' or '\uFEFF' or '\u200E' or '\u200F' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069')
-                || (c >= '\uFE00' && c <= '\uFE0F'))
-            {
                 continue;
             }
             builder.Append(char.IsControl(c) || char.IsWhiteSpace(c) ? ' ' : c);

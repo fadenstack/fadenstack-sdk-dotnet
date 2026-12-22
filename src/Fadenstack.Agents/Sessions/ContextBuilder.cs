@@ -892,7 +892,7 @@ public sealed partial class ContextBuilder
                     builder.Append(' ').Append(name).Append("=\"").Append(Attr(value)).Append('"');
                 }
             }
-            var content = picture ? "[A picture the user attached earlier; it is not sent again.]" : Str(a, "content") ?? "";
+            var content = picture ? "[A picture the user attached earlier; it is not sent again.]" : UntrustedContent.Clean(Str(a, "content") ?? "");
             builder.Append(">\n").Append(Contained(content)).Append("\n</attachment>\n\n");
         }
         return builder.Append(text).ToString();
@@ -932,7 +932,15 @@ public sealed partial class ContextBuilder
     private static string Contained(string content) =>
         Regex.Replace(content, "<(/?attachment)", "&lt;$1", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    private static string Attr(string? value) => (value ?? "").Replace("&", "&amp;").Replace("\"", "&quot;").Replace("<", "&lt;");
+    /// <summary>
+    /// An attribute of the <c>&lt;attachment …&gt;</c> line. It stands outside every fence, and other people write it (a file name, a page
+    /// or document title), so it is cleaned with the same list as fenced content (<see cref="UntrustedContent.Clean"/>) and a line break
+    /// becomes a space. TS: <c>attr</c>.
+    /// </summary>
+    private static string Attr(string? value) =>
+        AttrBreaks.Replace(UntrustedContent.Clean(value ?? ""), " ").Replace("&", "&amp;").Replace("\"", "&quot;").Replace("<", "&lt;");
+
+    private static readonly Regex AttrBreaks = new("[\r\n\t\u2028\u2029]+", RegexOptions.CultureInvariant);
 
     private static string? Str(JsonElement e, string name) => ChatWire.Str(e, name);
 }

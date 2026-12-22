@@ -68,11 +68,22 @@ public class FadenYamlTests
     [InlineData("a: x\u202ey\n", "invisible")]
     [InlineData("a: x\u0007y\n", "invisible")]
     [InlineData("a: \"x\\u0007y\"\n", "invisible")]
+    [InlineData("a: x\U000E0100y\n", "invisible")]
+    [InlineData("a: x\u061Cy\n", "invisible")]
+    [InlineData("a: x\U000E0041y\n", "invisible")]
+    [InlineData("a: \u2764\uFE0F\uFE0F\n", "invisible")]
+    [InlineData("a: \uFE0F\n", "invisible")]
     [InlineData("a: \"\\q\"\n", "escape")]
     public void It_refuses(string text, string why)
     {
         var e = Assert.Throws<FadenYamlException>(() => FadenYaml.Parse(text));
         Assert.Contains(why, e.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void It_keeps_an_emojis_presentation_selector_after_the_emoji()
+    {
+        Assert.Equal("{a:\"\u2764\uFE0F ok\",b:\"\u263A\uFE0E\"}", Show(FadenYaml.Parse("a: \u2764\uFE0F ok\nb: \u263A\uFE0E\n")));
     }
 
     [Fact]
@@ -86,6 +97,25 @@ public class FadenYamlTests
         // bytes, not characters: 3-byte characters
         var wide = "a: " + new string('\u20ac', (FadenYaml.MaxBytes / 3) + 1) + "\n";
         Assert.Throws<FadenYamlException>(() => FadenYaml.Parse(wide));
+    }
+
+    [Fact]
+    public void It_reads_a_flow_value_over_many_lines_once_not_once_per_line()
+    {
+        var lines = (FadenYaml.MaxBytes - 16) / 3;
+        var open = "k: [\n" + string.Concat(Enumerable.Repeat("a,\n", lines));
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Contains("not closed", Assert.Throws<FadenYamlException>(() => FadenYaml.Parse(open)).Message);
+        var map = Assert.IsType<Dictionary<string, object?>>(FadenYaml.Parse(open + "]\nnext: 1\n"));
+        Assert.Equal(lines, Assert.IsType<List<object?>>(map["k"]).Count);
+        Assert.True(started.ElapsedMilliseconds < 2000, started.ElapsedMilliseconds + " ms"); // quadratic before
+    }
+
+    [Fact]
+    public void It_joins_the_lines_of_a_flow_value_with_a_space_and_goes_on_after_its_closing_line()
+    {
+        Assert.Equal("{k:[\"a b\",\"c d\",{x:1}],next:[1,2],last:3}", Show(FadenYaml.Parse("k: [a\n  b, 'c\n  d', {x:\n  1}]\nnext: [1,\n 2]\nlast: 3\n")));
+        Assert.Contains("followed by more text", Assert.Throws<FadenYamlException>(() => FadenYaml.Parse("k: [a,\n  b] c\n")).Message);
     }
 
     [Fact]

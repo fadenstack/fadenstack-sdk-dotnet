@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
+using Fadenstack.Agents;
 
 namespace Fadenstack.Mcp;
 
@@ -64,7 +65,8 @@ internal static class McpAddresses
 
     private static string Cut(string argument) => argument.Length > MaxArgument ? argument[..MaxArgument] + "…" : argument;
 
-    private static string Strip(string text) => new(text.Where(c => !char.IsControl(c) && char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.Format).ToArray());
+    private static string Strip(string text) =>
+        new(UntrustedContent.RemoveHidden(text).Where(c => !char.IsControl(c) && char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.Format).ToArray());
 
     /// <summary>The same address: scheme, host (every loopback name is one host), port, path without a trailing slash, query.</summary>
     public static bool SameAddress(string? a, string? b) => Key(a) is { } ka && ka == Key(b);

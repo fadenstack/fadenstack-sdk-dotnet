@@ -37,13 +37,15 @@ public sealed class Gateway
         var skillsModule = skills is null ? "false" : "true";
         ProvenancePolicy = provenancePolicy;
         Server = new FakeServer()
-            .On("GET", "/v1/agents/docs-assistant/provenance/policy", _ => ProvenancePolicy is null
+            .On("GET", "/v1/agents/docs-assistant/provenance/policy", _ => ProvenancePolicy is null || ProvenanceOffSwitch
                 ? ProvenanceOff()
+                : ProvenancePolicyDown ? ProvenanceUnavailable()
                 : FakeServer.Respond(HttpStatusCode.OK, ProvenancePolicy))
-            .On("POST", "/v1/agents/docs-assistant/provenance/records", r => ProvenancePolicy is null || ProvenanceDown
+            .On("POST", "/v1/agents/docs-assistant/provenance/records", r => ProvenancePolicy is null || ProvenanceOffSwitch
                 ? ProvenanceOff()
+                : ProvenanceDown ? ProvenanceUnavailable()
                 : FakeServer.Respond(HttpStatusCode.OK, SignedRecord(r.Json)))
-            .On("POST", "/v1/agents/docs-assistant/provenance/placements", _ => ProvenancePolicy is null
+            .On("POST", "/v1/agents/docs-assistant/provenance/placements", _ => ProvenancePolicy is null || ProvenanceOffSwitch
                 ? ProvenanceOff()
                 : FakeServer.Respond(HttpStatusCode.Accepted, new { stored = true }))
             .Json("GET", "/v1/provenance/anchors", new
@@ -224,8 +226,14 @@ public sealed class Gateway
     /// <summary>The profile's <c>local_retention</c> as JSON; null: a server that sets none.</summary>
     public string? LocalRetention { get; set; }
 
-    /// <summary>The provenance engine is down: records are not signed (503).</summary>
+    /// <summary>The provenance engine is down: records are not signed (503 <c>provenance_unavailable</c>, not <c>provenance_off</c>).</summary>
     public bool ProvenanceDown { get; set; }
+
+    /// <summary>Only the marking policy cannot be read (503): records are still signed.</summary>
+    public bool ProvenancePolicyDown { get; set; }
+
+    /// <summary>An administrator switched marking off: every provenance route answers 503 <c>provenance_off</c>, as the gateway does.</summary>
+    public bool ProvenanceOffSwitch { get; set; }
 
     /// <summary>The records the agent had signed (<c>POST .../provenance/records</c>).</summary>
     public List<Recorded> RecordRequests => Server.Requests.Where(r => r.Path.EndsWith("/provenance/records")).ToList();
@@ -236,6 +244,11 @@ public sealed class Gateway
     private static HttpResponseMessage ProvenanceOff() => FakeServer.Respond(HttpStatusCode.ServiceUnavailable, new
     {
         error = new { message = "Content provenance is not switched on here.", type = "provenance_unavailable", code = "provenance_off" },
+    });
+
+    private static HttpResponseMessage ProvenanceUnavailable() => FakeServer.Respond(HttpStatusCode.ServiceUnavailable, new
+    {
+        error = new { message = "The provenance service is not available.", type = "server_error", code = "provenance_unavailable" },
     });
 
     /// <summary>A record as the engine signs it: the request's fields, a new id, a test signature.</summary>

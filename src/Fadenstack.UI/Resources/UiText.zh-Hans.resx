@@ -524,7 +524,13 @@
     <value>已复制</value>
   </data>
   <data name="CopyRefused" xml:space="preserve">
-    <value>未复制：无法将此回答标记为人工智能生成的内容，而贵组织要求这样做。</value>
+    <value>未复制：无法将其标记为人工智能生成的内容。请稍后重试。</value>
+  </data>
+  <data name="UnmarkedNote" xml:space="preserve">
+    <value>无 AI 标记：您组织的服务器不添加 AI 标记。使用此文本时，请注明它是人工智能生成的。</value>
+  </data>
+  <data name="UnsignedNote" xml:space="preserve">
+    <value>无 AI 标记：无法对其签名。使用此文本时，请注明它是人工智能生成的。</value>
   </data>
   <data name="NotSent" xml:space="preserve">
     <value>未发送</value>
@@ -681,6 +687,18 @@
   </data>
   <data name="Notice_provenance_refused" xml:space="preserve">
     <value>未写入：无法将其标记为人工智能生成的内容</value>
+  </data>
+  <data name="Notice_provenance_off" xml:space="preserve">
+    <value>已插入，未带 AI 标记</value>
+  </data>
+  <data name="MarkingSwitchedOff" xml:space="preserve">
+    <value>您组织的服务器不添加 AI 标记。使用此文本时，请注明它是人工智能生成的。</value>
+  </data>
+  <data name="Notice_provenance_unsigned" xml:space="preserve">
+    <value>已插入，未带 AI 标记</value>
+  </data>
+  <data name="MarkingUnsigned" xml:space="preserve">
+    <value>无法对其签名。使用此文本时，请注明它是人工智能生成的。</value>
   </data>
   <data name="MarkdownPreview" xml:space="preserve">
     <value>预览</value>

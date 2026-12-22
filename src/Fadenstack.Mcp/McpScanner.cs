@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using Fadenstack.Agents;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol;
 using ModelContextProtocol.Client;
@@ -420,11 +421,11 @@ public sealed class McpScanner : IMcpScanner
     }
 
     // What a server calls itself is its own say: no control, format or line-break characters, and not long.
-    private static string Clean(string? text)
+    internal static string Clean(string? text)
     {
         if (text is null)
             return "";
-        var kept = new string(text.Where(c => !char.IsControl(c) && char.GetUnicodeCategory(c) is not (UnicodeCategory.Format or UnicodeCategory.LineSeparator
+        var kept = new string(UntrustedContent.RemoveHidden(text).Where(c => !char.IsControl(c) && char.GetUnicodeCategory(c) is not (UnicodeCategory.Format or UnicodeCategory.LineSeparator
             or UnicodeCategory.ParagraphSeparator or UnicodeCategory.OtherNotAssigned or UnicodeCategory.PrivateUse or UnicodeCategory.Surrogate)).ToArray()).Trim();
         return kept.Length > 64 ? kept[..64] : kept;
     }

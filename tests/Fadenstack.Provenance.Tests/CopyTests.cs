@@ -157,20 +157,63 @@ public class CopyTests : IDisposable
         Assert.Empty(gateway.Placements);
     }
 
-    [Fact]
-    public async Task With_the_default_policy_a_copy_goes_through_unmarked_when_the_server_cannot_sign()
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(true, null)] // a saved chat
+    [InlineData(true, "text/csv")] // a table saved as CSV: it carries no mark, its record is what makes it checkable
+    public async Task A_copy_whose_record_cannot_be_signed_is_refused_whatever_the_policy_says(bool file, string? mediaType)
     {
+        // ASVS 5.0 V16.5.3: the default policy is "record", and still nothing is copied without its signed record (0.3.5).
         var gateway = Answering(NewGateway());
         gateway.ProvenanceDown = true;
         using var agent = gateway.Builder().Use(new ProvenanceModule()).Build();
         var (session, turn) = await AskAsync(agent);
 
+        var copied = await agent.MarkCopyAsync(new AnswerCopy("Hello there.", file ? null : "<p>Hello there.</p>", session.Id, turn) { IsFile = file, MediaType = mediaType });
+
+        Assert.True(copied.Refused);
+        Assert.False(copied.MarkingOff);
+        Assert.Null(copied.RecordId);
+    }
+
+    [Fact]
+    public async Task A_copy_goes_without_its_mark_where_marking_is_switched_off_on_the_server_and_says_so()
+    {
+        var gateway = Answering(NewGateway());
+        gateway.ProvenanceOffSwitch = true;
+        using var agent = gateway.Builder().Use(new ProvenanceModule()).Build();
+        var (session, turn) = await AskAsync(agent);
+
+        var table = string.Join("\n", Enumerable.Range(0, 60).Select(i => $"row {i},{TestAgents.LongText.Substring(0, 40)}"));
+
         var copied = await agent.MarkCopyAsync(new AnswerCopy("Hello there.", "<p>Hello there.</p>", session.Id, turn));
+        var csv = await agent.MarkCopyAsync(new AnswerCopy(table, null, session.Id, turn) { IsFile = true, MediaType = "text/csv" });
 
         Assert.False(copied.Refused);
+        Assert.True(copied.MarkingOff);
         Assert.False(copied.Marked);
         Assert.Equal("<p>Hello there.</p>", copied.Html);
         Assert.Null(copied.RecordId);
+        Assert.True(csv.MarkingOff);
+        Assert.Equal(table, csv.Text);
+        Assert.Empty(gateway.Placements);
+    }
+
+    [Fact]
+    public async Task A_table_saved_as_CSV_goes_as_it_is_with_its_signed_record()
+    {
+        var gateway = Answering(NewGateway());
+        using var agent = gateway.Builder().Use(new ProvenanceModule()).Build();
+        var (session, turn) = await AskAsync(agent);
+        var table = string.Join("\n", Enumerable.Range(0, 60).Select(i => $"row {i},{TestAgents.LongText.Substring(0, 40)}"));
+
+        var csv = await agent.MarkCopyAsync(new AnswerCopy(table, null, session.Id, turn) { IsFile = true, MediaType = "text/csv" });
+
+        Assert.False(csv.Refused);
+        Assert.Equal(table, csv.Text); // nothing in it: a CSV carries no mark
+        Assert.False(csv.Marked);
+        Assert.NotNull(csv.RecordId);
+        Assert.Equal("text/csv", Assert.Single(gateway.RecordRequests).Json.GetProperty("media_type").GetString());
     }
 
     [Fact]

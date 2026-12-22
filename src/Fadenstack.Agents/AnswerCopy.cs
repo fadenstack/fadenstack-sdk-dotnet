@@ -19,6 +19,13 @@ public sealed record AnswerCopy(string Text, string? Html = null, string? Chat =
     /// <see cref="MarkedCopy.Text"/> is the file with it. <see cref="Html"/> is not used. TS: <c>file</c>.
     /// </summary>
     public bool IsFile { get; init; }
+
+    /// <summary>
+    /// For a file (<see cref="IsFile"/>): its media type, <c>text/markdown</c> when null. A file of another type (a table as
+    /// <c>text/csv</c>) carries no mark in it: <see cref="MarkedCopy.Text"/> is the file as it was given, its record is signed by its
+    /// hash, and it is refused when that record cannot be made. 0.3.5. TS: <c>mediaType</c>.
+    /// </summary>
+    public string? MediaType { get; init; }
 }
 
 /// <summary>
@@ -31,10 +38,23 @@ public sealed record AnswerCopy(string Text, string? Html = null, string? Chat =
 public sealed record MarkedCopy(string Text, string? Html, string? RecordId, bool Marked)
 {
     /// <summary>
-    /// The agent's policy refuses a copy that cannot be marked, and this one could not be: nothing is to be copied, and the
-    /// chat says so. TS: <c>refused</c>.
+    /// The copy could not get the mark it needs: nothing is to be copied, and the chat says so. A copy whose signed record cannot be
+    /// made is refused whatever the policy says (0.3.5), except where <see cref="MarkingOff"/> or <see cref="Unsigned"/> says; one
+    /// that only misses another layer is refused where the policy says so. TS: <c>refused</c>.
     /// </summary>
     public bool Refused { get; init; }
+
+    /// <summary>
+    /// Copied without the mark: the organisation switched marking off on the server the person signed in to (<c>provenance_off</c>).
+    /// An app may say so. 0.3.5. TS: <c>markingOff</c>.
+    /// </summary>
+    public bool MarkingOff { get; init; }
+
+    /// <summary>
+    /// Copied without the mark: the person's own AI, and this device could not sign the record or keep it. The person is told to say
+    /// where they use it that it is AI-generated. 0.3.5. TS: <c>unsigned</c>.
+    /// </summary>
+    public bool Unsigned { get; init; }
 
     /// <summary>Why the copy needs no mark (a short label, code, an exempt kind of edit); null when it was not exempt. TS: <c>exemptBecause</c>.</summary>
     public string? ExemptBecause { get; init; }

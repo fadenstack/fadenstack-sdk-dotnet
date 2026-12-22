@@ -251,12 +251,26 @@ public sealed record Placement
     public string? ExemptBecause { get; init; }
 
     /// <summary>
-    /// Not placed: a layer the content needs was not possible and the policy refuses (the placement a
-    /// <see cref="ProvenanceRefusedException"/> carries). Refused before signing, nothing was signed or reported for it.
+    /// Not placed: a layer the content needs was not possible and the policy refuses, or its signed record could not be made,
+    /// whatever the policy says (0.3.5; except <see cref="MarkingOff"/> and <see cref="Unsigned"/>): the placement a
+    /// <see cref="ProvenanceRefusedException"/> carries. Refused before signing, nothing was signed or reported for it.
     /// Refused after signing, because every marker of a needed layer failed to prepare (since 0.3.2), it carries the
     /// record and was reported as not written, with every layer not applied.
     /// </summary>
     public bool Refused { get; init; }
+
+    /// <summary>
+    /// Placed without the mark: the organisation switched marking off on the server the person signed in to (it answered 503
+    /// <c>provenance_off</c>). The app was told (<c>provenance_off</c>); nothing was signed or reported. 0.3.5. TS: <c>markingOff</c>.
+    /// </summary>
+    public bool MarkingOff { get; init; }
+
+    /// <summary>
+    /// Placed without the mark: the person's own AI, and this device could not sign the record or keep it (a key file it cannot read,
+    /// a full disk). The app was told (<c>provenance_unsigned</c>). With a server, or an app's own backend, such content is refused
+    /// instead. The next placement tries the device key again. 0.3.5. TS: <c>unsigned</c>.
+    /// </summary>
+    public bool Unsigned { get; init; }
 
     public string Tool { get; init; } = "";
 
@@ -283,6 +297,8 @@ public sealed record Placement
     public string Summary => Refused ? "Not written: it could not be marked as AI-generated here."
         : ExemptBecause == ExemptReasons.NotContent ? "Placed; not content for people to read."
         : Exempt ? $"Placed; no mark needed ({ExemptBecause})."
+        : MarkingOff ? "Placed; not marked: marking is switched off on the organisation's server."
+        : Unsigned ? "Placed; not marked: this device could not sign it."
         : Record is null ? "Placed; not marked: the provenance service did not answer."
         : $"Placed and marked as AI-generated (record {RecordId}).";
 

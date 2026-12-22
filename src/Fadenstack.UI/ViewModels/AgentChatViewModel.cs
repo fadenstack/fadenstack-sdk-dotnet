@@ -817,8 +817,10 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
     /// <summary>
     /// Copies an answer, or part of one, to the clipboard through the agent's marking (<see cref="FadenstackAgent.MarkCopyAsync"/>):
     /// the HTML gets its mark where the agent has the provenance module, the text stays as it is. A clipboard that takes HTML gets
-    /// both; any other gets the text. Code is exempt (recorded, not marked). When the policy refuses the copy nothing is copied.
-    /// A marking that fails on its own is not the policy: the copy goes on as it was (ASVS 5.0 V16: the agent has logged it).
+    /// both; any other gets the text. Code is exempt (recorded, not marked). When the copy cannot get the AI mark it needs, or the
+    /// marking fails on its own, nothing is copied (0.3.5: a failed marking copied the content as it was; ASVS 5.0 V16.5.3). A copy
+    /// that went without the mark, because the organisation's server adds none or the own AI's device could not sign it, says so.
+    /// An agent without the provenance module copies as it is.
     /// </summary>
     internal async Task<CopyOutcome> CopyAsync(string text, string? html, bool isCode = false, string? turn = null)
     {
@@ -829,7 +831,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            marked = new MarkedCopy(text, html, null, false);
+            return CopyOutcome.Refused;
         }
         if (marked.Refused)
         {
@@ -843,7 +845,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         {
             Clipboard.SetText(marked.Text);
         }
-        return CopyOutcome.Copied;
+        return marked.MarkingOff ? CopyOutcome.Unmarked : marked.Unsigned ? CopyOutcome.Unsigned : CopyOutcome.Copied;
     }
 
     // -- commands ------------------------------------------------------------------------------------

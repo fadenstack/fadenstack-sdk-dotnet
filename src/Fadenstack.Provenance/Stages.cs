@@ -3,6 +3,7 @@ using System.Text.Json;
 using Fadenstack.Agents;
 using Fadenstack.Chat;
 using Fadenstack.Models;
+using Fadenstack.Storage;
 using Fadenstack.Tools;
 using Microsoft.Extensions.AI;
 
@@ -31,6 +32,12 @@ internal sealed class ProvenanceState
     private ProvenancePolicy? _policy;
     private DateTimeOffset _until;
 
+    /// <summary>The rule in use is the server's (read now, or kept), not the contract's defaults.</summary>
+    private bool _known;
+
+    /// <summary>The person the rule in use is for, and how often their data had been removed by then; null before the first call.</summary>
+    private Person? _person;
+
     public ProvenanceState(ProvenanceOptions options)
     {
         Options = options;
@@ -41,46 +48,110 @@ internal sealed class ProvenanceState
     public ReceiptKeeper Receipts { get; } = new();
 
     /// <summary>
-    /// The agent's policy, tightened by the options; while the server does not answer, the last one it gave, else the
-    /// contract's default.
+    /// After <see cref="PolicyAsync"/>: the organisation's rule could not be read and none was kept for this server, so the contract's
+    /// defaults are in use; each placement says so (<c>provenance_policy_unread</c>), and the signed record stays required (056).
+    /// </summary>
+    public bool PolicyUnread { get; private set; }
+
+    /// <summary>
+    /// The agent's policy, tightened by the options. When it cannot be read: the last one this server gave, read in this run or kept on
+    /// the device for the person (<see cref="KeptPolicies"/>), never the defaults in silence; without one the defaults, and
+    /// <see cref="PolicyUnread"/>. A server whose administrator switched marking off answers <c>provenance_off</c>: no rule is
+    /// unknown then, and placements go without the mark and say so. Another person signed in, or the person's data removed: nothing
+    /// of the rule in use before is used for them.
     /// </summary>
     public async Task<ProvenancePolicy> PolicyAsync(FadenstackAgent? agent, CancellationToken cancellationToken)
     {
-        if (_policy is { } kept && DateTimeOffset.UtcNow < _until)
+        var person = Person.Of(agent);
+        if (_policy is { } kept && DateTimeOffset.UtcNow < _until && person.Equals(_person))
         {
             return kept;
         }
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (!person.Equals(_person))
+            {
+                (_policy, _known, PolicyUnread, _person) = (null, false, false, person);
+            }
             if (_policy is { } again && DateTimeOffset.UtcNow < _until)
             {
                 return again;
             }
-            ProvenancePolicy policy;
-            var fresh = false;
+            if (agent is null)
+            {
+                return Use(new ProvenancePolicy(), known: false, PolicyRetry, agent);
+            }
+            var backend = Options.BackendFor(agent);
+            // Kept per server (the agent's server and agent) and person; an agent without a server, or with the app's own backend, reads
+            // its rule where it is.
+            var server = agent.Connection == AgentConnection.Governed && Options.Backend is null && agent.ServerClient is { } client
+                ? KeptPolicies.ServerKey(client.Options, agent.Slug) : null;
             try
             {
-                policy = agent is null ? new ProvenancePolicy() : await Options.BackendFor(agent).GetPolicyAsync(agent, cancellationToken).ConfigureAwait(false);
-                fresh = agent is not null;
+                var read = await backend.GetPolicyAsync(agent, cancellationToken).ConfigureAwait(false);
+                if (server is not null && person.UserId is { } user)
+                {
+                    KeptPolicies.Keep(user, person.Removals, server, read);
+                }
+                return Use(read, known: true, PolicyKept, agent);
             }
             catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 Log.PolicyUnavailable(Log.For(agent), e.GetType().Name);
-                if (_policy is { } last)
+                // Marking switched off on the server the person signed in to: no rule to keep to.
+                if (MarkingSwitchedOff(backend, e))
                 {
-                    _until = DateTimeOffset.UtcNow + PolicyRetry;
-                    return last;
+                    return Use(new ProvenancePolicy(), known: false, PolicyRetry, agent);
                 }
-                policy = new ProvenancePolicy();
+                // Any other fault, a 404 too: the last rule this server gave, never the defaults in silence (056).
+                var known = _known ? _policy : null;
+                if (known is null && server is not null && person.UserId is { } user && KeptPolicies.Read(user, server) is { } stored)
+                {
+                    known = Options.Tighten(stored, Log.For(agent));
+                }
+                var policy = Use(known ?? new ProvenancePolicy(), known is not null, PolicyRetry, agent);
+                PolicyUnread = known is null;
+                return policy;
             }
-            _policy = Options.Tighten(policy, Log.For(agent));
-            _until = DateTimeOffset.UtcNow + (fresh ? PolicyKept : PolicyRetry);
-            return _policy;
         }
         finally
         {
             _gate.Release();
+        }
+    }
+
+    private ProvenancePolicy Use(ProvenancePolicy policy, bool known, TimeSpan kept, FadenstackAgent? agent)
+    {
+        _policy = Options.Tighten(policy, Log.For(agent));
+        (_known, PolicyUnread, _until) = (known, false, DateTimeOffset.UtcNow + kept);
+        return _policy;
+    }
+
+    /// <summary>
+    /// Whether the server the person signed in to (<see cref="ServerProvenanceBackend"/>) answered that its administrator switched marking
+    /// off: 503 with the code <c>provenance_off</c>, exactly. Any other fault, and any answer of an app's own backend, is not.
+    /// </summary>
+    internal static bool MarkingSwitchedOff(IProvenanceBackend backend, Exception error) =>
+        backend is ServerProvenanceBackend && error is FadenstackApiException { Status: System.Net.HttpStatusCode.ServiceUnavailable, Code: "provenance_off" };
+
+    /// <summary>The person signed in (tenant and user, as the SDK keeps them), and how often their data was removed so far.</summary>
+    private sealed record Person(string Key, string? UserId, int Removals)
+    {
+        public static Person Of(FadenstackAgent? agent)
+        {
+            AgentPrincipal? principal = null;
+            try
+            {
+                principal = agent?.Profile.Principal;
+            }
+            catch (InvalidOperationException)
+            {
+                // not started: no person is known yet
+            }
+            return principal is { UserId.Length: > 0 }
+                ? new Person(principal.TenantId + "\n" + principal.UserId, principal.UserId, ChatRemovals.Count(FadenstackPaths.UserFolder(principal.UserId), null))
+                : new Person("", null, 0);
         }
     }
 }

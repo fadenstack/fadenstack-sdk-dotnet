@@ -248,6 +248,7 @@ internal static class DataExport
             "mcp" when parts.Length == 2 && IsLog(name, "audit.jsonl") => Kind.Copy,
             "provenance" when parts.Length == 3 && parts[1] == "records" && name.EndsWith(".json", StringComparison.Ordinal) => Kind.Copy,
             "provenance" when parts.Length == 2 && IsLog(name, "placements.jsonl") => Kind.Copy,
+            "provenance" when relative == "provenance/policies.json" => Kind.Copy, // the marking rule each server gave last (0.3.5)
             _ => Kind.Unknown,
         };
     }

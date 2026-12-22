@@ -94,7 +94,18 @@ public class SkillValidatorTests
     public static TheoryData<int> InvisibleCharacters() => new()
     {
         0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF, 0x202A, 0x202B, 0x202C, 0x202D, 0x202E, 0x2066, 0x2067, 0x2068, 0x2069, 0x200E, 0x00AD, 0xE0041,
+        0x061C, 0x180E, 0x2061, 0xFE00, 0xE0100, 0xE01EF,
     };
+
+    [Fact]
+    public void An_emojis_presentation_selector_after_the_emoji_is_kept_and_one_on_its_own_or_a_second_is_refused()
+    {
+        Assert.True(Check(Good with { Description = "Reviews contracts \u2764\uFE0F and \u263A\uFE0E." }).Ok);
+        foreach (var text in new[] { "\uFE0FReviews contracts.", "Reviews \u2764\uFE0F\uFE0F contracts.", "Reviews \u200B\uFE0F contracts.", "Reviews \uFE0F contracts." })
+        {
+            Assert.False(Check(Good with { Description = text }).Ok, text);
+        }
+    }
 
     [Theory]
     [MemberData(nameof(InvisibleCharacters))]

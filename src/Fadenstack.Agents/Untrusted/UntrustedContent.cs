@@ -46,10 +46,55 @@ public static class UntrustedContent
     }
 
     /// <summary>
-    /// The characters that hide text from people (zero-width, bidi controls, the Unicode tag block) and stray control characters
-    /// removed; everything else stays. Line breaks and tabs stay. TS: <c>cleanUntrusted</c>.
+    /// The characters that hide text from people, or carry it unseen: the zero-width space (U+200B), the word joiner and the
+    /// invisible operators (U+2060-2064), the byte order mark (U+FEFF), the direction marks and controls (U+061C, U+200E, U+200F,
+    /// U+202A-202E, U+2066-2069), the soft hyphen (U+00AD), the Mongolian vowel separator (U+180E), the combining grapheme joiner
+    /// (U+034F), the interlinear annotation characters (U+FFF9-FFFB), the variation selectors (U+FE00-FE0F, U+E0100-E01EF) and the
+    /// tag block (U+E0000-E007F). And a surrogate half without its pair (U+D800-DFFF): two halves around a hidden character would join
+    /// into a tag character once that one went, so they go in the same pass (a pair is read as one code point first). The zero-width
+    /// non-joiner and joiner (U+200C, U+200D) are not in it: Persian, Indic scripts and emoji need them. In order: <see cref="IsHidden"/> stops at the first range above the code point. The TypeScript SDK has the
+    /// same list (<c>isHiddenCodePoint</c>). ASVS 5.0 V1.2.
     /// </summary>
-    public static string Clean(string text)
+    private static readonly (int From, int To)[] HiddenRanges =
+    {
+        (0x00AD, 0x00AD), (0x034F, 0x034F), (0x061C, 0x061C), (0x180E, 0x180E), (0x200B, 0x200B), (0x200E, 0x200F), (0x202A, 0x202E),
+        (0x2060, 0x2064), (0x2066, 0x2069), (0xD800, 0xDFFF), (0xFE00, 0xFE0F), (0xFEFF, 0xFEFF), (0xFFF9, 0xFFFB), (0xE0000, 0xE007F), (0xE0100, 0xE01EF),
+    };
+
+    /// <summary>
+    /// Whether <paramref name="codePoint"/> is one that hides text from people: zero width, direction controls, variation selectors,
+    /// the tag block and more (the list is at <c>HiddenRanges</c> in the source). 0.3.5. TS: <c>isHiddenCodePoint</c>.
+    /// </summary>
+    public static bool IsHidden(int codePoint)
+    {
+        foreach (var (from, to) in HiddenRanges)
+        {
+            if (codePoint < from)
+            {
+                return false;
+            }
+            if (codePoint <= to)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// <paramref name="text"/> without the characters that hide text from people (<see cref="IsHidden"/>); everything else stays,
+    /// control characters too. 0.3.5. TS: <c>removeHidden</c>.
+    /// </summary>
+    public static string RemoveHidden(string? text) => Keep(text, keepControl: true);
+
+    /// <summary>
+    /// The characters that hide text from people (<see cref="IsHidden"/>: zero width, direction controls, variation selectors, the
+    /// Unicode tag block and more) and stray control characters removed; everything else stays. Line breaks and tabs stay. TS:
+    /// <c>cleanUntrusted</c>.
+    /// </summary>
+    public static string Clean(string text) => Keep(text, keepControl: false);
+
+    private static string Keep(string? text, bool keepControl)
     {
         if (text is null)
         {
@@ -61,18 +106,14 @@ public static class UntrustedContent
             var c = text[i];
             if (char.IsHighSurrogate(c) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
             {
-                var code = char.ConvertToUtf32(c, text[i + 1]);
-                if (code is >= 0xE0000 and <= 0xE007F)
+                if (!IsHidden(char.ConvertToUtf32(c, text[i + 1])))
                 {
-                    i++; // the Unicode tag block: invisible text
-                    continue;
+                    builder.Append(c).Append(text[i + 1]);
                 }
-                builder.Append(c).Append(text[i + 1]);
                 i++;
                 continue;
             }
-            if (c is '\u200B' or '\u2060' or '\uFEFF' or '\u200E' or '\u200F' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069')
-                || (char.IsControl(c) && c is not ('\n' or '\r' or '\t')))
+            if (IsHidden(c) || (!keepControl && char.IsControl(c) && c is not ('\n' or '\r' or '\t')))
             {
                 continue;
             }

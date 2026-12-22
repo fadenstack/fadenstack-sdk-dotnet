@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Fadenstack.Agents;
 
 namespace Fadenstack.Skills;
 
@@ -44,19 +45,40 @@ internal static class FadenYaml
 
     private static FadenYamlException Deep() => new("The YAML nests more than " + MaxDepth.ToString(CultureInfo.InvariantCulture) + " levels deep.");
 
+    /// <summary>
+    /// Refuses control characters (tab and line breaks kept), the SDK's hidden characters (<see cref="UntrustedContent.IsHidden"/>) and
+    /// the zero-width non-joiner and joiner. A byte order mark at the start, and an emoji's presentation selector (U+FE0E, U+FE0F) right
+    /// after a character that is seen (not a space), are kept. TS: the same check.
+    /// </summary>
     private static void CheckCharacters(string text)
     {
+        int? previous = null;
         for (var i = 0; i < text.Length; i++)
         {
-            var c = text[i];
-            var invisible = (c < ' ' && c != '\t' && c != '\n' && c != '\r') || c == '\u007f' || (c >= '\u0080' && c <= '\u009f')
-                || (c >= (char)0x200b && c <= (char)0x200f) || (c >= (char)0x202a && c <= (char)0x202e) || (c >= (char)0x2060 && c <= (char)0x2064)
-                || (c >= (char)0x2066 && c <= (char)0x2069) || c == (char)0x00ad || (c == (char)0xfeff && i > 0);
+            int c = text[i];
+            var at = i;
+            if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+            {
+                c = char.ConvertToUtf32(text[i], text[i + 1]);
+                i++;
+            }
+            var invisible = IsControlOrHidden(c, previous) && !(c == 0xFEFF && at == 0);
+            previous = c;
             if (invisible)
             {
                 throw new FadenYamlException("The YAML holds a control or invisible character.");
             }
         }
+    }
+
+    private static bool IsControlOrHidden(int c, int? previous)
+    {
+        if (c is 0xFE0E or 0xFE0F && previous is int p && p > 0x20 && !IsControlOrHidden(p, null))
+        {
+            return false;
+        }
+        return (c < 0x20 && c != '\t' && c != '\n' && c != '\r') || c == 0x7F || (c >= 0x80 && c <= 0x9F)
+            || UntrustedContent.IsHidden(c) || c == 0x200C || c == 0x200D;
     }
 
     private readonly struct Line
@@ -318,26 +340,39 @@ internal static class FadenYaml
             }
             if (text[0] == '[' || text[0] == '{')
             {
-                var source = text;
-                while (true)
+                // A flow value may go on over the next lines; it takes them as it needs them, each after a space, and reads nothing
+                // twice (starting over with each added line took quadratic time). ends: where the line text and each added line end.
+                var ends = new List<int> { text.Length };
+                var next = _pos;
+                var flow = new Flow(text, () =>
                 {
-                    try
+                    if (next >= _lines.Count)
                     {
-                        var flow = new Flow(source);
-                        var value = flow.Value(depth);
-                        flow.End();
-                        return value;
+                        return null;
                     }
-                    catch (EndOfFlow) when (_pos < _lines.Count)
-                    {
-                        source += " " + _lines[_pos].Text;
-                        _pos++;
-                    }
-                    catch (EndOfFlow)
-                    {
-                        throw new FadenYamlException("A bracket in the YAML is not closed.");
-                    }
+                    var added = _lines[next++].Text;
+                    ends.Add(ends[ends.Count - 1] + 1 + added.Length);
+                    return added;
+                });
+                object? value;
+                try
+                {
+                    value = flow.Value(depth);
                 }
+                catch (EndOfFlow)
+                {
+                    throw new FadenYamlException("A bracket in the YAML is not closed.");
+                }
+                // The value ends on the line where its bracket closes: that line takes nothing after it, and the lines read past it are
+                // not used.
+                var line = 0;
+                while (ends[line] < flow.Position)
+                {
+                    line++;
+                }
+                flow.End(ends[line]);
+                _pos += line;
+                return value;
             }
             if (text[0] == '"' || text[0] == '\'')
             {
@@ -389,10 +424,18 @@ internal static class FadenYaml
     }
 
     /// <summary>The index of the quote that closes the one at <paramref name="start"/>; -1 when there is none.</summary>
-    private static int QuoteEnd(string text, int start)
+    private static int QuoteEnd(string text, int start) => QuoteScan(text, start, start + 1).End;
+
+    /// <summary>
+    /// Looks for the end of the quoted scalar that starts at <paramref name="start"/>, from <paramref name="from"/> on: End is its
+    /// closing quote, or -1 when the text ends first; Next is where to go on once more text is added (past an escaped character, so
+    /// nothing is read twice).
+    /// </summary>
+    private static (int End, int Next) QuoteScan(string text, int start, int from)
     {
         var quote = text[start];
-        for (var i = start + 1; i < text.Length; i++)
+        var i = from;
+        for (; i < text.Length; i++)
         {
             if (quote == '"' && text[i] == '\\')
             {
@@ -405,10 +448,10 @@ internal static class FadenYaml
                     i++; // '' is a quote in a single-quoted scalar
                     continue;
                 }
-                return i;
+                return (i, i + 1);
             }
         }
-        return -1;
+        return (-1, i);
     }
 
     private static string Quoted(string token)
@@ -534,21 +577,73 @@ internal static class FadenYaml
     {
     }
 
-    /// <summary>A flow collection (<c>[a, b]</c>, <c>{k: v}</c>) in one string.</summary>
+    /// <summary>
+    /// A flow collection (<c>[a, b]</c>, <c>{k: v}</c>). Where its text ends inside it, <c>more</c> gives the next line, which comes after
+    /// a space; null: there is none. The text read so far is never read again. TS: the same reader.
+    /// </summary>
     private sealed class Flow
     {
-        private readonly string _text;
+        private readonly Func<string?> _more;
+        private string _text;
         private int _at;
 
-        public Flow(string text) => _text = text;
+        public Flow(string text, Func<string?> more)
+        {
+            _text = text;
+            _more = more;
+        }
 
-        public void End()
+        /// <summary>Where the value read so far ends.</summary>
+        public int Position => _at;
+
+        /// <summary>Nothing but spaces and tabs may follow the value up to <paramref name="limit"/>, the end of its line.</summary>
+        public void End(int limit)
         {
             Space();
-            if (_at < _text.Length)
+            if (_at < limit)
             {
                 throw new FadenYamlException("A flow value in the YAML is followed by more text.");
             }
+        }
+
+        /// <summary>
+        /// Adds the next lines, at least as much text as there is already (so the text is copied a bounded number of times), or all that
+        /// are left; false when none is left.
+        /// </summary>
+        private bool Grow()
+        {
+            var added = new StringBuilder();
+            var want = Math.Max(_text.Length, 64);
+            while (added.Length < want)
+            {
+                var line = _more();
+                if (line is null)
+                {
+                    break;
+                }
+                added.Append(' ').Append(line);
+            }
+            if (added.Length == 0)
+            {
+                return false;
+            }
+            _text += added.ToString();
+            return true;
+        }
+
+        /// <summary>Skips spaces and tabs; at the end of the text it adds lines first. Then false when the text has ended.</summary>
+        private bool SpaceOrMore()
+        {
+            Space();
+            while (_at >= _text.Length)
+            {
+                if (!Grow())
+                {
+                    return false;
+                }
+                Space();
+            }
+            return true;
         }
 
         private void Space()
@@ -565,8 +660,7 @@ internal static class FadenYaml
             {
                 throw Deep();
             }
-            Space();
-            if (_at >= _text.Length)
+            if (!SpaceOrMore())
             {
                 throw new EndOfFlow();
             }
@@ -577,8 +671,7 @@ internal static class FadenYaml
                 var list = new List<object?>();
                 while (true)
                 {
-                    Space();
-                    if (_at >= _text.Length)
+                    if (!SpaceOrMore())
                     {
                         throw new EndOfFlow();
                     }
@@ -597,8 +690,7 @@ internal static class FadenYaml
                 var map = new Dictionary<string, object?>(StringComparer.Ordinal);
                 while (true)
                 {
-                    Space();
-                    if (_at >= _text.Length)
+                    if (!SpaceOrMore())
                     {
                         throw new EndOfFlow();
                     }
@@ -608,8 +700,7 @@ internal static class FadenYaml
                         return map;
                     }
                     var key = Value(depth + 1) as string ?? throw new FadenYamlException("A key in a flow map of the YAML is not text.");
-                    Space();
-                    if (_at < _text.Length && _text[_at] == ':')
+                    if (SpaceOrMore() && _text[_at] == ':')
                     {
                         _at++;
                         map[key] = Value(depth + 1);
@@ -623,20 +714,32 @@ internal static class FadenYaml
             }
             if (c == '"' || c == '\'')
             {
-                var end = QuoteEnd(_text, _at);
-                if (end < 0)
+                var scan = QuoteScan(_text, _at, _at + 1);
+                while (scan.End < 0)
                 {
-                    throw new EndOfFlow();
+                    if (!Grow())
+                    {
+                        throw new EndOfFlow();
+                    }
+                    scan = QuoteScan(_text, _at, scan.Next);
                 }
-                var token = _text.Substring(_at, end + 1 - _at);
-                _at = end + 1;
+                var token = _text.Substring(_at, scan.End + 1 - _at);
+                _at = scan.End + 1;
                 return Quoted(token);
             }
             var start = _at;
-            while (_at < _text.Length && _text[_at] != ',' && _text[_at] != ']' && _text[_at] != '}'
-                && !(_text[_at] == ':' && (_at + 1 == _text.Length || _text[_at + 1] == ' ' || _text[_at + 1] == ',' || _text[_at + 1] == ']' || _text[_at + 1] == '}')))
+            while (true)
             {
-                _at++;
+                while (_at < _text.Length && _text[_at] != ',' && _text[_at] != ']' && _text[_at] != '}'
+                    && !(_text[_at] == ':' && (_at + 1 == _text.Length || _text[_at + 1] == ' ' || _text[_at + 1] == ',' || _text[_at + 1] == ']' || _text[_at + 1] == '}')))
+                {
+                    _at++;
+                }
+                // a scalar at the end of the text goes on in the next line (a ":" there ends it: the next line comes after a space)
+                if (_at < _text.Length || !Grow())
+                {
+                    break;
+                }
             }
             var plain = _text.Substring(start, _at - start).Trim();
             if (plain.Length == 0)
@@ -649,8 +752,7 @@ internal static class FadenYaml
 
         private void Separator(char close)
         {
-            Space();
-            if (_at >= _text.Length)
+            if (!SpaceOrMore())
             {
                 throw new EndOfFlow();
             }

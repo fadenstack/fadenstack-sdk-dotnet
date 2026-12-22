@@ -13,6 +13,14 @@ namespace Fadenstack.UI.ViewModels;
 internal enum CopyOutcome
 {
     Copied,
+
+    /// <summary>On the clipboard without its AI mark: the organisation's server adds none (<c>provenance_off</c>). 0.3.5.</summary>
+    Unmarked,
+
+    /// <summary>On the clipboard without its AI mark: the own AI's device could not sign it (<c>provenance_unsigned</c>). 0.3.5.</summary>
+    Unsigned,
+
+    /// <summary>It could not get its AI mark, or the marking failed: nothing was copied.</summary>
     Refused,
 }
 
@@ -176,8 +184,8 @@ public sealed class TurnViewModel : ObservableObject
     public IRelayCommand CopyCommand { get; }
 
     /// <summary>
-    /// What the last copy said, for a few seconds: "Copied", or, when the agent's policy refused it, "Not copied: this answer could
-    /// not be marked as AI-generated, and your organisation requires it."; empty otherwise.
+    /// What the last copy said, for a few seconds: "Copied"; when it could not get its AI mark, "Not copied: ..."; when it went without
+    /// the mark (the organisation's server adds none, or the own AI's device could not sign it) a note that stays longer; empty otherwise.
     /// </summary>
     public string CopyStatus
     {
@@ -324,8 +332,18 @@ public sealed class TurnViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Notices the app gets (the agent's event, the transcript) that the panel does not show: <c>provenance_policy_unread</c>, the
+    /// organisation's marking rule could not be read and none was kept. Content still goes only with its signed record. 0.3.5.
+    /// </summary>
+    private static readonly HashSet<string> HiddenNotices = new(StringComparer.Ordinal) { "provenance_policy_unread" };
+
     internal void AddNotice(GovernanceNotice notice)
     {
+        if (HiddenNotices.Contains(notice.Outcome))
+        {
+            return;
+        }
         if (notice.Outcome == "prompt_blocked")
         {
             State = TurnState.Blocked;
@@ -336,6 +354,10 @@ public sealed class TurnViewModel : ObservableObject
 
     internal void AddRestoredNotice(GovernanceNotice notice)
     {
+        if (HiddenNotices.Contains(notice.Outcome))
+        {
+            return;
+        }
         _unanswered |= notice.Outcome == "empty_answer";
         Parts.Add(NoticePart.From(notice, _strings));
     }
@@ -465,6 +487,9 @@ public sealed class TurnViewModel : ObservableObject
 
     private const int CopyStatusMilliseconds = 3000;
 
+    /// <summary>How long the note after a copy without its AI mark stays: a sentence to read, not a tick (TS: <c>UNMARKED_NOTE_MS</c>).</summary>
+    internal const int UnmarkedNoteMilliseconds = 12_000;
+
     private async Task CopyAsync()
     {
         if (_chat is null)
@@ -473,14 +498,20 @@ public sealed class TurnViewModel : ObservableObject
         }
         var text = AnswerText;
         var outcome = await _chat.CopyAsync(text, Markdown.MarkdownSerializer.MarkdownToHtml(text), false, Id).ConfigureAwait(true);
-        CopyStatus = outcome == CopyOutcome.Copied ? _strings.Copied : _strings.CopyRefused;
-        _ = ClearCopyStatusAsync(++_copyCount);
+        CopyStatus = outcome switch
+        {
+            CopyOutcome.Copied => _strings.Copied,
+            CopyOutcome.Unmarked => _strings.UnmarkedNote,
+            CopyOutcome.Unsigned => _strings.UnsignedNote,
+            _ => _strings.CopyRefused,
+        };
+        _ = ClearCopyStatusAsync(++_copyCount, outcome is CopyOutcome.Unmarked or CopyOutcome.Unsigned ? UnmarkedNoteMilliseconds : CopyStatusMilliseconds);
     }
 
     /// <summary>Clears the line after a few seconds, unless another copy has said something since; the command is free again meanwhile.</summary>
-    private async Task ClearCopyStatusAsync(int count)
+    private async Task ClearCopyStatusAsync(int count, int milliseconds)
     {
-        await Task.Delay(CopyStatusMilliseconds).ConfigureAwait(true);
+        await Task.Delay(milliseconds).ConfigureAwait(true);
         if (count == _copyCount)
         {
             CopyStatus = "";
