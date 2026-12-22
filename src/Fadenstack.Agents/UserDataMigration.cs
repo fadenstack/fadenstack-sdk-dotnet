@@ -18,7 +18,7 @@ internal static class UserDataMigration
     /// <summary>Moves them for <paramref name="userId"/>, and logs the result (folder count or failure kind; never the user or a path).</summary>
     internal static void Adopt(string userId, ILogger logger)
     {
-        if (string.Equals(userId, LocalAgentBackend.StandaloneId, StringComparison.Ordinal))
+        if (FadenstackPaths.IsStandaloneUser(userId))
         {
             return;
         }
@@ -26,9 +26,8 @@ internal static class UserDataMigration
         {
             var legacy = Folders.Select(f => Path.Combine(FadenstackPaths.DataRoot, f)).Where(Directory.Exists).ToList();
             var users = Path.Combine(FadenstackPaths.DataRoot, "users");
-            var standalone = Path.GetFileName(FadenstackPaths.UserFolder(LocalAgentBackend.StandaloneId));
             if (legacy.Count == 0 || (Directory.Exists(users)
-                && Directory.EnumerateDirectories(users).Any(d => !string.Equals(Path.GetFileName(d), standalone, StringComparison.Ordinal))))
+                && Directory.EnumerateDirectories(users).Any(d => !FadenstackPaths.IsStandaloneFolder(Path.GetFileName(d)))))
             {
                 return;
             }

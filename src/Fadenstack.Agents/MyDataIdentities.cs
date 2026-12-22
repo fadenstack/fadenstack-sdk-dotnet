@@ -20,6 +20,9 @@ public sealed record MyDataIdentity
     /// <summary>The person's own AI (standalone mode): the folder of this OS account's own AI.</summary>
     public bool IsOwnAi { get; init; }
 
+    /// <summary>Which own-AI person it is (<see cref="LocalProfileOptions.Person"/>), so the app can show its own name for it; null for the first one and for a server's.</summary>
+    public string? Person { get; init; }
+
     /// <summary>
     /// The server the identity uses, as an app on 0.3.1 or later recorded it (the address the app connects to; a host forgets that
     /// identity's kept sign-in with it, <see cref="Auth.AgentTokenProvider.ForgetAsync"/>). Null for the own AI and for older data.
@@ -93,10 +96,11 @@ internal static class MyDataIdentities
                 continue; // this app never ran for that identity
             }
             var (server, lastSeen) = MyDataApps.Recorded(folder, thisApp);
-            var isOwnAi = string.Equals(name, FadenstackPaths.StandaloneUserId, StringComparison.Ordinal);
+            var isOwnAi = FadenstackPaths.IsStandaloneFolder(name);
             list.Add(new MyDataIdentity(name)
             {
                 IsOwnAi = isOwnAi,
+                Person = isOwnAi && name.Length > FadenstackPaths.StandaloneUserId.Length ? name.Substring(FadenstackPaths.StandaloneUserId.Length + 1) : null,
                 Server = isOwnAi ? null : server,
                 Chats = MyDataApps.Chats(folder, scope == DataScope.ThisApp ? ownAgents : null),
                 LastSeen = lastSeen ?? MyDataApps.LastWrite(folder),

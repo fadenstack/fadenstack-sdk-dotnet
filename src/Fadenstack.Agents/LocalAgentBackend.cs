@@ -19,6 +19,14 @@ public sealed record LocalProfileOptions
 
     /// <summary>Whether the model sees pictures, when the person says so; else the endpoint check's word, else unknown.</summary>
     public bool? Vision { get; init; }
+
+    /// <summary>
+    /// Which own-AI person of this device the agent works for, when the app keeps several apart (the desktop's profiles): lower-case
+    /// letters, digits and hyphens, at most 64, never a name or an address. Everything the SDK keeps for the person (chats, approvals,
+    /// the record of tool calls, preferences, skills, web search, the app's person folders) then lies in a folder of its own, and
+    /// "Remove my data" and the export reach only that one. Null: the device's first own-AI person, as before.
+    /// </summary>
+    public string? Person { get; init; }
 }
 
 /// <summary>
@@ -39,6 +47,10 @@ internal sealed class LocalAgentBackend : IAgentBackend
     private readonly EndpointReport? _report;
     private readonly LocalProfileOptions _options;
     private readonly object _languageLock = new();
+    private readonly string _userId;
+
+    /// <summary>The own-AI person's user id, known from the start (the profile names it only once the agent has started).</summary>
+    internal string UserId => _userId;
 
     public LocalAgentBackend(AgentDefinition definition, IChatClient chat, bool ownsChat, ModelEndpoint? endpoint,
         EndpointReport? report, LocalProfileOptions? options)
@@ -49,6 +61,13 @@ internal sealed class LocalAgentBackend : IAgentBackend
         _endpoint = endpoint;
         _report = report;
         _options = options ?? new LocalProfileOptions();
+        if (_options.Person is { } person && (person.Length is 0 or > 64 || !person.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-')
+            || FadenstackPaths.SafeName(person) != person))
+        {
+            throw new ArgumentException("A person is named by lower-case letters, digits and hyphens, at most 64, and by no device name of Windows (con, nul).",
+                nameof(options));
+        }
+        _userId = FadenstackPaths.StandaloneUser(_options.Person);
     }
 
     /// <summary>
@@ -151,7 +170,7 @@ internal sealed class LocalAgentBackend : IAgentBackend
             Edition = StandaloneId,
             Features = new List<string>(), // no grants, no Bypass, no dispatch check
             User = new UserSettings { Language = ReadLanguage() },
-            Principal = new AgentPrincipal { TenantId = StandaloneId, UserId = StandaloneId, AgentId = _definition.Slug },
+            Principal = new AgentPrincipal { TenantId = StandaloneId, UserId = _userId, AgentId = _definition.Slug },
         };
     }
 
@@ -163,7 +182,7 @@ internal sealed class LocalAgentBackend : IAgentBackend
 
     // ---- the user's language: on the device, in the standalone folder ----
 
-    private static string LanguageFile => Path.Combine(FadenstackPaths.User(StandaloneId), "language");
+    private string LanguageFile => Path.Combine(FadenstackPaths.User(_userId), "language");
 
     private string? ReadLanguage()
     {

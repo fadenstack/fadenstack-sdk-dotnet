@@ -198,7 +198,16 @@ public sealed class LocalMcpModule : IFadenstackModule, IChangingToolSource, ICo
         }
     }
 
-    public void Configure(AgentBuilder builder) => builder.AddToolSource(this);
+    private AgentBuilder? _builder;
+
+    public void Configure(AgentBuilder builder)
+    {
+        _builder = builder;
+        builder.AddToolSource(this);
+    }
+
+    /// <summary>The user id of the own-AI person the module's agent works for (<see cref="LocalProfileOptions.Person"/>); the device's first one's while it joined none.</summary>
+    internal string OwnAiUserId => _builder?.OwnAiUserId ?? LocalAgentBackend.StandaloneId;
 
     public async Task<IReadOnlyList<AgentTool>> GetToolsAsync(AgentContext context, CancellationToken cancellationToken)
     {

@@ -56,10 +56,16 @@ public sealed record LocalProvenanceOptions
     /// </summary>
     public string Provider { get; init; } = "standalone";
 
-    /// <summary>The signer; the installation's (a key per OS user, kept by the OS key store) when null.</summary>
+    /// <summary>
+    /// The signer; the installation's (a key per OS user and own-AI person, kept by the OS key store) when null. One the app gives signs for
+    /// every own-AI person this is used for.
+    /// </summary>
     public DeviceSigner? Signer { get; init; }
 
-    /// <summary>Where the records, the queue and the placement log go; the standalone user's <c>provenance</c> folder when null.</summary>
+    /// <summary>
+    /// Where the records, the queue and the placement log go; the <c>provenance</c> folder of the agent's own-AI person when null. In a folder
+    /// the app gives, a further person's (<see cref="LocalProfileOptions.Person"/>) go into one of their own below it.
+    /// </summary>
     public string? Folder { get; init; }
 
     /// <summary>The largest the placement log grows before it rotates.</summary>
@@ -100,8 +106,13 @@ public sealed class LocalProvenanceBackend : IProvenanceBackend, IDisposable
     public const string DeviceClockTime = "device-clock";
 
     private const string SourceTypes = "http://cv.iptc.org/newscodes/digitalsourcetype/";
-    private const string StandaloneId = "standalone";
 
+    /// <summary>The own-AI person the records and the signing key are kept for; fixed, so a key is never read for one and used for another.</summary>
+    private readonly string _userId;
+
+    /// <summary>The device's further own-AI persons' backends by user id, made when an agent of theirs is first seen; held by the first one's.</summary>
+    private readonly Dictionary<string, LocalProvenanceBackend> _persons = new(StringComparer.Ordinal);
+    private readonly LocalProvenanceBackend _first;
     private readonly LocalProvenanceOptions _options;
     private readonly Lazy<DeviceSigner> _signer;
     private readonly Lazy<HttpClient> _http;
@@ -109,12 +120,17 @@ public sealed class LocalProvenanceBackend : IProvenanceBackend, IDisposable
     private readonly SemaphoreSlim _queueGate = new(1, 1);
     private ILogger _logger;
 
-    public LocalProvenanceBackend(LocalProvenanceOptions? options = null)
+    public LocalProvenanceBackend(LocalProvenanceOptions? options = null) : this(options, LocalAgentBackend.StandaloneId, null)
     {
+    }
+
+    private LocalProvenanceBackend(LocalProvenanceOptions? options, string userId, LocalProvenanceBackend? first)
+    {
+        _userId = userId;
+        _first = first ?? this;
         _options = options ?? new LocalProvenanceOptions();
         _logger = _options.Logger ?? NullLogger.Instance;
-        _signer = new Lazy<DeviceSigner>(() => _options.Signer ?? DeviceSigner.ForInstallation(
-            Path.Combine(FadenstackPaths.User(StandaloneId, "keys"), "provenance-signing.key"), SecretProtection.Default));
+        _signer = new Lazy<DeviceSigner>(() => _options.Signer ?? DeviceSigner.ForInstallation(SignerFile, SecretProtection.Default));
         _http = new Lazy<HttpClient>(() => _options.Handler is { } handler
             ? new HttpClient(handler, disposeHandler: false)
             : new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }));
@@ -122,12 +138,48 @@ public sealed class LocalProvenanceBackend : IProvenanceBackend, IDisposable
 
     public LocalProvenanceOptions Options => _options;
 
+    /// <summary>
+    /// The backend of <paramref name="agent"/>'s own-AI person (<see cref="LocalProfileOptions.Person"/>): this one for the device's first
+    /// person, one of their own for each further one, with that person's records and signing key. Signing, reporting and
+    /// <see cref="FlushTimestampQueueAsync"/> go to it by themselves; an app asks for it to read a person's <see cref="KeptRecords"/>.
+    /// Asked by the agent, not by its profile, so it is right before the agent has started (OWASP ASVS 5.0 V8.2.2).
+    /// </summary>
+    public LocalProvenanceBackend For(FadenstackAgent agent)
+    {
+        if (agent is null)
+        {
+            throw new ArgumentNullException(nameof(agent));
+        }
+        var userId = agent.OwnAiUserId ?? _userId;
+        if (string.Equals(userId, _userId, StringComparison.Ordinal))
+        {
+            return this;
+        }
+        if (!ReferenceEquals(_first, this))
+        {
+            return _first.For(agent);
+        }
+        lock (_persons)
+        {
+            if (!_persons.TryGetValue(userId, out var own))
+            {
+                _persons[userId] = own = new LocalProvenanceBackend(_options, userId, this);
+            }
+            return own;
+        }
+    }
+
+    /// <summary>Where the person's signing key lies, when the app gave no signer.</summary>
+    internal string SignerFile => Path.Combine(FadenstackPaths.User(_userId, "keys"), "provenance-signing.key");
+
     /// <summary>The device's signer (made, or read from the OS key store, on first use).</summary>
     public DeviceSigner Signer => _signer.Value;
 
     private DateTimeOffset Now => _options.Clock?.Invoke() ?? DateTimeOffset.UtcNow;
 
-    private string Folder => _options.Folder ?? FadenstackPaths.User(StandaloneId, "provenance");
+    // A folder the app chose holds the first person's records; a further person's go below it, under the name of their own folder.
+    private string Folder => _options.Folder is not { } chosen ? FadenstackPaths.User(_userId, "provenance")
+        : ReferenceEquals(_first, this) ? chosen : Path.Combine(chosen, Path.GetFileName(FadenstackPaths.UserFolder(_userId)));
 
     private string RecordsFolder => Path.Combine(Folder, "records");
 
@@ -135,7 +187,10 @@ public sealed class LocalProvenanceBackend : IProvenanceBackend, IDisposable
     public Task<ProvenancePolicy> GetPolicyAsync(FadenstackAgent agent, CancellationToken cancellationToken) =>
         Task.FromResult(new ProvenancePolicy());
 
-    public async Task<SignedRecord> SignRecordAsync(FadenstackAgent agent, RecordRequest request, CancellationToken cancellationToken)
+    public Task<SignedRecord> SignRecordAsync(FadenstackAgent agent, RecordRequest request, CancellationToken cancellationToken) =>
+        For(agent).SignOwnAsync(agent, request, cancellationToken);
+
+    private async Task<SignedRecord> SignOwnAsync(FadenstackAgent agent, RecordRequest request, CancellationToken cancellationToken)
     {
         UseLogger(agent);
         var app = agent.App;
@@ -181,10 +236,14 @@ public sealed class LocalProvenanceBackend : IProvenanceBackend, IDisposable
 
     /// <summary>
     /// Stamps the records that wait in the queue, when the authority the policy names answers (an app may call it at start;
-    /// signing a record does it too, once the authority answers). The number stamped.
+    /// signing a record does it too, once the authority answers): those of the agent's person. The number stamped.
     /// </summary>
     public Task<int> FlushTimestampQueueAsync(FadenstackAgent agent, CancellationToken cancellationToken = default)
     {
+        if (For(agent) is var own && !ReferenceEquals(own, this))
+        {
+            return own.FlushTimestampQueueAsync(agent, cancellationToken);
+        }
         UseLogger(agent);
         return AuthorityFor(agent.MachinePolicy.Timestamping) is { } authority
             ? StampQueuedAsync(authority, cancellationToken)
@@ -301,6 +360,10 @@ public sealed class LocalProvenanceBackend : IProvenanceBackend, IDisposable
     /// <summary>Appends the report to the local log; nothing leaves the device.</summary>
     public Task ReportPlacementAsync(FadenstackAgent agent, PlacementReport report, CancellationToken cancellationToken)
     {
+        if (For(agent) is var own && !ReferenceEquals(own, this))
+        {
+            return own.ReportPlacementAsync(agent, report, cancellationToken);
+        }
         var line = JsonSerializer.Serialize(report, FadenstackJson.Options) + "\n";
         lock (_logLock)
         {
@@ -419,6 +482,14 @@ public sealed class LocalProvenanceBackend : IProvenanceBackend, IDisposable
 
     public void Dispose()
     {
+        lock (_persons)
+        {
+            foreach (var own in _persons.Values)
+            {
+                own.Dispose();
+            }
+            _persons.Clear();
+        }
         if (_http.IsValueCreated)
         {
             _http.Value.Dispose();

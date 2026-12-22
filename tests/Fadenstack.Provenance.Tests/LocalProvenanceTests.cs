@@ -13,6 +13,7 @@ using Fadenstack.Auth;
 using Fadenstack.Client.Tests;
 using Fadenstack.Endpoints;
 using Fadenstack.Models;
+using Fadenstack.Storage;
 using Fadenstack.Tools;
 using Xunit;
 
@@ -523,6 +524,94 @@ public class LocalProvenanceTests : IDisposable
         options.UseBackend(own);
         Assert.Same(own, options.BackendFor(standalone));
         Assert.Same(own, options.BackendFor(governed));
+    }
+
+    private static FadenstackAgent AgentOf(string? person, WritingTools? tools = null, OpenAiFake? fake = null)
+    {
+        var builder = FadenstackAgent.CreateBuilder()
+            .UseEndpoint(new ModelEndpoint { BaseUrl = new Uri("http://localhost:11434/v1"), Model = "qwen3:14b", Handler = fake ?? new OpenAiFake() })
+            .UseLocalProfile(AgentDefinition.FromJson("{\"slug\":\"docs-assistant\",\"version\":{\"host_tool_contract\":" + WritingTools.Contract + "}}"),
+                options: new LocalProfileOptions { Person = person })
+            .UseSessionStore(new MemorySessionStore()).UseApprovalStore(new MemoryApprovalStore())
+            .UseApprovals((_, _) => Task.FromResult(ApprovalDecision.Approve()));
+        if (tools is not null)
+        {
+            builder.AddTools(tools);
+        }
+        return builder.Use(new ProvenanceModule(o => o.UseLocalBackend(new LocalProvenanceOptions { Timestamping = false }))).Build();
+    }
+
+    [Fact]
+    public void Two_own_ai_persons_never_share_a_signing_key_also_with_the_same_options()
+    {
+        // ASVS 5.0 V8.2.2: a person's records and key are theirs alone. The agents have not started: the person is known without a profile.
+        var options = new ProvenanceOptions();
+        using var first = AgentOf(null);
+        using var second = AgentOf("p-2");
+        using var again = AgentOf("p-2");
+
+        var a = options.LocalBackend.For(first);
+        var b = options.LocalBackend.For(second);
+
+        Assert.Same(options.LocalBackend, a);
+        Assert.NotSame(a, b);
+        Assert.Same(b, options.LocalBackend.For(again));
+        Assert.Same(a, b.For(first)); // from any of them to any other
+        Assert.Same(b, b.For(second));
+        Assert.EndsWith(Path.Combine("users", "standalone", "keys", "provenance-signing.key"), a.SignerFile);
+        Assert.EndsWith(Path.Combine("users", "standalone.p-2", "keys", "provenance-signing.key"), b.SignerFile);
+        Assert.Same(a, options.LocalBackend.For(first)); // using the second one changed nothing for the first
+        Assert.NotSame(a.Signer, b.Signer);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_backend_the_app_uses_itself_signs_reports_and_stamps_for_the_agents_own_person(bool ownFolder)
+    {
+        var person = "p-" + Guid.NewGuid().ToString("N");
+        var tsa = new TsaFake { Down = true };
+        using var backend = new LocalProvenanceBackend(new LocalProvenanceOptions
+        {
+            Folder = ownFolder ? _folder : null, Handler = tsa, TimestampAuthority = new Uri("https://tsa.example.test/"), TimestampRoots = TestAuthority.Roots,
+        });
+        using var second = AgentOf(person);
+
+        var signed = await backend.SignRecordAsync(second, Request(), default);
+        await backend.ReportPlacementAsync(second, new PlacementReport(), default);
+
+        Assert.DoesNotContain(backend.KeptRecords(), r => r.Signed.Record.Id == signed.Record.Id);
+        var kept = Assert.Single(backend.For(second).KeptRecords());
+        Assert.True(kept.Queued);
+        var folder = ownFolder ? Path.Combine(_folder, "standalone." + person) : Path.Combine(FadenstackPaths.DataRoot, "users", "standalone." + person, "provenance");
+        Assert.True(File.Exists(Path.Combine(folder, "placements.jsonl")));
+        tsa.Down = false;
+        Assert.Equal(1, await backend.FlushTimestampQueueAsync(second)); // the person's own queue, asked of the first one's backend
+        Assert.False(Assert.Single(backend.For(second).KeptRecords()).Queued);
+    }
+
+    [Fact]
+    public async Task What_a_further_own_ai_person_places_is_marked_and_recorded_in_their_own_folder()
+    {
+        var person = "p-" + Guid.NewGuid().ToString("N");
+        var fake = new OpenAiFake();
+        fake.Answers.Enqueue(OpenAiFake.Calls(("call-1", "chat_message", "{\"text\":\"We will call you on Monday.\"}")));
+        fake.Answers.Enqueue(OpenAiFake.Text("Done."));
+        var tools = new WritingTools();
+        using var agent = AgentOf(person, tools: tools, fake: fake);
+
+        await (await agent.StartSessionAsync()).SendAsync("Tell the customer.");
+
+        var placed = Assert.Single(tools.Placed);
+        Assert.NotNull(DeviceSigner.Verify(placed.Record!.Signature)); // marked as for the first person: nothing weaker
+        Assert.Contains(placed.Layers, l => l is { Method: "signed-record", Applied: true });
+        var users = Path.Combine(FadenstackPaths.DataRoot, "users");
+        var own = Path.Combine(users, "standalone." + person, "provenance");
+        Assert.Contains(placed.Record.Record.Id, File.ReadAllText(Path.Combine(own, "placements.jsonl")));
+        Assert.Single(Directory.GetFiles(Path.Combine(own, "records")));
+        var firsts = Path.Combine(users, "standalone", "provenance");
+        Assert.DoesNotContain(Directory.Exists(firsts) ? Directory.GetFiles(firsts, "*", SearchOption.AllDirectories) : Array.Empty<string>(),
+            f => f.Contains(placed.Record.Record.Id));
     }
 
     [Fact]

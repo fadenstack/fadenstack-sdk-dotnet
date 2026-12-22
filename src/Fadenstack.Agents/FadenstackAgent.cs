@@ -154,6 +154,9 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
     /// <summary>What the agent talks to: the server, or later the person's own model endpoint (sdk/51 F02).</summary>
     internal IAgentBackend Backend => _settings.Backend;
 
+    /// <summary>The user id of the own-AI person this agent works for (<see cref="LocalProfileOptions.Person"/>); null with a server.</summary>
+    internal string? OwnAiUserId => (_settings.Backend as LocalAgentBackend)?.UserId;
+
     /// <summary>The server's provenance routes, for Fadenstack.Provenance's server backend; only a server has them.</summary>
     internal IProvenanceRoutes ProvenanceRoutes => _settings.Backend as IProvenanceRoutes
         ?? throw new InvalidOperationException("This agent has no Fadenstack server, so it has no provenance routes.");
@@ -1007,7 +1010,7 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
     /// accounts on servers (owner, 20 Nov 2026). "Remove my data" offers them, none ticked: the device cannot tell whether they are the
     /// same person. <see cref="DataScope.ThisApp"/>: those where this app ran; <see cref="DataScope.AllApps"/>: every one with data. The
     /// identity in use is not among them. A panel names each by <see cref="MyDataIdentity.IsOwnAi"/> or <see cref="MyDataIdentity.Server"/>,
-    /// never by its user name or id.
+    /// never by its user name or id; an app that keeps several own-AI persons apart knows its own name for <see cref="MyDataIdentity.Person"/>.
     /// </summary>
     public async Task<IReadOnlyList<MyDataIdentity>> MyDataIdentitiesAsync(DataScope scope, CancellationToken cancellationToken = default)
     {

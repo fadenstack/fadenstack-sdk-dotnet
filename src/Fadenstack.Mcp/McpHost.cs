@@ -201,10 +201,11 @@ public sealed class McpHost : IDisposable
     }
 
     /// <summary>
-    /// Loads the standalone principal's servers (<see cref="McpServerStore.ForStandalone"/>): one list for each OS user, which the
-    /// desktop and Office share. The same as <see cref="UseUserAsync"/> for the user <c>standalone</c>.
+    /// Loads the servers of the own-AI person the module's agent works for. The device's first person has one list for each OS user, which
+    /// the desktop and Office share (<see cref="McpServerStore.ForStandalone"/>), the same as <see cref="UseUserAsync"/> for the user
+    /// <c>standalone</c>; each further one (<see cref="LocalProfileOptions.Person"/>) has a list of their own.
     /// </summary>
-    public Task UseStandaloneAsync() => UseUserAsync(LocalAgentBackend.StandaloneId);
+    public Task UseStandaloneAsync() => UseUserAsync(Module?.OwnAiUserId ?? LocalAgentBackend.StandaloneId);
 
     /// <summary>
     /// Reads the list again (another app may have changed it) and brings the module in line. The host does this by itself when the

@@ -1,3 +1,4 @@
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Fadenstack.Agents;
@@ -58,8 +59,11 @@ public sealed class MyDataIdentityChoice : ObservableObject
     private readonly Action _changed;
     private bool _isChecked;
 
-    internal MyDataIdentityChoice(MyDataIdentity identity, Func<UiStrings> strings, bool isChecked, Action changed)
+    private readonly Func<MyDataIdentity, string?>? _name;
+
+    internal MyDataIdentityChoice(MyDataIdentity identity, Func<UiStrings> strings, bool isChecked, Action changed, Func<MyDataIdentity, string?>? name = null)
     {
+        _name = name;
         Identity = identity;
         _strings = strings;
         _isChecked = isChecked;
@@ -68,11 +72,18 @@ public sealed class MyDataIdentityChoice : ObservableObject
 
     public MyDataIdentity Identity { get; }
 
-    /// <summary>"Your own AI", the server's host (and port, when not the default), or "An earlier server connection".</summary>
+    /// <summary>
+    /// The app's own name for it (<see cref="MyDataSettingsViewModel.IdentityName"/>), else "Your own AI" (from the second on with a number),
+    /// the server's host (and port, when not the default), or "An earlier server connection".
+    /// </summary>
     public string Name
     {
         get
         {
+            if (_name?.Invoke(Identity) is { } named)
+            {
+                return named;
+            }
             var s = _strings();
             return Identity.IsOwnAi ? s.MyDataOwnAi
                 : Identity.Server is { } server ? (server.IsDefaultPort ? server.Host : server.Host + ":" + server.Port.ToString(System.Globalization.CultureInfo.InvariantCulture))
@@ -266,6 +277,13 @@ public sealed class MyDataSettingsViewModel : ObservableObject, ISkillTexts
     public IAsyncRelayCommand ExportAuditCommand { get; }
 
     public UiStrings Strings => _strings();
+
+    /// <summary>
+    /// The app's own name for another identity in the list, for an app that keeps several own-AI persons apart
+    /// (<see cref="MyDataIdentity.Person"/>) and knows what the person calls each. Null, or no name from it: the SDK's words.
+    /// Asked whenever the list shows a name; never a user id.
+    /// </summary>
+    public Func<MyDataIdentity, string?>? IdentityName { get; set; }
 
     /// <summary>What the control shows now.</summary>
     public MyDataState State => _state;
@@ -475,9 +493,20 @@ public sealed class MyDataSettingsViewModel : ObservableObject, ISkillTexts
                 return;
             }
             _apps = apps;
-            _others = others.Select(i => new MyDataIdentityChoice(i, _strings, isChecked: false, OthersChanged)).ToList();
+            _others = others.Select(i => new MyDataIdentityChoice(i, _strings, isChecked: false, OthersChanged, NameOf)).ToList();
             SetState(scope == DataScope.AllApps ? MyDataState.ConfirmAll : MyDataState.ConfirmThisApp);
         });
+    }
+
+    // The app's name; without one, several own AIs are told apart by a number, so nobody ticks the wrong one of two equal rows.
+    private string? NameOf(MyDataIdentity identity)
+    {
+        if (IdentityName?.Invoke(identity) is { } named && !string.IsNullOrWhiteSpace(named))
+        {
+            return named;
+        }
+        var number = _others.Where(o => o.Identity.IsOwnAi).Select(o => o.Identity).ToList().IndexOf(identity) + 1;
+        return number > 1 ? Strings.MyDataOwnAi + " (" + number.ToString(CultureInfo.InvariantCulture) + ")" : null;
     }
 
     private async Task ConfirmAsync()

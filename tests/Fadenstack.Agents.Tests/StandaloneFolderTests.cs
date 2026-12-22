@@ -113,6 +113,31 @@ public class StandaloneFolderTests : IDisposable
     }
 
     [Fact]
+    public void A_further_own_ai_person_has_a_folder_no_server_can_name()
+    {
+        Assert.Equal(Users("standalone.p-2"), FadenstackPaths.UserFolder(FadenstackPaths.StandaloneUser("p-2")));
+        Assert.Equal(Users("standalone"), FadenstackPaths.UserFolder(FadenstackPaths.StandaloneUser(null)));
+        foreach (var user in new[] { "standalone:p-2", "STANDALONE:p-2", "Standalone:P-2", "standalone.p-2", "standalone_p-2", "standalone-p-2", "governed:standalone:p-2" })
+        {
+            var folder = Path.GetFileName(FadenstackPaths.UserFolder(Governed(user).UserId));
+            Assert.False(FadenstackPaths.IsStandaloneFolder(folder), user + " got " + folder);
+            Assert.False(FadenstackPaths.IsStandaloneUser(Governed(user).UserId), user);
+        }
+    }
+
+    [Fact]
+    public void A_further_own_ai_person_never_takes_the_older_data_and_does_not_keep_a_governed_one_from_it()
+    {
+        FadenstackPaths.User(FadenstackPaths.StandaloneUser("p-2"));
+        File.WriteAllText(Path.Combine(FadenstackPaths.Data("sessions"), "s1.jsonl"), "x");
+        UserDataMigration.Adopt(FadenstackPaths.StandaloneUser("p-2"), NullLogger.Instance);
+        Assert.True(File.Exists(Path.Combine(FadenstackPaths.Data("sessions"), "s1.jsonl")));
+
+        UserDataMigration.Adopt("u-1", NullLogger.Instance);
+        Assert.True(File.Exists(Path.Combine(Users("u-1", "sessions"), "s1.jsonl")));
+    }
+
+    [Fact]
     public void A_governed_folder_counts_as_a_person_so_nothing_moves_again()
     {
         FadenstackPaths.User(Governed("standalone").UserId);

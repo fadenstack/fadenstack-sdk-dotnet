@@ -79,7 +79,10 @@ public sealed class ProvenanceOptions
     private LocalProvenanceOptions _localOptions = new();
     private LocalProvenanceBackend? _local;
 
-    /// <summary>The device's own backend, for an agent without a server: records signed on the device, a local log.</summary>
+    /// <summary>
+    /// The device's own backend, for an agent without a server: records signed on the device, a local log. It keeps the own-AI persons of the
+    /// device apart (<see cref="LocalProfileOptions.Person"/>); <see cref="LocalProvenanceBackend.For"/> is the one of an agent's person.
+    /// </summary>
     public LocalProvenanceBackend LocalBackend => _local ??= new LocalProvenanceBackend(_localOptions);
 
     /// <summary>The backend for <paramref name="agent"/>: the app's, else by the agent's connection.</summary>

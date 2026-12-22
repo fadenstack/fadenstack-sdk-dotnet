@@ -117,14 +117,34 @@ public static class FadenstackPaths
 
     /// <summary>
     /// The person's folder (<c>DataRoot/users/&lt;name&gt;</c>), not created. The name follows the SDK's own rule: an id of 1 to 64 lowercase
-    /// letters, digits, <c>-</c> and <c>_</c> is its own name, any other id gets a name with a hash of the exact id. An app asks here
-    /// instead of keeping its own copy of the rule.
+    /// letters, digits, <c>-</c> and <c>_</c> is its own name, any other id gets a name with a hash of the exact id, and a further own-AI
+    /// person's folder is <c>standalone.&lt;name&gt;</c>. An app asks here instead of keeping its own copy of the rule.
     /// </summary>
-    /// <param name="userId">The person's id, exactly as the server gave it.</param>
+    /// <param name="userId">The person's id as the SDK keeps it: the profile's <c>Principal.UserId</c>.</param>
     public static string UserFolder(string userId) => Path.Combine(DataRoot, "users", UserSegment(userId));
 
     /// <summary>The user id of standalone mode, the person's own AI: its folder is <c>users/standalone/</c>, no governed person's.</summary>
     internal const string StandaloneUserId = "standalone";
+
+    /// <summary>
+    /// What stands in front of the name of a further own-AI person on this device (<c>LocalProfileOptions.Person</c>): the user id is
+    /// <c>standalone:&lt;name&gt;</c>, its folder <c>users/standalone.&lt;name&gt;/</c>.
+    /// </summary>
+    internal const string StandaloneMarker = "standalone:";
+
+    /// <summary>The user id of the own AI's person; null is the first one, whose id and folder stay <c>standalone</c>.</summary>
+    internal static string StandaloneUser(string? person) => person is null ? StandaloneUserId : StandaloneMarker + person;
+
+    /// <summary>Whether <paramref name="userId"/>, as the SDK keeps it, is an own-AI person's.</summary>
+    internal static bool IsStandaloneUser(string userId) =>
+        string.Equals(userId, StandaloneUserId, StringComparison.Ordinal) || userId.StartsWith(StandaloneMarker, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Whether a folder name below <c>users</c> is an own-AI person's. A plain id has no dot, and any other server user's folder starts
+    /// with <c>h.</c> or <c>governed.</c>, so no server's user has one.
+    /// </summary>
+    internal static bool IsStandaloneFolder(string name) =>
+        string.Equals(name, StandaloneUserId, StringComparison.Ordinal) || name.StartsWith(StandaloneUserId + ".", StringComparison.Ordinal);
 
     /// <summary>What <see cref="GovernedUserId"/> puts in front of a user id a server chose that would share the standalone folder.</summary>
     internal const string GovernedMarker = "governed:";
@@ -139,6 +159,7 @@ public static class FadenstackPaths
     /// </summary>
     internal static string GovernedUserId(string userId) =>
         string.Equals(SafeName(userId), StandaloneUserId, StringComparison.OrdinalIgnoreCase) || userId.StartsWith(GovernedMarker, StringComparison.Ordinal)
+            || userId.StartsWith(StandaloneMarker, StringComparison.OrdinalIgnoreCase)
             ? GovernedMarker + userId
             : userId;
 
@@ -171,10 +192,13 @@ public static class FadenstackPaths
     /// <c>h.</c>, the first 20 lowercase hex characters of the SHA-256 of the id exactly as given (UTF-8), a dot, and its
     /// <see cref="SafeName"/> cut to 64 characters (a space left at the end becomes <c>_</c>): one folder per exact id, so ids that differ only in
     /// letter case, or in a dot against an underscore, never share one. An id that starts with <see cref="GovernedMarker"/> gets
-    /// <c>governed.</c> and the same rule applied to the rest. No plain id has a dot, so no name here equals another id's.
+    /// <c>governed.</c> and the same rule applied to the rest; one that starts with <see cref="StandaloneMarker"/> (a further own-AI
+    /// person) gets <c>standalone.</c> and the same rule. No plain id has a dot, so no name here equals another id's.
     /// </summary>
     internal static string UserSegment(string userId) =>
-        userId.StartsWith(GovernedMarker, StringComparison.Ordinal) ? "governed." + HashedOrPlain(userId.Substring(GovernedMarker.Length)) : HashedOrPlain(userId);
+        userId.StartsWith(GovernedMarker, StringComparison.Ordinal) ? "governed." + HashedOrPlain(userId.Substring(GovernedMarker.Length))
+        : userId.StartsWith(StandaloneMarker, StringComparison.Ordinal) ? "standalone." + HashedOrPlain(userId.Substring(StandaloneMarker.Length))
+        : HashedOrPlain(userId);
 
     private static string HashedOrPlain(string id)
     {

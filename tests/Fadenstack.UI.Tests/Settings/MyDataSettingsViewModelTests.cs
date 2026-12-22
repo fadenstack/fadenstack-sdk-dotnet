@@ -28,6 +28,29 @@ public class MyDataSettingsViewModelTests
     }
 
     [Fact]
+    public async Task An_app_that_keeps_several_own_ai_persons_apart_names_them_itself()
+    {
+        var at = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+        var fake = new FakeMyData
+        {
+            Identities = new[]
+            {
+                new MyDataIdentity("standalone") { IsOwnAi = true, Chats = 3, LastSeen = at },
+                new MyDataIdentity("standalone.p-2") { IsOwnAi = true, Person = "p-2", Chats = 4, LastSeen = at },
+                new MyDataIdentity("u-2") { Server = new Uri("https://ai.example.test/"), Chats = 5, LastSeen = at },
+            },
+        };
+        var model = Model(fake);
+        await model.RemoveAllCommand.ExecuteAsync(null);
+        Assert.Equal(new[] { "Your own AI", "Your own AI (2)", "ai.example.test" }, model.OtherIdentities.Select(i => i.Name)); // no name given: never the id
+
+        model.IdentityName = i => i.Person switch { "p-2" => "Choir", null when i.IsOwnAi => "Personal", _ => " " };
+
+        Assert.Equal(new[] { "Personal", "Choir", "ai.example.test" }, model.OtherIdentities.Select(i => i.Name));
+        Assert.All(model.OtherIdentities, i => Assert.False(i.IsChecked)); // a name ticks nothing
+    }
+
+    [Fact]
     public async Task Remove_with_other_apps_says_the_shared_data_stays_and_names_them()
     {
         var fake = FakeMyData.Of("confirm-shared");

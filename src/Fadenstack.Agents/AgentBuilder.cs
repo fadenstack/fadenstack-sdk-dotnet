@@ -36,6 +36,9 @@ public sealed class AgentBuilder
     private AgentDefinition? _definition;
     private string? _ownInstructions;
     private LocalProfileOptions? _localOptions;
+
+    /// <summary>The user id of the own-AI person the agent will work for (<see cref="LocalProfileOptions.Person"/>); a server names its own user.</summary>
+    internal string OwnAiUserId => Storage.FadenstackPaths.StandaloneUser(_localOptions?.Person);
     private MachinePolicy _policy = MachinePolicy.None;
     private string? _agent;
     private IApprovalHandler _approvals = DenyAllApprovals.Instance;

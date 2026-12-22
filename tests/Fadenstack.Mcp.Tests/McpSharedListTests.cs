@@ -1,5 +1,8 @@
+using Fadenstack.Agents;
 using Fadenstack.Auth;
+using Fadenstack.Endpoints;
 using Fadenstack.Mcp;
+using Fadenstack.Storage;
 
 namespace Fadenstack.Mcp.Tests;
 
@@ -183,4 +186,31 @@ public sealed class McpSharedListTests : IDisposable
         Assert.NotNull(host.Module!.GetStatus("delta"));
         Assert.Equal(["delta"], host.Rows.Select(r => r.Label));
     }
+
+    [Fact]
+    public async Task A_further_own_ai_persons_agent_gets_a_list_of_its_own_from_the_same_call()
+    {
+        var rig = new McpRig { Tools = { McpRig.Tool("add", "Adds.", (int a, int b) => a + b) } };
+        McpServerStore Of(string user) => new(Path.Combine(_root, FadenstackPaths.SafeName(user)), new Reversing());
+        using var firstHost = new McpHost(Of, server: e => rig.Server(e.Label));
+        using var secondHost = new McpHost(Of, server: e => rig.Server(e.Label));
+        using var first = OwnAi(null, firstHost);
+        using var second = OwnAi("p-2", secondHost);
+        await firstHost.UseStandaloneAsync();
+        await secondHost.UseStandaloneAsync();
+
+        await firstHost.AddAsync(McpStoreTests.Program("mine"));
+
+        Assert.Equal(["mine"], firstHost.Rows.Select(r => r.Label));
+        Assert.Empty(secondHost.Rows);
+        Assert.Null(secondHost.Module!.GetStatus("mine"));
+        Assert.Empty(Of("standalone:p-2").Entries);
+        Assert.Equal(["mine"], Of("standalone").Entries.Select(e => e.Label)); // the first person's list stays the one Office shares
+    }
+
+    private static FadenstackAgent OwnAi(string? person, McpHost host) => FadenstackAgent.CreateBuilder()
+        .UseEndpoint(new ModelEndpoint { BaseUrl = new Uri("http://localhost:11434/v1"), Model = "qwen3:14b" })
+        .Use(host.NewModule()) // before the person is named: the module asks when it needs it
+        .UseLocalProfile(AgentDefinition.FromJson("""{"slug":"desktop-assistant"}"""), options: new LocalProfileOptions { Person = person, LocalMcp = true })
+        .Build();
 }
