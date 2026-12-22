@@ -339,6 +339,34 @@ public sealed class LocalProvenanceBackend : IProvenanceBackend, IDisposable
         File.Move(log, log + ".1");
     }
 
+    /// <summary>The longest answer a time-stamp authority may send, in bytes. Python: <c>_MAX_TIMESTAMP_ANSWER</c>; TypeScript: <c>MAX_TIMESTAMP_ANSWER_BYTES</c>.</summary>
+    internal const int MaxTimestampAnswer = 1024 * 1024;
+
+    /// <summary>
+    /// An answer's body, or null when it is longer than <paramref name="max"/>: a declared <c>Content-Length</c> over it is
+    /// refused before a byte is read, otherwise the bytes are counted while reading and the reading stops at the limit.
+    /// </summary>
+    internal static async Task<byte[]?> ReadAnswerAsync(HttpContent content, int max, CancellationToken cancellationToken)
+    {
+        if (content.Headers.ContentLength is { } declared && declared > max)
+        {
+            return null;
+        }
+        using var stream = await content.ReadAsStreamAsync().ConfigureAwait(false);
+        using var bytes = new MemoryStream();
+        var chunk = new byte[16384];
+        int read;
+        while ((read = await stream.ReadAsync(chunk, 0, chunk.Length, cancellationToken).ConfigureAwait(false)) > 0)
+        {
+            if (bytes.Length + read > max)
+            {
+                return null;
+            }
+            bytes.Write(chunk, 0, read);
+        }
+        return bytes.ToArray();
+    }
+
     /// <summary>
     /// An RFC 3161 token over the signature's bytes (as the engine's), base64 of the authority's whole answer; null when the
     /// authority does not answer, or answers with a token whose signature, certificate or nonce does not check out.
@@ -362,15 +390,20 @@ public sealed class LocalProvenanceBackend : IProvenanceBackend, IDisposable
         {
             using var content = new ByteArrayContent(Rfc3161.Request(hash, nonce));
             content.Headers.ContentType = new MediaTypeHeaderValue("application/timestamp-query");
-            using var response = await _http.Value.PostAsync(authority, content, timeout.Token).ConfigureAwait(false);
+            using var request = new HttpRequestMessage(HttpMethod.Post, authority) { Content = content };
+            using var response = await _http.Value.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode || response.Content is null)
             {
                 return null;
             }
-            var answer = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+            // A token is a few kilobytes: a longer answer is no token, and is never held whole.
+            if (await ReadAnswerAsync(response.Content, MaxTimestampAnswer, timeout.Token).ConfigureAwait(false) is not { } answer)
+            {
+                return null;
+            }
             return Rfc3161.Grants(answer, hash, nonce, _options.TimestampRoots) ? Convert.ToBase64String(answer) : null;
         }
-        catch (Exception e) when (e is HttpRequestException or OperationCanceledException)
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException)
         {
             if (cancellationToken.IsCancellationRequested)
             {

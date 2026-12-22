@@ -758,6 +758,43 @@ public class LocalProvenanceTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task The_time_stamp_answer_is_read_up_to_1_MiB_and_no_further()
+    {
+        Assert.Equal(1024 * 1024, LocalProvenanceBackend.MaxTimestampAnswer);
+
+        var declared = new ByteArrayContent(new byte[10]) { Headers = { ContentLength = 1000 } };
+        Assert.Null(await LocalProvenanceBackend.ReadAnswerAsync(declared, 999, default));
+
+        var over = new StreamContent(new MemoryStream(new byte[100]));
+        Assert.Null(await LocalProvenanceBackend.ReadAnswerAsync(over, 99, default));
+
+        var under = await LocalProvenanceBackend.ReadAnswerAsync(new StreamContent(new MemoryStream(new byte[99])), 100, default);
+        Assert.Equal(99, under!.Length);
+        var exact = await LocalProvenanceBackend.ReadAnswerAsync(new StreamContent(new MemoryStream(new byte[100])), 100, default);
+        Assert.Equal(100, exact!.Length);
+    }
+
+    [Fact]
+    public async Task An_authority_answer_over_1_MiB_gives_no_time_stamp()
+    {
+        using var backend = new LocalProvenanceBackend(new LocalProvenanceOptions
+        {
+            Folder = _folder, Signer = DeviceSigner.Ephemeral(), Handler = new Big(),
+        });
+        using var agent = Agent();
+
+        var signed = await backend.SignRecordAsync(agent, Request(), default);
+
+        Assert.Null(signed.Timestamp);
+    }
+
+    private sealed class Big : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new MemoryStream(new byte[2 * 1024 * 1024])) });
+    }
+
     /// <summary>Plays a time-stamp authority over HTTP: reads the request, answers as the switches say.</summary>
     private sealed class TsaFake : HttpMessageHandler
     {
