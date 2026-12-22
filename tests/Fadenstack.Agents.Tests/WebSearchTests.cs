@@ -329,6 +329,33 @@ public sealed class WebSearchTests : IDisposable
         Assert.False(Store().HasBraveKey);
     }
 
+    [Theory]
+    [InlineData("http://127.evil.example/", false)] // a name that starts like a loopback address is a name on the network
+    [InlineData("http://127.0.0.1.evil.example/", false)]
+    [InlineData("http://127.0.0.1:8080/", true)]
+    [InlineData("http://localhost/", true)]
+    public void Plain_http_goes_only_to_this_computer_never_to_a_name_that_starts_like_it(string address, bool allowed)
+    {
+        // ASVS 5.0 V12.2.1: the query leaves this computer only over TLS.
+        var store = Store();
+        var settings = new WebSearchSettings { Provider = WebSearchProvider.SearXng, SearXngUrl = new Uri(address) };
+
+        Assert.Equal(allowed, WebSearchSettings.IsAllowedSearXngUrl(settings.SearXngUrl));
+        if (allowed)
+        {
+            store.Save(settings);
+            Assert.Equal(new Uri(address), Store().Settings.SearXngUrl);
+        }
+        else
+        {
+            Assert.Throws<ArgumentException>(() => store.Save(settings));
+            // written by hand: read as no address
+            Directory.CreateDirectory(Path.Combine(_root, "person", "preferences"));
+            File.WriteAllText(Path.Combine(_root, "person", "preferences", "web-search.json"), "{\"provider\":\"searxng\",\"searxng_url\":\"" + address + "\"}");
+            Assert.Null(Store().Settings.SearXngUrl);
+        }
+    }
+
     private static int CountOf(string text, string part)
     {
         var count = 0;
