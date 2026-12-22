@@ -722,6 +722,32 @@ public class CompactionTests
     }
 
     [Fact]
+    public void A_preview_of_a_hosts_JSON_result_never_decodes_an_escape_into_a_hidden_character()
+    {
+        // Compliance's blind review (22 Dec): System.Text.Json writes non-ASCII as escapes, so a host's result holds them as text; the
+        // preview decodes the longest string, and the escapes became tag and zero-width characters.
+        var hidden = "\\uDB40\\uDC49\\uDB40\\uDC47\\u200Bok\\uFE0F\\u2060";
+        var text = "{\"id\":7,\"content\":\"" + hidden + " " + new string('i', 900) + "\"}";
+        Assert.DoesNotContain('\u200B', text);
+
+        var shown = ContextBuilder.Preview(text, "read_document", "call1");
+
+        Assert.Contains("It is JSON; its \"content\" text begins: \"ok " + new string('i', 797) + "\"", shown);
+        Assert.Equal(shown, UntrustedContent.Clean(shown));
+        Assert.DoesNotContain(shown, c => char.IsSurrogate(c) || c is '\u200B' or '\uFE0F' or '\u2060');
+    }
+
+    [Fact]
+    public void A_preview_of_a_hosts_plain_result_is_cleaned_too()
+    {
+        var text = "a\u200Bb\uFE0Fc " + new string('p', 9_000);
+
+        var shown = ContextBuilder.Preview(text, "read", "c1");
+
+        Assert.Contains("It begins: \"abc " + new string('p', 796) + "\"", shown);
+    }
+
+    [Fact]
     public void A_preview_shows_the_body_itself_where_the_decoded_JSON_spells_the_tag()
     {
         var body = "{\"t\":\"\\u0061b" + new string('z', 300) + "\"}"; // decodes to "ab...", the tag

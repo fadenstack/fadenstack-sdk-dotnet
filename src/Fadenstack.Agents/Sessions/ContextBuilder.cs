@@ -214,6 +214,12 @@ public sealed partial class ContextBuilder
     {
         var fence = OwnFence(text);
         var (shown, field) = fence is null ? PreviewSource(text) : FencedSource(fence);
+        if (fence is null)
+        {
+            // Unfenced too (a host's result): a JSON text is decoded here, and an escape such as \u200B spells a hidden character the
+            // raw result did not hold (Compliance's blind review, 22 Dec).
+            shown = UntrustedContent.Clean(shown);
+        }
         var first = shown.Substring(0, Math.Min(PreviewLength, shown.Length));
         if (first.Length > 0 && char.IsHighSurrogate(first[first.Length - 1]))
         {
