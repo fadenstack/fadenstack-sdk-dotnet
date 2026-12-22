@@ -50,14 +50,15 @@ public static class UntrustedContent
     /// invisible operators (U+2060-2064), the byte order mark (U+FEFF), the direction marks and controls (U+061C, U+200E, U+200F,
     /// U+202A-202E, U+2066-2069), the soft hyphen (U+00AD), the Mongolian vowel separator (U+180E), the combining grapheme joiner
     /// (U+034F), the interlinear annotation characters (U+FFF9-FFFB), the variation selectors (U+FE00-FE0F, U+E0100-E01EF) and the
-    /// tag block (U+E0000-E007F). The zero-width non-joiner and joiner (U+200C, U+200D) are not in it: Persian, Indic scripts and
-    /// emoji need them. In order: <see cref="IsHidden"/> stops at the first range above the code point. The TypeScript SDK has the
+    /// tag block (U+E0000-E007F). And a surrogate half without its pair (U+D800-DFFF): two halves around a hidden character would join
+    /// into a tag character once that one went, so they go in the same pass (a pair is read as one code point first). The zero-width
+    /// non-joiner and joiner (U+200C, U+200D) are not in it: Persian, Indic scripts and emoji need them. In order: <see cref="IsHidden"/> stops at the first range above the code point. The TypeScript SDK has the
     /// same list (<c>isHiddenCodePoint</c>). ASVS 5.0 V1.2.
     /// </summary>
     private static readonly (int From, int To)[] HiddenRanges =
     {
         (0x00AD, 0x00AD), (0x034F, 0x034F), (0x061C, 0x061C), (0x180E, 0x180E), (0x200B, 0x200B), (0x200E, 0x200F), (0x202A, 0x202E),
-        (0x2060, 0x2064), (0x2066, 0x2069), (0xFE00, 0xFE0F), (0xFEFF, 0xFEFF), (0xFFF9, 0xFFFB), (0xE0000, 0xE007F), (0xE0100, 0xE01EF),
+        (0x2060, 0x2064), (0x2066, 0x2069), (0xD800, 0xDFFF), (0xFE00, 0xFE0F), (0xFEFF, 0xFEFF), (0xFFF9, 0xFFFB), (0xE0000, 0xE007F), (0xE0100, 0xE01EF),
     };
 
     /// <summary>

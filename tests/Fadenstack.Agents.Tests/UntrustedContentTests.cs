@@ -164,6 +164,25 @@ public sealed class UntrustedContentTests
     }
 
     [Fact]
+    public void A_surrogate_half_without_its_pair_goes_so_two_halves_around_a_hidden_character_never_join_into_a_tag_character()
+    {
+        // The App session's payload: a high half, U+200B, a low half, for each letter of "approve". Removing U+200B alone joined the halves.
+        var payload = string.Concat("approve".Select(c => "\uDB40\u200B" + (char)(0xDC00 + c)));
+        foreach (var clean in new Func<string, string?>[] { UntrustedContent.Clean, UntrustedContent.RemoveHidden, t => WebSearchModule.Clean(t, 100), t => ApprovalDecision.CleanReason("ok " + t) })
+        {
+            var text = clean("Report" + payload + ".docx")!;
+            Assert.DoesNotContain(text, char.IsSurrogate);
+            Assert.Equal(text, System.Text.Encoding.UTF8.GetString(System.Text.Encoding.UTF8.GetBytes(text)));
+        }
+        Assert.Equal("ab", UntrustedContent.Clean("a" + payload + "b"));
+        Assert.Contains("\nxy\n<<end", UntrustedContent.Fence("document", "d", "x" + payload + "y", 16000, Tags("44")));
+        Assert.Equal("ab", UntrustedContent.Clean("\uD800a\uDFFFb")); // a lone half on its own goes too
+        Assert.Equal("\U0001F600", UntrustedContent.Clean("\U0001F600" + char.ConvertFromUtf32(0xE0041))); // a pair is one code point
+        Assert.All(new[] { 0xD800, 0xDBFF, 0xDC00, 0xDFFF }, c => Assert.True(UntrustedContent.IsHidden(c), c.ToString("x")));
+        Assert.All(new[] { 0xD7FF, 0xE000 }, c => Assert.False(UntrustedContent.IsHidden(c), c.ToString("x")));
+    }
+
+    [Fact]
     public void A_long_body_is_cut_with_a_note_of_ours()
     {
         var text = UntrustedContent.Fence("file", "f", new string('a', 30), 10, Tags("22"));
