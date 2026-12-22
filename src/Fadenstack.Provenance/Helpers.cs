@@ -87,8 +87,6 @@ public static class Labels
 {
     private static readonly char[] SentenceMarks = { '.', '!', '?', ';', '。', '！', '？' };
 
-    private static readonly Regex Tag = new("<[^>]*>", RegexOptions.CultureInvariant);
-
     /// <summary>
     /// After the normalisation of hashing (HTML without its tags): empty, or at most three words and 40 characters
     /// (eight characters for text with CJK characters) without any sentence mark (<c>. ! ? ; 。 ！ ？</c>): "Approved",
@@ -101,7 +99,7 @@ public static class Labels
         {
             throw new ArgumentNullException(nameof(text));
         }
-        var normalized = ContentHash.Normalize(MediaTypes.IsHtml(mediaType ?? "text/plain") ? Tag.Replace(text, " ") : text);
+        var normalized = ContentHash.Normalize(MediaTypes.IsHtml(mediaType ?? "text/plain") ? LinearScan.ReplaceTags(text, " ") : text);
         if (normalized.Length == 0)
         {
             return true;

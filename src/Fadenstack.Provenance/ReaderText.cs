@@ -361,11 +361,9 @@ public static class ReaderText
     private static readonly Regex Fence = new(@"^[ \t]*(`{3,}|~{3,})([\s\S]*)$", RegexOptions.CultureInvariant);
     private static readonly Regex Definition = new(@"^ {0,3}\[([^\]^][^\]]*)\]:[ \t]*[^ \t]+(?:[ \t]+(?:""[^""]*""|'[^']*'|\([^)]*\)))?[ \t]*$",
         RegexOptions.CultureInvariant);
-    private static readonly Regex DelimiterRow = new(@"^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$", RegexOptions.CultureInvariant);
     private static readonly Regex ThematicBreak = new(@"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$", RegexOptions.CultureInvariant);
     private static readonly Regex SetextUnderline = new(@"^ {0,3}=+[ \t]*$", RegexOptions.CultureInvariant);
     private static readonly Regex Heading = new(@"^ {0,3}#{1,6}(?:[ \t]+|$)", RegexOptions.CultureInvariant);
-    private static readonly Regex HeadingClose = new(@"(?:^|[ \t]+)#+[ \t]*$", RegexOptions.CultureInvariant);
     private static readonly Regex Bullet = new(@"^[ \t]*[-*+](?:[ \t]+|$)", RegexOptions.CultureInvariant);
     private static readonly Regex Ordered = new(@"^[ \t]*([0-9]{1,9})[.)](?:[ \t]+|$)", RegexOptions.CultureInvariant);
     private static readonly Regex TaskBox = new(@"^\[[ xX]\](?:[ \t]+|$)", RegexOptions.CultureInvariant);
@@ -482,7 +480,7 @@ public static class ReaderText
             {
                 continue;
             }
-            if (!DelimiterRow.IsMatch(bodies[k]) || bodies[k].IndexOf('|') < 0 || !HasPipe(bodies[k - 1]))
+            if (!LinearScan.IsDelimiterRow(bodies[k]) || bodies[k].IndexOf('|') < 0 || !HasPipe(bodies[k - 1]))
             {
                 continue;
             }
@@ -534,7 +532,7 @@ public static class ReaderText
             var heading = Heading.Match(body);
             if (heading.Success)
             {
-                body = HeadingClose.Replace(body.Substring(heading.Length), "");
+                body = LinearScan.StripHeadingClose(body.Substring(heading.Length));
                 now = LineState.Other;
             }
             else
