@@ -100,6 +100,25 @@ public class FadenYamlTests
     }
 
     [Fact]
+    public void It_reads_a_flow_value_over_many_lines_once_not_once_per_line()
+    {
+        var lines = (FadenYaml.MaxBytes - 16) / 3;
+        var open = "k: [\n" + string.Concat(Enumerable.Repeat("a,\n", lines));
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Contains("not closed", Assert.Throws<FadenYamlException>(() => FadenYaml.Parse(open)).Message);
+        var map = Assert.IsType<Dictionary<string, object?>>(FadenYaml.Parse(open + "]\nnext: 1\n"));
+        Assert.Equal(lines, Assert.IsType<List<object?>>(map["k"]).Count);
+        Assert.True(started.ElapsedMilliseconds < 2000, started.ElapsedMilliseconds + " ms"); // quadratic before
+    }
+
+    [Fact]
+    public void It_joins_the_lines_of_a_flow_value_with_a_space_and_goes_on_after_its_closing_line()
+    {
+        Assert.Equal("{k:[\"a b\",\"c d\",{x:1}],next:[1,2],last:3}", Show(FadenYaml.Parse("k: [a\n  b, 'c\n  d', {x:\n  1}]\nnext: [1,\n 2]\nlast: 3\n")));
+        Assert.Contains("followed by more text", Assert.Throws<FadenYamlException>(() => FadenYaml.Parse("k: [a,\n  b] c\n")).Message);
+    }
+
+    [Fact]
     public void Nesting_counts_every_node_as_a_level_and_stops_after_eight()
     {
         // PyYAML's loader counts maps, lists and scalars alike: a map of a map of ... with a scalar at the bottom.
