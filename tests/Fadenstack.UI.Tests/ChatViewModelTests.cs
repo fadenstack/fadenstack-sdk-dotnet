@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 using Fadenstack.Agents;
@@ -676,6 +677,166 @@ public class ChatViewModelTests
         Assert.Equal((ApprovalState.Denied, "Your reason: It is the cover page.", true), (withReason.State, withReason.DeclinedReasonText, withReason.IsReasonShown));
         var without = again.Turns[1].Parts.OfType<ApprovalPart>().Single();
         Assert.Equal((ApprovalState.Denied, "", false), (without.State, without.DeclinedReasonText, without.IsReasonShown));
+    }
+
+    [Fact]
+    public async Task Nothing_is_sent_while_a_chat_opens_and_the_message_then_goes_to_the_chat_opened()
+    {
+        var store = new SlowStore();
+        var (chat, _, _) = Chat(new Gateway().Says("One.").Says("Two.").Says("Three."), store);
+        await chat.InitializeAsync();
+        await chat.SendAsync("First chat");
+        var first = chat.CurrentSessionId!;
+        chat.NewChat();
+        await chat.SendAsync("Second chat");
+        var second = chat.CurrentSessionId!;
+
+        store.Holding = true;
+        var opening = chat.OpenSessionAsync(first);
+        await store.WaitingFor(first);
+        chat.Input = "Where does this go?";
+        Assert.False(chat.CanSend);
+        Assert.False(chat.SendCommand.CanExecute(null));
+        Assert.False(chat.SendSuggestionCommand.CanExecute("Summarise"));
+        await chat.SendAsync(chat.Input);
+        Assert.Null(await chat.InvokeToolAsync("add_comment", new Dictionary<string, object?>()));
+        Assert.Equal(("Where does this go?", false), (chat.Input, chat.IsBusy));
+        store.Holding = false;
+        store.Release(first);
+        await opening;
+
+        Assert.Equal(first, chat.CurrentSessionId);
+        Assert.True(chat.SendCommand.CanExecute(null));
+        await chat.SendCommand.ExecuteAsync(null);
+        Assert.Equal(new[] { "First chat", "Where does this go?" }, chat.Turns.Select(t => t.UserText));
+        await chat.OpenSessionAsync(second);
+        Assert.Equal("Second chat", Assert.Single(chat.Turns).UserText);
+    }
+
+    [Fact]
+    public async Task Of_two_opens_at_once_the_chat_picked_last_wins_even_when_the_other_ends_later()
+    {
+        var store = new SlowStore();
+        var (chat, _, _) = Chat(new Gateway().Says("One.").Says("Two."), store);
+        await chat.InitializeAsync();
+        await chat.SendAsync("First chat");
+        var first = chat.CurrentSessionId!;
+        chat.NewChat();
+        await chat.SendAsync("Second chat");
+        var second = chat.CurrentSessionId!;
+        chat.NewChat();
+        await chat.RefreshSessionsAsync();
+
+        store.Holding = true;
+        var earlier = chat.OpenSessionAsync(first);
+        var later = chat.OpenSessionAsync(second);
+        await store.WaitingFor(first, second);
+        store.Holding = false;
+        store.Release(second);
+        await later;
+        Assert.Equal(second, chat.CurrentSessionId);
+        store.Release(first);
+        await earlier;
+
+        Assert.Equal(second, chat.CurrentSessionId);
+        Assert.Equal("Second chat", Assert.Single(chat.Turns).UserText);
+        Assert.Equal(new[] { second }, chat.Sessions.Where(s => s.IsCurrent).Select(s => s.Id));
+        Assert.Null(chat.Error);
+        chat.Input = "Next";
+        Assert.True(chat.CanSend);
+    }
+
+    [Fact]
+    public async Task A_new_chat_or_deleting_the_chat_drops_a_chat_still_opening()
+    {
+        var store = new SlowStore();
+        var (chat, _, _) = Chat(new Gateway().Says("One.").Says("Two."), store);
+        await chat.InitializeAsync();
+        await chat.SendAsync("First chat");
+        var first = chat.CurrentSessionId!;
+        chat.NewChat();
+        await chat.SendAsync("Second chat");
+        var second = chat.CurrentSessionId!;
+        chat.NewChat();
+        await chat.RefreshSessionsAsync();
+
+        store.Holding = true;
+        var opening = chat.OpenSessionAsync(first);
+        await store.WaitingFor(first);
+        chat.NewChat();
+        chat.Input = "A new question";
+        Assert.True(chat.CanSend);
+        store.Release(first);
+        await opening;
+        Assert.Null(chat.CurrentSessionId);
+        Assert.Empty(chat.Turns);
+
+        var deleted = chat.OpenSessionAsync(second);
+        await store.WaitingFor(second);
+        await chat.DeleteSessionCommand.ExecuteAsync(chat.Sessions.Single(s => s.Id == second));
+        store.Holding = false;
+        store.Release(second);
+        await deleted;
+        Assert.Null(chat.CurrentSessionId);
+        Assert.Empty(chat.Turns);
+        Assert.Null(chat.Error);
+        Assert.Equal("A new question", chat.Input);
+    }
+
+    /// <summary>A store whose reads wait, while <see cref="Holding"/>, until <see cref="Release"/>: a chat that opens slowly.</summary>
+    private sealed class SlowStore : ISessionStore
+    {
+        private readonly MemorySessionStore _inner = new();
+        private readonly ConcurrentDictionary<string, TaskCompletionSource> _held = new();
+        private volatile bool _holding;
+
+        public bool Holding
+        {
+            get => _holding;
+            set => _holding = value;
+        }
+
+        /// <summary>Completes once the reads of these sessions are waiting.</summary>
+        public async Task WaitingFor(params string[] sessionIds)
+        {
+            for (var i = 0; i < 500; i++)
+            {
+                if (sessionIds.All(_held.ContainsKey))
+                {
+                    return;
+                }
+                await Task.Delay(10);
+            }
+            throw new TimeoutException(string.Join(", ", sessionIds));
+        }
+
+        public void Release(string sessionId)
+        {
+            if (_held.TryRemove(sessionId, out var go))
+            {
+                go.SetResult();
+            }
+        }
+
+        public Task AppendAsync(string agent, string sessionId, TranscriptEntry entry, CancellationToken cancellationToken = default) =>
+            _inner.AppendAsync(agent, sessionId, entry, cancellationToken);
+
+        public async Task<IReadOnlyList<TranscriptEntry>> ReadAsync(string agent, string sessionId, CancellationToken cancellationToken = default)
+        {
+            if (_holding)
+            {
+                var go = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                _held[sessionId] = go;
+                await go.Task;
+            }
+            return await _inner.ReadAsync(agent, sessionId, cancellationToken);
+        }
+
+        public Task<IReadOnlyList<SessionInfo>> ListAsync(string agent, CancellationToken cancellationToken = default) =>
+            _inner.ListAsync(agent, cancellationToken);
+
+        public Task DeleteAsync(string agent, string sessionId, CancellationToken cancellationToken = default) =>
+            _inner.DeleteAsync(agent, sessionId, cancellationToken);
     }
 
     private sealed class CountingDispatcher : IUiDispatcher

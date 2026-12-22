@@ -49,6 +49,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
     private string _input = "";
     private bool _isReady;
     private bool _isBusy;
+    private Opening? _opening; // the chat picked last while it is read; a later pick ("new chat", another chat, deleting it) drops it
     private bool _isHistoryOpen;
     private bool _isModeMenuOpen;
     private bool _isReasoningMenuOpen;
@@ -100,7 +101,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         SetLanguageCommand = new ItemCommand<string>(id => SetLanguage(id ?? Automatic), _ => CanChangeLanguage);
         ToggleTellUnmarkedCommand = new RelayCommand(() => TellUnmarked = !TellUnmarked);
         SendCommand = new AsyncRelayCommand(() => SendAsync(Input), () => CanSend);
-        SendSuggestionCommand = new AsyncItemCommand<string>(s => SendAsync(s ?? ""), _ => _isReady && !_isBusy && !IsAgentOff);
+        SendSuggestionCommand = new AsyncItemCommand<string>(s => SendAsync(s ?? ""), _ => _isReady && !_isBusy && _opening is null && !IsAgentOff);
         StopCommand = new RelayCommand(Stop, () => _isBusy);
         NewChatCommand = new RelayCommand(NewChat, () => _isReady && !_isBusy);
         OpenSessionCommand = new AsyncItemCommand<SessionItemViewModel>(s => s is null ? Task.CompletedTask : OpenSessionAsync(s.Id),
@@ -455,7 +456,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         }
     }
 
-    public bool CanSend => _isReady && !_isBusy && !IsAgentOff && !string.IsNullOrWhiteSpace(_input);
+    public bool CanSend => _isReady && !_isBusy && _opening is null && !IsAgentOff && !string.IsNullOrWhiteSpace(_input);
 
     /// <summary>
     /// The organisation turned this agent off (<see cref="FadenstackAgent.TurnedOff"/>): the chat shows <see cref="AgentOffText"/> with
@@ -882,12 +883,13 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// Sends a message, after the host's <see cref="AgentChatOptions.BeforeSend"/>; completes when its turn has ended
-    /// and been shown. A new message clears the last <see cref="Error"/>.
+    /// and been shown. A new message clears the last <see cref="Error"/>. Nothing is sent while a chat opens: the message
+    /// stays in the composer until the chat it goes to is shown.
     /// </summary>
     public async Task SendAsync(string text)
     {
         text = text?.Trim() ?? "";
-        if (text.Length == 0 || !_isReady || _isBusy)
+        if (text.Length == 0 || !_isReady || _isBusy || _opening is not null)
         {
             return;
         }
@@ -987,13 +989,13 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
     /// by the server and approved through the same cards as a model's call, run without a model request
     /// (<see cref="ChatSession.InvokeToolAsync"/>). The host's <see cref="AgentChatOptions.BeforeCommand"/> runs first. The
     /// composer's draft and attachments are left alone, and the chat is busy until it ends (Stop cancels it). The arguments are
-    /// copied before anything is awaited. Null when nothing was started: the chat is not ready or busy, or
+    /// copied before anything is awaited. Null when nothing was started: the chat is not ready, is busy or is opening a chat, or
     /// <see cref="AgentChatOptions.BeforeCommand"/> threw (<see cref="Error"/> says why); a bad <see cref="ChatCommandOptions.Label"/>
     /// throws an <see cref="ArgumentException"/>.
     /// </summary>
     public async Task<HostCommandResult?> InvokeToolAsync(string name, IReadOnlyDictionary<string, object?>? arguments, ChatCommandOptions? options = null)
     {
-        if (!_isReady || _isBusy)
+        if (!_isReady || _isBusy || _opening is not null)
         {
             return null;
         }
@@ -1128,6 +1130,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         {
             return;
         }
+        SetOpening(null); // picked last: a chat still opening is dropped
         LeaveBypass();
         _session = null;
         _history = new List<List<TranscriptEntry>>();
@@ -1151,13 +1154,19 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         MarkCurrent();
     }
 
-    /// <summary>Opens a session from this device: its latest turns first. Reading and building happen off the UI thread.</summary>
+    /// <summary>
+    /// Opens a session from this device: its latest turns first. Reading and building happen off the UI thread. The chat
+    /// picked last wins: an open still running when the person picks another chat or "new chat" is dropped, and nothing is
+    /// sent until the open ends.
+    /// </summary>
     public async Task OpenSessionAsync(string sessionId)
     {
         if (_isBusy)
         {
             return;
         }
+        var run = new Opening(sessionId);
+        SetOpening(run);
         Error = null;
         try
         {
@@ -1170,6 +1179,10 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
                 var built = grouped.Skip(start).Select(t => TranscriptTurns.Build(this, t, _options.PreviewLength)).ToList();
                 return (opened, grouped, start, built);
             });
+            if (!ReferenceEquals(_opening, run) || _isBusy)
+            {
+                return; // checked again after the wait: a later pick won
+            }
             LeaveBypass();
             // Parallel chats never break (owner, 2026-11-09): a chat opened again whose Bypass still lives is in Bypass
             // again, with its marker; leaving a chat did not end it.
@@ -1209,7 +1222,17 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         }
         catch (Exception e)
         {
-            Error = ErrorText(e);
+            if (ReferenceEquals(_opening, run))
+            {
+                Error = ErrorText(e);
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_opening, run))
+            {
+                SetOpening(null);
+            }
         }
     }
 
@@ -1783,6 +1806,10 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
             return;
         }
         await _agent.DeleteSessionAsync(item.Id);
+        if (item.Id == _opening?.Id)
+        {
+            SetOpening(null); // a deleted chat is not opened after all
+        }
         Sessions.Remove(item);
         if (item.Id == _session?.Id)
         {
@@ -2029,6 +2056,21 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
             s.IsCurrent = s.Id == _session?.Id;
         }
         OnPropertyChanged(nameof(SessionTitle));
+    }
+
+    private void SetOpening(Opening? opening)
+    {
+        if (!ReferenceEquals(_opening, opening))
+        {
+            _opening = opening;
+            Refresh();
+        }
+    }
+
+    /// <summary>One pick of a chat to open; compared by reference, so the same chat picked twice is two picks.</summary>
+    private sealed class Opening(string id)
+    {
+        public string Id { get; } = id;
     }
 
     private void Refresh()
