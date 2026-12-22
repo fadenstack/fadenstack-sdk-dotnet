@@ -270,22 +270,22 @@ public sealed class PersonFoldersTests : IDisposable
         // took the link, then threw, and left the rest of the person's folder.
         using var agent = AgentA();
         await agent.StartAsync();
-        Chats("u-1", Gateway.Slug, 2);
+        Chats(Gateway.Kept("u-1"), Gateway.Slug, 2);
         var outside = Directory.CreateDirectory(Path.Combine(_temporary, "outside", "docs")).FullName;
         File.WriteAllText(Path.Combine(outside, "private.txt"), "not Fadenstack's");
-        Directory.CreateDirectory(User("u-1", "skills", "notes"));
-        File.WriteAllText(User("u-1", "skills", "notes", "SKILL.md"), "Short sentences.");
-        Link(User("u-1", "skills", "linked"), outside);
+        Directory.CreateDirectory(User(Gateway.Kept("u-1"), "skills", "notes"));
+        File.WriteAllText(User(Gateway.Kept("u-1"), "skills", "notes", "SKILL.md"), "Short sentences.");
+        Link(User(Gateway.Kept("u-1"), "skills", "linked"), outside);
 
         var deletion = await agent.DeleteMyDataAsync(scope);
 
         Assert.True(File.Exists(Path.Combine(outside, "private.txt"))); // what the link leads to stays
-        Assert.False(Directory.Exists(User("u-1", "skills")));
+        Assert.False(Directory.Exists(User(Gateway.Kept("u-1"), "skills")));
         Assert.Equal(0, deletion.PersonFoldersLeft);
-        Assert.Equal(0, MyDataApps.Chats(FadenstackPaths.UserFolder("u-1"), new[] { Gateway.Slug }));
+        Assert.Equal(0, MyDataApps.Chats(FadenstackPaths.UserFolder(Gateway.Kept("u-1")), new[] { Gateway.Slug }));
         if (scope == DataScope.AllApps)
         {
-            Assert.False(Directory.Exists(FadenstackPaths.UserFolder("u-1")));
+            Assert.False(Directory.Exists(FadenstackPaths.UserFolder(Gateway.Kept("u-1"))));
         }
     }
 
