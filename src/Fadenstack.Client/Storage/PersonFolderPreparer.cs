@@ -78,7 +78,7 @@ internal static class PersonFolderPreparer
         if (!FadenstackPaths.IsPlainId(userId) && !Directory.Exists(folder))
         {
             var legacy = Path.Combine(users, FadenstackPaths.LegacyUserSegment(userId));
-            if (Directory.Exists(legacy) && !IsLink(legacy))
+            if (MayBeMarked(FadenstackPaths.LegacyUserSegment(userId)) && IsListedExactly(users, FadenstackPaths.LegacyUserSegment(userId)) && !IsLink(legacy))
             {
                 var marker = Path.Combine(legacy, SharedMarkerName);
                 if (!File.Exists(marker))
@@ -134,6 +134,17 @@ internal static class PersonFolderPreparer
         }
         Directory.Move(folder, target);
     }
+
+    /// <summary>No marker goes into the own AI's folder or into any folder whose name starts with <c>governed.</c>.</summary>
+    private static bool MayBeMarked(string segment) =>
+        !string.Equals(segment, FadenstackPaths.StandaloneUserId, StringComparison.Ordinal) && !segment.StartsWith("governed.", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Whether a listing of <c>users</c> holds a folder named exactly <paramref name="name"/> (ordinal). A path lookup is not used: case
+    /// folding and Windows short names can make it open another folder (<c>users/STANDA~1</c> can open <c>users/standalone</c>).
+    /// </summary>
+    private static bool IsListedExactly(string users, string name) =>
+        Directory.Exists(users) && Directory.EnumerateDirectories(users).Any(d => string.Equals(Path.GetFileName(d), name, StringComparison.Ordinal));
 
     private static bool IsLink(string folder) => (new DirectoryInfo(folder).Attributes & FileAttributes.ReparsePoint) != 0;
 

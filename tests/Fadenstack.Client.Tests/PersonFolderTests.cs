@@ -283,4 +283,73 @@ public class PersonFolderTests : IDisposable
         Assert.True(File.Exists(Path.Combine(folder, "shared-folder.marker")));
         Assert.False(File.Exists(Path.Combine(folder, "owner.sha256")));
     }
+
+    public static IEnumerable<object[]> Lookalikes() =>
+        new[] { "\u017ftandalone", "\ufb06andalone", "\ufb05andalone", "STANDA~1", "GOVERN~1", "Standalone", "STANDALONE" }.Select(i => new object[] { i });
+
+    [Theory]
+    [MemberData(nameof(Lookalikes))]
+    public void An_id_that_looks_like_the_own_AI_gets_a_hashed_name_and_leaves_no_marker_in_its_folders(string id)
+    {
+        var own = Path.Combine(Users, "standalone");
+        var governed = Path.Combine(Users, "governed.standalone");
+        Put(own, "sessions/s.jsonl", "own chats");
+        Put(governed, "sessions/s.jsonl", "governed chats");
+        var before = (Snapshot(own), Snapshot(governed));
+
+        foreach (var candidate in new[] { id, FadenstackPaths.GovernedUserId(id), "governed:" + id })
+        {
+            Assert.NotEqual("standalone", FadenstackPaths.UserSegment(candidate));
+            Assert.NotEqual("governed.standalone", FadenstackPaths.UserSegment(candidate));
+            FadenstackPaths.User(candidate, "sessions");
+        }
+
+        Assert.StartsWith("h.", FadenstackPaths.UserSegment(id));
+        var after = (Snapshot(own), Snapshot(governed));
+        Assert.Equal(before.Item1.Keys.OrderBy(k => k), after.Item1.Keys.OrderBy(k => k));
+        Assert.Equal(before.Item2.Keys.OrderBy(k => k), after.Item2.Keys.OrderBy(k => k));
+        foreach (var file in before.Item1)
+        {
+            Assert.Equal(file.Value, after.Item1[file.Key]);
+        }
+        foreach (var file in before.Item2)
+        {
+            Assert.Equal(file.Value, after.Item2[file.Key]);
+        }
+    }
+
+    [Fact]
+    public void Only_the_exact_id_standalone_maps_to_the_plain_folder_standalone()
+    {
+        Assert.Equal("standalone", FadenstackPaths.UserSegment("standalone"));
+        var others = new[] { "\u017ftandalone", "\ufb06andalone", "\ufb05andalone", "STANDA~1", "Standalone", "STANDALONE", "standalone ", "standalone.", " standalone" };
+        Assert.All(others, i => Assert.NotEqual("standalone", FadenstackPaths.UserSegment(i).ToLowerInvariant()));
+    }
+
+    [Fact]
+    public void On_Windows_a_short_name_id_never_reaches_the_own_AI_folder_through_its_8_3_alias()
+    {
+        if (!System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows))
+        {
+            return; // 8.3 short names exist on Windows only
+        }
+        var own = Path.Combine(Users, "standalone");
+        Put(own, "sessions/s.jsonl", "own chats");
+        if (!Directory.Exists(Path.Combine(Users, "STANDA~1")))
+        {
+            return; // this volume makes no short names
+        }
+        var before = Snapshot(own);
+
+        foreach (var id in new[] { "STANDA~1", "standa~1", "GOVERN~1" })
+        {
+            Assert.StartsWith("h.", Path.GetFileName(FadenstackPaths.UserFolder(id)));
+            FadenstackPaths.User(id, "sessions");
+        }
+
+        var after = Snapshot(own);
+        Assert.Equal(before.Keys.OrderBy(k => k), after.Keys.OrderBy(k => k));
+        Assert.Equal(before["\\sessions\\s.jsonl"], after["\\sessions\\s.jsonl"]);
+        Assert.False(File.Exists(Path.Combine(own, "shared-folder.marker")));
+    }
 }

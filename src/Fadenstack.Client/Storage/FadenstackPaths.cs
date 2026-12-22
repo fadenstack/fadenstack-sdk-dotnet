@@ -115,8 +115,13 @@ public static class FadenstackPaths
         return full;
     }
 
-    /// <summary>One user's folder (<c>DataRoot/users/&lt;user&gt;</c>), not created.</summary>
-    internal static string UserFolder(string userId) => Path.Combine(DataRoot, "users", UserSegment(userId));
+    /// <summary>
+    /// The person's folder (<c>DataRoot/users/&lt;name&gt;</c>), not created. The name follows the SDK's own rule: an id of 1 to 64 lowercase
+    /// letters, digits, <c>-</c> and <c>_</c> is its own name, any other id gets a name with a hash of the exact id. An app asks here
+    /// instead of keeping its own copy of the rule.
+    /// </summary>
+    /// <param name="userId">The person's id, exactly as the server gave it.</param>
+    public static string UserFolder(string userId) => Path.Combine(DataRoot, "users", UserSegment(userId));
 
     /// <summary>The user id of standalone mode, the person's own AI: its folder is <c>users/standalone/</c>, no governed person's.</summary>
     internal const string StandaloneUserId = "standalone";
