@@ -84,12 +84,13 @@ public class EarlierDataSetAsideViewTests
         Assert.Equal(strings.EarlierDataSetAsideDismiss, button.Content);
         Assert.Equal(strings.EarlierDataSetAsideDismiss, AutomationProperties.GetName(button));
         Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(text));
-        Assert.True(File.Exists(Path.Combine(folder, "notices", "earlier-data-set-aside")));
+        var kept = FadenstackPaths.UserFolder(FadenstackPaths.ServerUserId(new Uri("https://demo.invalid"), user)); // the folder keyed by the server
+        Assert.True(File.Exists(Path.Combine(kept, "notices", "earlier-data-set-aside")));
 
         button.Command!.Execute(null);
         await UntilAsync(() => !notice.IsEffectivelyVisible);
 
-        Assert.False(File.Exists(Path.Combine(folder, "notices", "earlier-data-set-aside")));
+        Assert.False(File.Exists(Path.Combine(kept, "notices", "earlier-data-set-aside")));
         window.Close();
     }
 }

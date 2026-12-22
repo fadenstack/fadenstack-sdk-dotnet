@@ -41,7 +41,7 @@ public sealed class MyDataScopeTests : IDisposable
         }
     }
 
-    private static string Person => FadenstackPaths.UserFolder("u-1");
+    private static string Person => Gateway.PersonFolder("u-1");
 
     private static string In(params string[] parts) => Path.Combine(new[] { Person }.Concat(parts).ToArray());
 
@@ -361,6 +361,6 @@ public sealed class MyDataScopeTests : IDisposable
         Assert.Equal(new[] { AgentB },
             JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(Shared("preferences", "reasoning.json")))!.Keys.ToArray());
         Assert.True(File.Exists(Shared("preferences", "web-search.json")));
-        Assert.False(Directory.Exists(FadenstackPaths.UserFolder("u-1"))); // no person, no record
+        Assert.False(Directory.Exists(Gateway.PersonFolder("u-1"))); // no person, no record
     }
 }

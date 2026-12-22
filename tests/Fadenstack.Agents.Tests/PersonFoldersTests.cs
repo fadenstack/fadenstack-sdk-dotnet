@@ -130,10 +130,10 @@ public sealed class PersonFoldersTests : IDisposable
 
         await agent.StartAsync();
 
-        Assert.Equal(new[] { Browser }, Record("u-1", AppA).GetProperty("personFolders").EnumerateArray().Select(e => e.GetString()));
-        Assert.Equal(User("u-1", Browser), agent.PersonFolder(Browser));
-        Assert.Equal(User("u-1", Browser), agent.PersonFolder("DESKTOP-browser")); // the declared spelling
-        Assert.False(Directory.Exists(User("u-1", Browser))); // nothing is created
+        Assert.Equal(new[] { Browser }, Record(Gateway.Kept("u-1"), AppA).GetProperty("personFolders").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(User(Gateway.Kept("u-1"), Browser), agent.PersonFolder(Browser));
+        Assert.Equal(User(Gateway.Kept("u-1"), Browser), agent.PersonFolder("DESKTOP-browser")); // the declared spelling
+        Assert.False(Directory.Exists(User(Gateway.Kept("u-1"), Browser))); // nothing is created
         Assert.Throws<ArgumentException>(() => agent.PersonFolder("other"));
     }
 
@@ -144,16 +144,16 @@ public sealed class PersonFoldersTests : IDisposable
     {
         using var agent = AgentA();
         await agent.StartAsync();
-        Profile("u-1");
-        Chats("u-1", Gateway.Slug, 2);
-        OtherApp("u-1");
+        Profile(Gateway.Kept("u-1"));
+        Chats(Gateway.Kept("u-1"), Gateway.Slug, 2);
+        OtherApp(Gateway.Kept("u-1"));
 
         var deletion = await agent.DeleteMyDataAsync(DataScope.ThisApp);
 
         Assert.True(deletion.SharedDataKept);
-        Assert.False(Directory.Exists(User("u-1", Browser)));
-        Assert.Equal(0, MyDataApps.Chats(FadenstackPaths.UserFolder("u-1"), new[] { Gateway.Slug }));
-        Assert.Equal(2, MyDataApps.Chats(FadenstackPaths.UserFolder("u-1"), new[] { AgentB }));
+        Assert.False(Directory.Exists(User(Gateway.Kept("u-1"), Browser)));
+        Assert.Equal(0, MyDataApps.Chats(FadenstackPaths.UserFolder(Gateway.Kept("u-1")), new[] { Gateway.Slug }));
+        Assert.Equal(2, MyDataApps.Chats(FadenstackPaths.UserFolder(Gateway.Kept("u-1")), new[] { AgentB }));
         Assert.Equal(0, deletion.PersonFoldersLeft);
     }
 
@@ -162,12 +162,12 @@ public sealed class PersonFoldersTests : IDisposable
     {
         using var agent = AgentA();
         await agent.StartAsync();
-        Profile("u-1");
-        OtherApp("u-1", Browser);
+        Profile(Gateway.Kept("u-1"));
+        OtherApp(Gateway.Kept("u-1"), Browser);
 
         await agent.DeleteMyDataAsync(DataScope.ThisApp);
 
-        Assert.True(File.Exists(User("u-1", Browser, "Default", "Cookies")));
+        Assert.True(File.Exists(User(Gateway.Kept("u-1"), Browser, "Default", "Cookies")));
     }
 
     [Fact]
@@ -198,12 +198,12 @@ public sealed class PersonFoldersTests : IDisposable
         using var agent = AgentA((removal, _) =>
         {
             heard = removal;
-            stillThere = Directory.Exists(User("u-1", Browser)) && MyDataApps.Chats(FadenstackPaths.UserFolder("u-1"), null) == 2;
+            stillThere = Directory.Exists(User(Gateway.Kept("u-1"), Browser)) && MyDataApps.Chats(FadenstackPaths.UserFolder(Gateway.Kept("u-1")), null) == 2;
             return Task.CompletedTask;
         });
         await agent.StartAsync();
-        Profile("u-1");
-        Chats("u-1", Gateway.Slug, 2);
+        Profile(Gateway.Kept("u-1"));
+        Chats(Gateway.Kept("u-1"), Gateway.Slug, 2);
         Chats("u-2", Gateway.Slug, 1);
         MyDataApps.TryRecord(FadenstackPaths.UserFolder("u-2"), AppA, Gateway.Slug, DateTimeOffset.UtcNow);
         var ticked = Assert.Single(await agent.MyDataIdentitiesAsync(DataScope.ThisApp));
@@ -213,7 +213,7 @@ public sealed class PersonFoldersTests : IDisposable
         Assert.True(stillThere);
         Assert.Equal(DataScope.ThisApp, heard!.Scope);
         Assert.Equal(new[] { "u-2" }, heard.OtherIdentities.Select(i => i.Folder));
-        Assert.False(Directory.Exists(User("u-1", Browser)));
+        Assert.False(Directory.Exists(User(Gateway.Kept("u-1"), Browser)));
     }
 
     [Fact]
@@ -221,13 +221,13 @@ public sealed class PersonFoldersTests : IDisposable
     {
         using var agent = AgentA((_, _) => throw new InvalidOperationException("the browser did not stop"));
         await agent.StartAsync();
-        Profile("u-1");
-        Chats("u-1", Gateway.Slug, 2);
+        Profile(Gateway.Kept("u-1"));
+        Chats(Gateway.Kept("u-1"), Gateway.Slug, 2);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => agent.DeleteMyDataAsync(DataScope.AllApps));
 
-        Assert.True(File.Exists(User("u-1", Browser, "Default", "Cookies")));
-        Assert.Equal(2, MyDataApps.Chats(FadenstackPaths.UserFolder("u-1"), null));
+        Assert.True(File.Exists(User(Gateway.Kept("u-1"), Browser, "Default", "Cookies")));
+        Assert.Equal(2, MyDataApps.Chats(FadenstackPaths.UserFolder(Gateway.Kept("u-1")), null));
     }
 
     [Fact]
@@ -235,12 +235,12 @@ public sealed class PersonFoldersTests : IDisposable
     {
         using var agent = AgentA((_, token) => Task.Delay(Timeout.Infinite, token));
         await agent.StartAsync();
-        Profile("u-1");
+        Profile(Gateway.Kept("u-1"));
         using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => agent.DeleteMyDataAsync(DataScope.ThisApp, cancel.Token));
 
-        Assert.True(Directory.Exists(User("u-1", Browser)));
+        Assert.True(Directory.Exists(User(Gateway.Kept("u-1"), Browser)));
     }
 
     [Fact]
@@ -248,15 +248,15 @@ public sealed class PersonFoldersTests : IDisposable
     {
         using var agent = AgentA();
         await agent.StartAsync();
-        OtherApp("u-1");
+        OtherApp(Gateway.Kept("u-1"));
         var outside = Directory.CreateDirectory(Path.Combine(_temporary, "outside")).FullName;
         File.WriteAllText(Path.Combine(outside, "keep.txt"), "not the person's");
-        Directory.CreateDirectory(FadenstackPaths.UserFolder("u-1"));
-        Link(User("u-1", Browser), outside);
+        Directory.CreateDirectory(FadenstackPaths.UserFolder(Gateway.Kept("u-1")));
+        Link(User(Gateway.Kept("u-1"), Browser), outside);
 
         var deletion = await agent.DeleteMyDataAsync(DataScope.ThisApp);
 
-        Assert.False(Directory.Exists(User("u-1", Browser)));
+        Assert.False(Directory.Exists(User(Gateway.Kept("u-1"), Browser)));
         Assert.True(File.Exists(Path.Combine(outside, "keep.txt")));
         Assert.Equal(0, deletion.PersonFoldersLeft);
     }
@@ -270,25 +270,25 @@ public sealed class PersonFoldersTests : IDisposable
         }
         using var agent = AgentA();
         await agent.StartAsync();
-        var profile = Profile("u-1");
-        Chats("u-1", Gateway.Slug, 2);
-        OtherApp("u-1");
+        var profile = Profile(Gateway.Kept("u-1"));
+        Chats(Gateway.Kept("u-1"), Gateway.Slug, 2);
+        OtherApp(Gateway.Kept("u-1"));
         DataDeletion thisApp, all;
         using (new FileStream(Path.Combine(profile, "Default", "Cookies"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
             thisApp = await agent.DeleteMyDataAsync(DataScope.ThisApp);
-            Assert.Equal(0, MyDataApps.Chats(FadenstackPaths.UserFolder("u-1"), new[] { Gateway.Slug }));
+            Assert.Equal(0, MyDataApps.Chats(FadenstackPaths.UserFolder(Gateway.Kept("u-1")), new[] { Gateway.Slug }));
             all = await agent.DeleteMyDataAsync(DataScope.AllApps);
         }
 
         Assert.Equal(1, thisApp.PersonFoldersLeft);
         Assert.Equal(1, all.PersonFoldersLeft);
-        Assert.Equal(0, MyDataApps.Chats(FadenstackPaths.UserFolder("u-1"), null)); // app B's chats went with "Remove all"
-        Assert.Equal(new[] { Browser }, Directory.EnumerateFileSystemEntries(FadenstackPaths.UserFolder("u-1")).Select(Path.GetFileName));
+        Assert.Equal(0, MyDataApps.Chats(FadenstackPaths.UserFolder(Gateway.Kept("u-1")), null)); // app B's chats went with "Remove all"
+        Assert.Equal(new[] { Browser }, Directory.EnumerateFileSystemEntries(FadenstackPaths.UserFolder(Gateway.Kept("u-1"))).Select(Path.GetFileName));
 
         var again = await agent.DeleteMyDataAsync(DataScope.AllApps); // closed: it goes now
         Assert.Equal(0, again.PersonFoldersLeft);
-        Assert.False(Directory.Exists(FadenstackPaths.UserFolder("u-1")));
+        Assert.False(Directory.Exists(FadenstackPaths.UserFolder(Gateway.Kept("u-1"))));
     }
 
     // ---- the export -------------------------------------------------------------------------------------------------------------------
@@ -298,8 +298,8 @@ public sealed class PersonFoldersTests : IDisposable
     {
         using var agent = AgentA();
         await agent.StartAsync();
-        Profile("u-1");
-        Chats("u-1", Gateway.Slug, 1);
+        Profile(Gateway.Kept("u-1"));
+        Chats(Gateway.Kept("u-1"), Gateway.Slug, 1);
 
         foreach (var scope in new[] { DataScope.ThisApp, DataScope.AllApps })
         {
@@ -326,11 +326,11 @@ public sealed class PersonFoldersTests : IDisposable
             .UsePersonFolders(new[] { new AppFolder(Browser), new AppFolder("desktop-lanes", InExport: true) })
             .Build();
         await agent.StartAsync();
-        Profile("u-1");
-        Directory.CreateDirectory(User("u-1", "desktop-lanes"));
-        File.WriteAllText(User("u-1", "desktop-lanes", "lanes.json"), """{"sites":["intranet.example"],"browser":true}""");
-        File.WriteAllBytes(User("u-1", "desktop-lanes", "huge.bin"), new byte[1024 * 1024 + 1]);
-        Assert.Equal(new[] { "desktop-lanes" }, Record("u-1", AppA).GetProperty("exportedFolders").EnumerateArray().Select(e => e.GetString()));
+        Profile(Gateway.Kept("u-1"));
+        Directory.CreateDirectory(User(Gateway.Kept("u-1"), "desktop-lanes"));
+        File.WriteAllText(User(Gateway.Kept("u-1"), "desktop-lanes", "lanes.json"), """{"sites":["intranet.example"],"browser":true}""");
+        File.WriteAllBytes(User(Gateway.Kept("u-1"), "desktop-lanes", "huge.bin"), new byte[1024 * 1024 + 1]);
+        Assert.Equal(new[] { "desktop-lanes" }, Record(Gateway.Kept("u-1"), AppA).GetProperty("exportedFolders").EnumerateArray().Select(e => e.GetString()));
 
         foreach (var scope in new[] { DataScope.ThisApp, DataScope.AllApps })
         {
@@ -350,7 +350,7 @@ public sealed class PersonFoldersTests : IDisposable
             Assert.Contains("desktop-lanes/huge.bin", text);
         }
         await agent.DeleteMyDataAsync(DataScope.ThisApp);
-        Assert.False(Directory.Exists(User("u-1", "desktop-lanes"))); // exported or not, the removal takes it
+        Assert.False(Directory.Exists(User(Gateway.Kept("u-1"), "desktop-lanes"))); // exported or not, the removal takes it
     }
 
     /// <summary>A junction on Windows (mklink /J, no rights needed), a symbolic link elsewhere.</summary>

@@ -291,7 +291,7 @@ public sealed class AuditWiringTests : IDisposable
         .AddTools(new PageTools())
         .Build();
 
-    private static string AuditFile => Path.Combine(FadenstackPaths.UserFolder("u-1"), "audit", FileAuditLog.FileName);
+    private static string AuditFile => Path.Combine(Gateway.PersonFolder("u-1"), "audit", FileAuditLog.FileName);
 
     private static async Task RunOne(FadenstackAgent agent, Gateway gateway)
     {
@@ -367,7 +367,7 @@ public sealed class AuditWiringTests : IDisposable
         var gateway = new Gateway { Principal = Principal };
         using var word = Device("Word add-in", gateway: gateway);
         await RunOne(word, gateway);
-        MyDataApps.TryRecord(FadenstackPaths.UserFolder("u-1"), "Desktop agent", "desktop-assistant", DateTimeOffset.UtcNow); // another app
+        MyDataApps.TryRecord(Gateway.PersonFolder("u-1"), "Desktop agent", "desktop-assistant", DateTimeOffset.UtcNow); // another app
 
         var kept = await word.DeleteMyDataAsync(DataScope.ThisApp);
         Assert.True(kept.SharedDataKept);
@@ -382,7 +382,7 @@ public sealed class AuditWiringTests : IDisposable
 
         await word.DeleteMyDataAsync(DataScope.AllApps);
         Assert.False(File.Exists(AuditFile));
-        Assert.False(Directory.Exists(Path.Combine(FadenstackPaths.UserFolder("u-1"), "audit")));
+        Assert.False(Directory.Exists(Path.Combine(Gateway.PersonFolder("u-1"), "audit")));
     }
 
     [Fact]

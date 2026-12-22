@@ -243,8 +243,8 @@ public class ChatRetentionTests : IDisposable
     [Fact]
     public async Task Governed_ignores_the_persons_choice_and_follows_the_stricter_server_limit()
     {
-        WriteChoice("u-1", """{"autoDelete":false,"maxAgeDays":3650,"maxSessions":10000}""");
-        await Seed("u-1", 8, TimeSpan.FromHours(1));
+        WriteChoice(Gateway.Kept("u-1"), """{"autoDelete":false,"maxAgeDays":3650,"maxSessions":10000}""");
+        await Seed(Gateway.Kept("u-1"), 8, TimeSpan.FromHours(1));
         using var agent = Governed(new Gateway { Principal = Principal, LocalRetention = """{"max_sessions":3}""" }).Build();
         await agent.StartAsync();
 
@@ -254,7 +254,7 @@ public class ChatRetentionTests : IDisposable
 
         var after = await agent.SetChatRetentionAsync(new ChatRetentionChoice(false, 1, 1));
         Assert.Equal(agent.ChatRetention, after);
-        Assert.Contains("\"autoDelete\":false,\"maxAgeDays\":3650", File.ReadAllText(Path.Combine(Folder("u-1", "preferences"), "retention.json"))); // untouched
+        Assert.Contains("\"autoDelete\":false,\"maxAgeDays\":3650", File.ReadAllText(Path.Combine(Folder(Gateway.Kept("u-1"), "preferences"), "retention.json"))); // untouched
         Assert.Equal(3, (await Kept(agent)).Count);
     }
 
@@ -280,7 +280,7 @@ public class ChatRetentionTests : IDisposable
         }
         using var governed = Governed(new Gateway { Principal = Principal }).Build();
         await governed.StartAsync();
-        Assert.False(File.Exists(Path.Combine(Folder("u-1", "preferences"), "retention.json")));
+        Assert.False(File.Exists(Path.Combine(Folder(Gateway.Kept("u-1"), "preferences"), "retention.json")));
         Assert.True(File.Exists(Path.Combine(Folder("standalone", "preferences"), "retention.json")));
     }
 

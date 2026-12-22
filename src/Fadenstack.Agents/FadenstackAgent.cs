@@ -1202,6 +1202,7 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
                 // The apps' own folders go on their own first, so one still in use leaves only itself (0.3.1-rc.4).
                 var folder = FadenstackPaths.UserFolder(principal.UserId);
                 (removed, left) = PersonFolders.RemoveWhole(folder, MyDataApps.AllAppFolders(folder, _settings.PersonFolders));
+                ForgetFolderIfGone(principal.UserId, folder);
             }
             Log.DataDeleted(Logger, removed);
             var deletion = new DataDeletion(removed, _settings.Sessions is not null, _settings.ApprovalStore is not null) { Scope = DataScope.AllApps, PersonFoldersLeft = left };
@@ -1222,6 +1223,18 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
 
     // This app's part (DataScope.ThisApp). From a gateway that names no user, the shared folders of an older SDK: this agent's
     // sessions, "Allow always" and thinking level only (MyDataPlan.NoUser); the other agents' data and the shared preferences stay.
+    /// <summary>
+    /// Once the person's folder went, the next use decides it again (<see cref="PersonFolderPreparer.Forget"/>): an earlier folder kept in
+    /// place that another server's app made anew is not taken up without its records (OWASP ASVS 5.0 V8.2.2).
+    /// </summary>
+    private static void ForgetFolderIfGone(string userId, string folder)
+    {
+        if (!Directory.Exists(folder))
+        {
+            PersonFolderPreparer.Forget(FadenstackPaths.DataRoot, userId);
+        }
+    }
+
     private DataDeletion DeleteThisAppsData(AgentPrincipal? principal)
     {
         try
@@ -1249,6 +1262,7 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
                 var folder = FadenstackPaths.UserFolder(principal.UserId);
                 plan = MyDataApps.Plan(folder, AppName, Slug, _settings.PersonFolders);
                 (removed, left) = MyDataApps.Remove(folder, AppName, plan);
+                ForgetFolderIfGone(principal.UserId, folder);
             }
             Log.DataDeleted(Logger, removed);
             if (plan.OwnAgents.Contains(Slug, StringComparer.Ordinal))

@@ -326,7 +326,7 @@ public class StandaloneAgentTests : IDisposable
     // ---- I02 commit 13: the data guard ----
 
     [Fact]
-    public async Task A_standalone_start_adopts_nothing_and_a_later_governed_sign_in_still_adopts()
+    public async Task A_standalone_start_adopts_nothing_and_a_later_server_sign_in_sets_it_aside()
     {
         File.WriteAllText(Path.Combine(FadenstackPaths.Data("sessions", Gateway.Slug), "s1.jsonl"), "x");
         File.WriteAllText(Path.Combine(FadenstackPaths.Data("approvals"), "a.json"), "x");
@@ -348,8 +348,12 @@ public class StandaloneAgentTests : IDisposable
             .UseAgent(Gateway.Slug).Build();
         await governed.StartAsync();
 
-        Assert.True(File.Exists(Path.Combine(FadenstackPaths.UserFolder("u-1"), "sessions", Gateway.Slug, "s1.jsonl")));
-        Assert.True(File.Exists(Path.Combine(FadenstackPaths.UserFolder("u-1"), "approvals", "a.json")));
+        // The standalone folder does not count as a person's: the shared data is still there for the sign-in, which sets it aside unopened.
+        var aside = Assert.Single(Directory.GetDirectories(Path.Combine(FadenstackPaths.DataRoot, "users"), "aside.*.shared"));
+        Assert.True(File.Exists(Path.Combine(aside, "sessions", Gateway.Slug, "s1.jsonl")));
+        Assert.True(File.Exists(Path.Combine(aside, "approvals", "a.json")));
+        Assert.False(File.Exists(Path.Combine(Gateway.PersonFolder("u-1"), "sessions", Gateway.Slug, "s1.jsonl")));
+        Assert.True(governed.EarlierDataSetAside);
     }
 
     [Fact]

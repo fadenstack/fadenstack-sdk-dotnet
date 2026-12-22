@@ -8,7 +8,9 @@ namespace Fadenstack.Agents;
 /// user the SDK learns of on a device, before any user has a folder of their own, gets them. Once any user folder exists nothing moves again --
 /// one person's data must never go to another. The standalone principal (sdk/51 F02, the data guard) never adopts them, and
 /// its folder does not count as a user's: a governed person signing in later still gets their older chats, and a standalone
-/// start never takes them.
+/// start never takes them. A server's person (<see cref="FadenstackPaths.ServerUserId"/>) does not adopt them either: nothing records which
+/// server they came from, so they go aside whole and unopened (<c>users/aside.&lt;time&gt;.shared</c>), the person is told, and "Remove my data"
+/// offers them (OWASP ASVS 5.0 V8.2.2).
 /// </summary>
 internal static class UserDataMigration
 {
@@ -29,6 +31,13 @@ internal static class UserDataMigration
             if (legacy.Count == 0 || (Directory.Exists(users)
                 && Directory.EnumerateDirectories(users).Any(d => !FadenstackPaths.IsStandaloneFolder(Path.GetFileName(d)))))
             {
+                return;
+            }
+            if (FadenstackPaths.TryServerUser(userId, out _, out _))
+            {
+                PersonFolderPreparer.SetAsideShared(FadenstackPaths.Data("users"), legacy);
+                PersonFolderPreparer.FlagNotice(FadenstackPaths.User(userId));
+                Log.DataSetAside(logger, legacy.Count);
                 return;
             }
             var partition = FadenstackPaths.User(userId);

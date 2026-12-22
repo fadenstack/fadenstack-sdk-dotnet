@@ -39,9 +39,10 @@ public class EarlierDataSetAsideChatTests : IDisposable
 
     private static string Principal(string user) => $$"""{"tenant_id":"t-1","user_id":"{{user}}","agent_id":"a-1","device_id":null}""";
 
-    private static string FlagFile(string user) => Path.Combine(FadenstackPaths.UserFolder(user), "notices", "earlier-data-set-aside");
+    /// <summary>The flag in the person's folder, the one keyed by the test gateway's server (<see cref="Gateway.Kept"/>).</summary>
+    private static string FlagFile(string user) => Path.Combine(Gateway.PersonFolder(user), "notices", "earlier-data-set-aside");
 
-    /// <summary>A folder of this person that an older version left without an owner record: the SDK sets it aside when the agent starts.</summary>
+    /// <summary>A folder an older version kept for this person, marked as one two ids may share: the SDK sets it aside when the agent starts.</summary>
     private static void LeaveEarlierFolder(string user)
     {
         var folder = FadenstackPaths.UserFolder(user);

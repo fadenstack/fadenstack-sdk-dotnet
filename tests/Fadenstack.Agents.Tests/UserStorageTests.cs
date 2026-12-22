@@ -60,8 +60,8 @@ public class UserStorageTests : IDisposable
     {
         using var agent = Plain(new Gateway { Principal = Principal }).Build();
         await Use(agent);
-        Assert.Single(Directory.GetFiles(Data("users", "u-1", "sessions", Gateway.Slug)));
-        Assert.Single(Directory.GetFiles(Data("users", "u-1", "approvals"), "*.json")); // and the seal key beside it
+        Assert.Single(Directory.GetFiles(Data("users", Gateway.PersonSegment("u-1"), "sessions", Gateway.Slug)));
+        Assert.Single(Directory.GetFiles(Data("users", Gateway.PersonSegment("u-1"), "approvals"), "*.json")); // and the seal key beside it
         Assert.False(Directory.Exists(Data("sessions")));
         Assert.False(Directory.Exists(Data("approvals")));
     }
@@ -100,24 +100,42 @@ public class UserStorageTests : IDisposable
         Assert.Same(sessions, agent.SessionStore);
         Assert.Same(approvals, agent.ApprovalStore);
         // the host's stores are its own: no sessions or approvals of the SDK's (its record of tool calls is, and is durable)
-        Assert.False(Directory.Exists(Path.Combine(Data("users", "u-1"), "sessions")) || Directory.Exists(Path.Combine(Data("users", "u-1"), "approvals")));
+        Assert.False(Directory.Exists(Path.Combine(Gateway.PersonFolder("u-1"), "sessions")) || Directory.Exists(Path.Combine(Gateway.PersonFolder("u-1"), "approvals")));
         Assert.Single(await agent.ListSessionsAsync());
     }
 
     [Fact]
-    public async Task The_first_user_adopts_what_an_older_sdk_kept()
+    public async Task A_servers_first_user_sets_what_an_older_sdk_kept_aside_unopened()
     {
+        // Nothing records which server wrote the shared folders: a server's person never adopts them (OWASP ASVS 5.0 V8.2.2).
         File.WriteAllText(Path.Combine(FadenstackPaths.Data("sessions", Gateway.Slug), "s1.jsonl"), "x");
         File.WriteAllText(Path.Combine(FadenstackPaths.Data("approvals"), "a.json"), "x");
         File.WriteAllText(Path.Combine(FadenstackPaths.Data("preferences"), "reasoning.json"), "{}");
         using var agent = Plain(new Gateway { Principal = Principal }).Build();
         await agent.StartAsync();
+        var aside = Assert.Single(Directory.GetDirectories(Data("users"), "aside.*.shared"));
+        Assert.Equal("x", File.ReadAllText(Path.Combine(aside, "sessions", Gateway.Slug, "s1.jsonl")));
+        Assert.Equal("x", File.ReadAllText(Path.Combine(aside, "approvals", "a.json")));
+        Assert.True(File.Exists(Path.Combine(aside, "preferences", "reasoning.json")));
+        Assert.False(File.Exists(Path.Combine(Gateway.PersonFolder("u-1"), "sessions", Gateway.Slug, "s1.jsonl")));
+        Assert.False(Directory.Exists(Data("sessions")));
+        Assert.False(Directory.Exists(Data("approvals")));
+        Assert.False(Directory.Exists(Data("preferences")));
+        Assert.True(agent.EarlierDataSetAside); // the person is told
+        Assert.Empty(await agent.ListSessionsAsync());
+    }
+
+    [Fact]
+    public void An_id_the_host_passes_without_a_server_still_adopts_what_an_older_sdk_kept()
+    {
+        File.WriteAllText(Path.Combine(FadenstackPaths.Data("sessions", Gateway.Slug), "s1.jsonl"), "x");
+        File.WriteAllText(Path.Combine(FadenstackPaths.Data("approvals"), "a.json"), "x");
+        File.WriteAllText(Path.Combine(FadenstackPaths.Data("preferences"), "reasoning.json"), "{}");
+        UserDataMigration.Adopt("u-1", NullLogger.Instance);
         Assert.True(File.Exists(Data("users", "u-1", "sessions", Gateway.Slug, "s1.jsonl")));
         Assert.True(File.Exists(Data("users", "u-1", "approvals", "a.json")));
         Assert.True(File.Exists(Data("users", "u-1", "preferences", "reasoning.json"))); // the thinking level goes with them
         Assert.False(Directory.Exists(Data("sessions")));
-        Assert.False(Directory.Exists(Data("approvals")));
-        Assert.False(Directory.Exists(Data("preferences")));
     }
 
     [Fact]

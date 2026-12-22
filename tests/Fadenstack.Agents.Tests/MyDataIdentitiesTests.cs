@@ -158,7 +158,7 @@ public sealed class MyDataIdentitiesTests : IDisposable
     }
 
     [Theory]
-    [InlineData("u-1")] // the identity in use: its own removal is the plain one
+    [InlineData("<in use>")] // the identity in use: its own removal is the plain one
     [InlineData(@"..\u-2")]
     [InlineData("../u-2")]
     [InlineData("nobody")]
@@ -167,11 +167,12 @@ public sealed class MyDataIdentitiesTests : IDisposable
         using var agent = AgentA();
         await agent.StartAsync();
         Seed();
-        Chats("u-1", Gateway.Slug, 2);
+        Chats(Gateway.Kept("u-1"), Gateway.Slug, 2);
+        var name = folder == "<in use>" ? Gateway.PersonSegment("u-1") : folder;
 
-        await Assert.ThrowsAsync<ArgumentException>(() => agent.DeleteMyDataAsync(DataScope.AllApps, new[] { new MyDataIdentity(folder) }));
+        await Assert.ThrowsAsync<ArgumentException>(() => agent.DeleteMyDataAsync(DataScope.AllApps, new[] { new MyDataIdentity(name) }));
 
-        Assert.True(Has("u-1"));
+        Assert.True(Has(Gateway.Kept("u-1")));
         Assert.True(Has("u-2"));
         Assert.True(Has("standalone"));
     }
@@ -257,7 +258,7 @@ public sealed class MyDataIdentitiesTests : IDisposable
 
         await agent.StartAsync();
 
-        Assert.Equal(new Uri("https://faden.test/"), MyDataApps.Recorded(FadenstackPaths.UserFolder("u-1"), AppA).Server);
+        Assert.Equal(new Uri("https://faden.test/"), MyDataApps.Recorded(Gateway.PersonFolder("u-1"), AppA).Server);
     }
 
     private sealed class Store : ITokenStore
