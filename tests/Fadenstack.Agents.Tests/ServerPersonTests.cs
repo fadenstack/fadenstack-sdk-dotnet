@@ -201,6 +201,84 @@ public sealed class ServerPersonTests : IDisposable
         Assert.Empty(await agent.ListSessionsAsync());
     }
 
+    private const string TestApp = "Test app";
+
+    private static FadenstackAgent AppOn(Uri server) => FadenstackAgent.CreateBuilder()
+        .UseServer(server, new StaticTokenProvider("agent-token"), o => o.HttpClient = new HttpClient(new Gateway { Principal = Principal }.Server))
+        .UseAgent(Gateway.Slug)
+        .DescribeApp(new AppDescription { Name = TestApp, Version = "1.0" })
+        .Build();
+
+    /// <summary>
+    /// The data "Remove my data" offers that this server's person did not open: the same id's folder from an earlier version whose records
+    /// name only server B, the same id under a third address (users/s.&lt;third key&gt;.u-1), and a folder set aside earlier.
+    /// </summary>
+    private static async Task<(string Plain, string Third, string Aside)> NotOpenedAsync()
+    {
+        var plain = Path.Combine(Users, "u-1");
+        Directory.CreateDirectory(Path.Combine(plain, "sessions", Gateway.Slug));
+        File.WriteAllText(Path.Combine(plain, "sessions", Gateway.Slug, "older.jsonl"), "{}\n");
+        MyDataApps.TryRecord(plain, TestApp, Gateway.Slug, DateTimeOffset.UtcNow, server: B);
+        using (var third = AppOn(new Uri("https://third.example")))
+        {
+            await third.StartSessionAsync();
+        }
+        var aside = Path.Combine(Users, "aside.20261201T000000Z.u-1");
+        Directory.CreateDirectory(Path.Combine(aside, "sessions", "another-agent"));
+        File.WriteAllText(Path.Combine(aside, "sessions", "another-agent", "s0.jsonl"), "{}\n");
+        PersonFolderPreparer.ResetForTests();
+        return (plain, Path.Combine(Users, "s." + FadenstackPaths.ServerKey(new Uri("https://third.example")) + ".u-1"), aside);
+    }
+
+    [Theory]
+    [InlineData(DataScope.ThisApp)] // "Remove my data..."
+    [InlineData(DataScope.AllApps)] // "Remove all my Fadenstack data on this device..."
+    public async Task Remove_my_data_offers_each_folder_it_did_not_open_on_its_own_by_its_old_address_and_takes_none_unticked(DataScope scope)
+    {
+        // Earlier data the SDK did not open stays in reach of the person, in either removal (GDPR Art. 17; OWASP ASVS 5.0 V14).
+        var (plain, third, aside) = await NotOpenedAsync();
+        using var a = AppOn(A);
+        await a.StartAsync();
+
+        var listed = await a.MyDataIdentitiesAsync(scope);
+
+        Assert.Equal(new[] { "b.example", "third.example" }, listed.Where(i => !i.IsSetAside).Select(i => i.Server!.Host).OrderBy(h => h, StringComparer.Ordinal));
+        var setAside = Assert.Single(listed, i => i.IsSetAside);
+        Assert.Null(setAside.Server);
+        Assert.Equal(3, listed.Count); // each its own choice
+        Assert.All(listed, i => Assert.False(i.SharesSignInWithCurrent));
+
+        await a.DeleteMyDataAsync(scope); // nothing ticked: only the identity in use
+
+        Assert.True(Directory.Exists(plain));
+        Assert.True(Directory.Exists(third));
+        Assert.True(Directory.Exists(aside));
+    }
+
+    [Theory]
+    [InlineData(DataScope.ThisApp)] // "Remove my data..."
+    [InlineData(DataScope.AllApps)] // "Remove all my Fadenstack data on this device..."
+    public async Task Remove_my_data_takes_a_folder_it_did_not_open_once_ticked_and_leaves_the_others(DataScope scope)
+    {
+        var (plain, third, aside) = await NotOpenedAsync();
+        using var a = AppOn(A);
+        await a.StartAsync();
+        var listed = await a.MyDataIdentitiesAsync(scope);
+
+        var once = await a.DeleteMyDataAsync(scope, listed.Where(i => i.Server?.Host == "b.example").ToArray());
+
+        Assert.Equal(1, once.OtherIdentitiesRemoved);
+        Assert.False(Directory.Exists(plain));
+        Assert.True(Directory.Exists(third));
+        Assert.True(Directory.Exists(aside));
+
+        var rest = await a.DeleteMyDataAsync(scope, (await a.MyDataIdentitiesAsync(scope)).ToArray());
+
+        Assert.Equal(2, rest.OtherIdentitiesRemoved);
+        Assert.False(Directory.Exists(third));
+        Assert.False(Directory.Exists(aside));
+    }
+
     [Fact]
     public async Task The_same_server_finds_its_data_again()
     {
