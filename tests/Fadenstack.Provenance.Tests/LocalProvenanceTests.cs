@@ -680,7 +680,7 @@ public class LocalProvenanceTests : IDisposable
         using var root = FadenstackPaths.UseRootForTests(_folder);
         using var backend = new LocalProvenanceBackend(new LocalProvenanceOptions
         {
-            Timestamping = false, Clock = () => DateTimeOffset.UnixEpoch, Protector = locked ? new Encrypting { Locked = true } : new PlainProtector(),
+            Timestamping = false, Clock = () => new DateTimeOffset(1970, 1, 1, 0, 0, 0, TimeSpan.Zero), Protector = locked ? new Encrypting { Locked = true } : new PlainProtector(),
         });
         using var agent = AgentOf("p-2");
         using var other = AgentOf("p-3");
