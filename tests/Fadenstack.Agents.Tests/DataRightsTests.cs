@@ -215,6 +215,51 @@ public class DataRightsTests : IDisposable
         Assert.DoesNotContain("servers.dat.lock", readme);
     }
 
+    // Compliance's blind review (22 Dec): a record kept the address as given, with a user and password, a query and a fragment, and the
+    // export copied it while its README says no secret goes out.
+    [Fact]
+    public void A_record_keeps_its_addresses_without_a_user_a_query_or_a_fragment()
+    {
+        var person = Path.Combine(_temporary, "person");
+        MyDataApps.TryRecord(person, "office", "docs-assistant", DateTimeOffset.UtcNow,
+            server: new Uri("https://anna:s3cret-pw@API.faden.test/?token=s3cret-query#s3cret-frag"),
+            gateway: new Uri("https://anna:s3cret-pw@faden.test/x?token=s3cret-query"));
+
+        var text = File.ReadAllText(MyDataApps.PathOf(person, "office"));
+        Assert.DoesNotContain("s3cret", text);
+        Assert.DoesNotContain("anna", text);
+        Assert.Contains("\"https://api.faden.test/\"", text);
+        Assert.Contains("\"https://faden.test/x\"", text);
+
+        // a plain address stays as Uri.AbsoluteUri gives it, the way 0.3.4 kept it
+        foreach (var plain in new[] { "https://Faden.TEST:8443/a/b/", "http://[::1]:8080/", "https://faden.test" })
+        {
+            Assert.Equal(new Uri(plain).AbsoluteUri, MyDataApps.StoredAddress(new Uri(plain)));
+        }
+        Assert.Equal("https://[::1]:8443/x", MyDataApps.StoredAddress(new Uri("https://u:p@[::1]:8443/x?q=1")));
+        Assert.Null(MyDataApps.StoredAddress("ftp://faden.test/"));
+    }
+
+    [Fact]
+    public async Task An_earlier_record_goes_out_and_is_read_without_a_user_a_query_or_a_fragment()
+    {
+        using var agent = Plain(new Gateway { Principal = Principal }).Build();
+        await agent.StartAsync();
+        var person = FadenstackPaths.UserFolder(Gateway.Kept("u-1"));
+        File.WriteAllText(Path.Combine(person, "apps", "office.json"), // as 0.3.4 wrote it
+            """{"app":"office","agents":["docs-assistant"],"server":"https://anna:s3cret-pw@API.faden.test/?token=s3cret-query#s3cret-frag","gateway":"https://anna:s3cret-pw@faden.test/x?token=s3cret-query","gateway2":"kept"}""");
+
+        var zip = new MemoryStream();
+        await agent.ExportMyDataAsync(zip, DataScope.AllApps); // another app's record: the default is this app's data
+        var files = Unzip(zip);
+
+        Assert.DoesNotContain(files.Values, text => text.Contains("s3cret") || text.Contains("anna"));
+        var office = JsonDocument.Parse(files["apps/office.json"]).RootElement;
+        Assert.Equal(("https://api.faden.test/", "https://faden.test/x", "kept"),
+            (office.GetProperty("server").GetString(), office.GetProperty("gateway").GetString(), office.GetProperty("gateway2").GetString()));
+        Assert.Equal("https://api.faden.test/", MyDataApps.Recorded(person, "office").Server!.AbsoluteUri);
+    }
+
     [Fact]
     public async Task Without_a_principal_the_export_holds_the_shared_preferences_too()
     {

@@ -191,11 +191,11 @@ internal static class MyDataApps
             record.DisplayNames = names is null ? null : names.ToDictionary(n => n.Key, n => n.Value, StringComparer.Ordinal);
             if (server is not null)
             {
-                record.Server = server.AbsoluteUri;
+                record.Server = StoredAddress(server);
             }
             if (gateway is not null)
             {
-                record.Gateway = gateway.AbsoluteUri;
+                record.Gateway = StoredAddress(gateway);
             }
             var folders = PersonFolders.Valid(personFolders).ToList(); // the latest start says which folders the app keeps now
             record.PersonFolders = folders.Count > 0 ? folders : null;
@@ -209,6 +209,22 @@ internal static class MyDataApps
             // inferred from its data instead
         }
     }
+
+    /// <summary>
+    /// An address as a record keeps it: <see cref="Uri.AbsoluteUri"/> without a user and password, a query or a fragment, where a
+    /// secret can stand. The export copies the record and its README says no secret goes out (Compliance's blind review, 22 Dec).
+    /// The person's folder is keyed without them too (<c>FadenstackPaths.NormalServer</c>), so a record still names its server.
+    /// </summary>
+    internal static string StoredAddress(Uri address) =>
+        address.UserInfo.Length == 0 && address.Query.Length == 0 && address.Fragment.Length == 0
+            ? address.AbsoluteUri
+            : address.GetComponents(UriComponents.SchemeAndServer | UriComponents.Path, UriFormat.UriEscaped);
+
+    /// <summary>A record's address as <see cref="StoredAddress(Uri)"/> keeps it; null for one that is not an absolute http or https address.</summary>
+    internal static string? StoredAddress(string? address) =>
+        Uri.TryCreate(address, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)
+            ? StoredAddress(uri)
+            : null;
 
     internal static string PathOf(string personFolder, string app) =>
         Path.Combine(personFolder, Folder, FadenstackPaths.SafeName(app) + ".json");
@@ -379,8 +395,7 @@ internal static class MyDataApps
         var records = Records(personFolder);
         records.TryGetValue(FadenstackPaths.SafeName(thisApp), out var own);
         var address = own?.Server ?? records.Values.Select(r => r.Server).FirstOrDefault(s => !string.IsNullOrEmpty(s));
-        var server = Uri.TryCreate(address, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)
-            ? uri : null;
+        var server = StoredAddress(address) is { } stored ? new Uri(stored) : null; // a 0.3.4 record can still hold a user or a query
         DateTimeOffset? last = records.Count == 0 ? null : records.Values.Max(r => r.LastSeen);
         return (server, last);
     }

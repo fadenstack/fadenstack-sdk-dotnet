@@ -175,7 +175,7 @@ internal static class MyDataIdentities
 
     /// <summary>The same server as a sign-in's key sees it (scheme, host, port and path, as <c>AgentTokenProvider</c> keys it).</summary>
     private static bool SameSignInServer(Uri a, Uri b) =>
-        string.Equals(a.AbsoluteUri.TrimEnd('/'), b.AbsoluteUri.TrimEnd('/'), StringComparison.OrdinalIgnoreCase);
+        string.Equals(MyDataApps.StoredAddress(a).TrimEnd('/'), MyDataApps.StoredAddress(b).TrimEnd('/'), StringComparison.OrdinalIgnoreCase);
 
     private static bool IsLink(string folder)
     {

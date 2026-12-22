@@ -217,6 +217,8 @@ internal static class DataExport
         Store,
         /// <summary>Plain, no secret: it goes in as it is.</summary>
         Copy,
+        /// <summary>An app record: it goes in with its addresses as <c>MyDataApps.StoredAddress</c> keeps them (a 0.3.4 record can hold a user or a query).</summary>
+        AppRecord,
         /// <summary>The MCP list: decrypted, and only what holds no secret goes in.</summary>
         ServerList,
         /// <summary>A key: never exported.</summary>
@@ -240,7 +242,7 @@ internal static class DataExport
             "sessions" or "approvals" or "audit" => Kind.Store, // the audit log's lines are encrypted: it goes in through the log (audit/tool-calls.csv)
             "keys" => Kind.Secret,
             "language" when parts.Length == 1 => Kind.Copy,
-            "apps" when parts.Length == 2 && name.EndsWith(".json", StringComparison.Ordinal) => Kind.Copy,
+            "apps" when parts.Length == 2 && name.EndsWith(".json", StringComparison.Ordinal) => Kind.AppRecord,
             "preferences" when parts.Length == 2 && name.EndsWith(".json", StringComparison.Ordinal) => Kind.Copy,
             "skills" when parts.Length > 1 => Kind.Copy,
             "mcp" when relative == "mcp/servers.dat" => Kind.ServerList,
@@ -442,6 +444,9 @@ internal static class DataExport
                     case Kind.Copy:
                         Copy(zip, path, relative);
                         break;
+                    case Kind.AppRecord:
+                        CopyRecord(zip, path, relative);
+                        break;
                     case Kind.ServerList:
                         AddServers(zip, path, relative);
                         break;
@@ -467,7 +472,7 @@ internal static class DataExport
             }
             else if (File.Exists(record))
             {
-                Copy(zip, record, "apps/" + Path.GetFileName(record));
+                CopyRecord(zip, record, "apps/" + Path.GetFileName(record));
             }
             if (PersonFolders.LinkOn(folder, "preferences", "reasoning.json") is { } linkedLevels)
             {
@@ -568,6 +573,54 @@ internal static class DataExport
             }
             Count++;
             Kinds.Add(relative.Split('/')[0]);
+        }
+
+        /// <summary>
+        /// An app record with its addresses (<c>server</c>, <c>gateway</c>) as a 0.3.5 record keeps them: without a user and password, a
+        /// query or a fragment; one that is not an http or https address is left out. A record that is not a JSON object is not exported.
+        /// </summary>
+        private void CopyRecord(ZipArchive zip, string path, string relative)
+        {
+            JsonObject record;
+            try
+            {
+                if (JsonNode.Parse(SecretProtection.ReadShared(path)) is not JsonObject read)
+                {
+                    Left.Add(relative);
+                    return;
+                }
+                record = read;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+            {
+                Left.Add(relative);
+                return;
+            }
+            foreach (var field in new[] { "server", "gateway" })
+            {
+                if (!record.ContainsKey(field))
+                {
+                    continue;
+                }
+                var value = record[field] is JsonValue text && text.TryGetValue<string>(out var address) ? MyDataApps.StoredAddress(address) : null;
+                if (value is null)
+                {
+                    record.Remove(field);
+                }
+                else
+                {
+                    record[field] = value;
+                }
+            }
+            var bytes = Encoding.UTF8.GetBytes(record.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            var entry = zip.CreateEntry(relative);
+            KeepTime(entry, path);
+            using (var stream = entry.Open())
+            {
+                stream.Write(bytes, 0, bytes.Length);
+            }
+            Count++;
+            Kinds.Add("apps");
         }
 
         /// <summary>The file's own time in the ZIP (a told mark says when the person was told); a time a ZIP cannot hold stays the export's.</summary>
