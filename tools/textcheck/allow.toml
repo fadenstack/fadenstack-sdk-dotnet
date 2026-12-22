@@ -9,11 +9,5 @@ reason = "Where to report a vulnerability (SECURITY.md), not a claim about what 
 [[allow]]
 rule = "absolute-words"
 path = "CHANGELOG.md"
-text = "\"Allow always\""
-reason = "The name of the approval choice \"Allow always\" (ApprovalDecision.ApproveAlways), not a claim about what the software does. Checked 22 Dec 2026."
-
-[[allow]]
-rule = "absolute-words"
-path = "CHANGELOG.md"
 text = "as a link and never follows it"
 reason = "Checked against FadenstackPaths.DeleteUnderData and DeleteTree: a link (symbolic link or junction) is removed by itself and the walk never enters one; every \"Remove my data\" path deletes through DeleteUnderData. Checked 22 Dec 2026."

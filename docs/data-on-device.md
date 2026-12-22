@@ -20,6 +20,7 @@ What the SDK writes, by folder (shown with `/`; Windows uses `\`):
 <data folder>
   users/
     standalone/                       the person's own AI (standalone mode)
+      owner.sha256
       sessions/<agent>/<session id>.jsonl
       approvals/<agent>.json
       approvals/approvals-seal.key
@@ -42,6 +43,7 @@ What the SDK writes, by folder (shown with `/`; Windows uses `\`):
       provenance/records/<record id>.json
       provenance/placements.jsonl
     s.<server key>.<user id>/         each person a server names (governed mode; an earlier folder keeps <user>/)
+      owner.sha256
       sessions/<agent>/<session id>.jsonl
       approvals/<agent>.json
       approvals/approvals-seal.key
@@ -59,6 +61,10 @@ What the SDK writes, by folder (shown with `/`; Windows uses `\`):
       mcp/servers.dat.lock
       mcp/audit.jsonl
       provenance/policies.json
+      notices/earlier-data-set-aside
+      notices/earlier-data-other-address
+      notices/told/<app>/<flag>
+    <earlier folder>/shared-folder.marker   in a folder two ids may have shared
   tokens/<hash>.token                 shared by everyone on the OS account
   keystore/                           shared (macOS and Linux, with Fadenstack.Secrets)
   agents/<agent>-<process>-<instance>-<window>.json   shared
@@ -99,6 +105,10 @@ What the SDK writes, by folder (shown with `/`; Windows uses `\`):
 | `audit/audit-seal.key`, `audit/audit-anchor.json`, `audit/audit-head.json` | The seal key of the record (32 random bytes), the sealed mark a prune leaves (the last removed entry's number and hash) and the sealed head (the last entry's number and hash, so a cut-off end is found). | The key encrypted as the approvals; the anchor sealed with it. | As long as the record. | Never exported; deleted with the record. |
 | `audit/audit.lock` | Nothing: an empty file whose lock keeps two apps' appends apart. | Owner-only. | As long as the record. | Deleted with it. |
 | `apps/<app>.json` | Which apps use the person's data on this device: the app's name (what it described with `DescribeApp`, else the agent's slug), its display names in the panel's languages when it gave them (`displayNames`: `en`, `de`, `fr`, `es`, `zh-Hans`; an older SDK ignores the field), its agents, when it was first and last seen. Written at each agent start; no content. | A file only its owner may read. | As long as the app's data. | Exported; deleted with the app's data. |
+| `owner.sha256` ([[version]]) | The SHA-256 of the exact id, 64 hex characters, so the SDK can recognise whose folder it is. In the own AI's folder the id is the word `standalone`, so the file says nothing about the person. | Plain text, owner-only; not encrypted. | Written at the first start that uses the folder, and never changed. It goes with the folder. | Exported as a copy, with its file time; the export's README says what it is. Deleted with the folder. |
+| `notices/earlier-data-set-aside`, `notices/earlier-data-other-address` ([[version]]) | Empty flags, one for each kind of earlier data (see "Earlier data" below). Once that data is gone, the flag stays and its notice stops. | Empty files; not encrypted. | As long as the person's folder. | Exported as copies, with their file times; the README says what they mean. Deleted with the person's folder: with "Remove all", or with this app's data when no other app uses the person's data. |
+| `notices/told/<app>/<flag>` ([[version]]) | Empty marks, one per app and notice: the app acknowledged that notice after the person selected OK. The `<app>` part is the app's name, made safe for a file name. | Empty files; not encrypted. | As long as the person's folder. | Exported as the flags. Deleted with the flags. |
+| `shared-folder.marker` (in an earlier folder only, [[version]]) | Written at the first start of an id whose earlier folder two ids may have shared, before the id's new folder exists. Such a folder is named after an id that is not plain (see "Folder names" below). Its text names nobody: "This folder may hold data of more than one identity. The Fadenstack SDK leaves it unopened." | Plain text, owner-only. | The next start of an id with that folder sets the folder aside, with the marker in it (see "Earlier data" below). | Never exported: the SDK does not open that folder. Deleted with it when the person ticks it in "Remove my data…". |
 
 In governed mode the server signs and keeps the provenance records. From [[version]] the person's folder holds `provenance/policies.json`. When an app uses the device's own provenance backend for a person a server signs in, that person's records and signing key are kept there too (`provenance/records/`, `keys/provenance-signing.key`).
 
@@ -121,7 +131,7 @@ A person on a server has the folder `users/s.<server key>.<name>/`. `<name>` is 
 "Folder names" above.
 The server key is the first 24 hex characters of the SHA-256 of the server's gateway address (`ServerUrl`). The API
 address (`ApiUrl`) does not change it. So each server's chats, "Allow always", thinking levels, app records, provenance
-records and key are kept apart. The own AI's folder, `users/standalone/`, is unchanged.
+records and key are kept apart. The own AI's folder, `users/standalone/`, keeps its name and place.
 
 An app record counts as this server's when its `server` or its `gateway` names it. So an app without `ApiUrl` keeps the
 person's folder once an app with `ApiUrl` has started on [[version]]. That app must start first.

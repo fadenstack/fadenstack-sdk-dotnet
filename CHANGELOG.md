@@ -27,7 +27,7 @@ this file says where it does.
 ### New
 
 - Each server's data now has its own folders: `users/s.<server key>.<user id>`, keyed by `ServerUrl`, not `ApiUrl`.
-  This covers chats, "Allow always", thinking levels, app records and provenance. The own AI's folder is unchanged.
+  Each person's folder, the own AI's too, now gets `owner.sha256`: the SHA-256 of the exact id.
 - An earlier folder `users/<user id>` stays in place when all its app records name this server. If they name only other
   servers, it is left untouched, and `FadenstackAgent.EarlierDataOtherAddress` is true.
 - Any other earlier folder is set aside unopened as `users/aside.<UTC time>.<id>`, and `EarlierDataSetAside` is true. So
