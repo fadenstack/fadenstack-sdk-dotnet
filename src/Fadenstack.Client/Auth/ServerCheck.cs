@@ -53,7 +53,7 @@ public static class ServerCheck
             string text;
             try
             {
-                response = await http.SendAsync(request, limit.Token).ConfigureAwait(false);
+                response = await BoundedBody.SendAsync(http, request, limit.Token).ConfigureAwait(false);
                 text = await FadenstackTransport.TextOf(response).ConfigureAwait(false);
             }
             catch (OperationCanceledException e) when (!cancellationToken.IsCancellationRequested)

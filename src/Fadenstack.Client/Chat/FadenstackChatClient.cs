@@ -83,6 +83,7 @@ public sealed class FadenstackChatClient : IChatClient
             HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
+            await BoundedBody.BufferAsync(response, BoundedBody.MaxBytes, cancellationToken).ConfigureAwait(false);
             var error = await FadenstackTransport.TextOf(response).ConfigureAwait(false);
             var refused = Refused(response, error) ?? throw ErrorReader.ToException(response, error);
             foreach (var update in refused.ToChatResponseUpdates())

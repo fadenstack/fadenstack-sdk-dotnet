@@ -197,6 +197,26 @@ public sealed class WebSearchTests : IDisposable
     }
 
     [Fact]
+    public async Task A_provider_answer_over_32_MiB_gives_no_results()
+    {
+        var store = Store();
+        store.Save(new WebSearchSettings { Provider = WebSearchProvider.Brave });
+        store.SetBraveKey(BraveKey);
+        var (builder, model, providers) = Agent(store);
+        providers.Answer = _ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new ByteArrayContent(new byte[1024]) { Headers = { ContentLength = 40L * 1024 * 1024 } },
+        };
+        model.Answers.Enqueue(OpenAiFake.Calls(("call-1", "web_search", """{"query":"big"}""")));
+        model.Answers.Enqueue(OpenAiFake.Text("Done."));
+        using var agent = builder.Build();
+
+        await (await agent.StartSessionAsync(ToolMode.Auto)).SendAsync("Search.");
+
+        Assert.Equal("The search provider's answer was larger than the SDK accepts; no results.", LastToolResult(model));
+    }
+
+    [Fact]
     public async Task Below_auto_a_search_asks_and_cannot_be_allowed_always()
     {
         var store = Store();

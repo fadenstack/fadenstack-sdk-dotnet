@@ -158,7 +158,7 @@ public sealed class AgentTokenProvider : ITokenProvider
                 new { refresh_token = refreshToken });
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(15));
-            using var response = await _http.SendAsync(request, timeout.Token).ConfigureAwait(false);
+            using var response = await BoundedBody.SendAsync(_http, request, timeout.Token).ConfigureAwait(false);
             return response.IsSuccessStatusCode;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -285,7 +285,7 @@ public sealed class AgentTokenProvider : ITokenProvider
         HttpResponseMessage response;
         try
         {
-            response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            response = await BoundedBody.SendAsync(_http, request, cancellationToken).ConfigureAwait(false);
         }
         catch (HttpRequestException e)
         {

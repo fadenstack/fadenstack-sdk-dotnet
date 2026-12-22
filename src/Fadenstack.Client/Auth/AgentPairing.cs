@@ -442,7 +442,7 @@ public sealed class AgentPairing
         HttpResponseMessage response;
         try
         {
-            response = await _http.SendAsync(request, timeout.Token).ConfigureAwait(false);
+            response = await BoundedBody.SendAsync(_http, request, timeout.Token).ConfigureAwait(false);
         }
         catch (Exception e) when (e is HttpRequestException or System.IO.IOException
             || (e is OperationCanceledException && !cancellationToken.IsCancellationRequested))

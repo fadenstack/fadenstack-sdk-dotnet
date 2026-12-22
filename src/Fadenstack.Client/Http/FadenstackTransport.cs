@@ -79,7 +79,21 @@ public sealed class FadenstackTransport : IDisposable
             HttpResponseMessage response;
             try
             {
-                response = await _http.SendAsync(request, completion, timeout.Token).ConfigureAwait(false);
+                // A whole answer is read here, under the same timeout and within the size limit: never more than that in memory.
+                var whole = completion == HttpCompletionOption.ResponseContentRead;
+                response = await _http.SendAsync(request, whole ? HttpCompletionOption.ResponseHeadersRead : completion, timeout.Token).ConfigureAwait(false);
+                if (whole)
+                {
+                    try
+                    {
+                        await BoundedBody.BufferAsync(response, BoundedBody.MaxBytes, timeout.Token).ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                        response.Dispose();
+                        throw;
+                    }
+                }
                 timeout.CancelAfter(System.Threading.Timeout.InfiniteTimeSpan); // the headers are in: a stream reads on
             }
             catch (TaskCanceledException e) when (!cancellationToken.IsCancellationRequested)

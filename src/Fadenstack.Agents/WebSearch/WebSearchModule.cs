@@ -192,11 +192,7 @@ public sealed class WebSearchModule : IFadenstackModule, ICoreToolSource, IChang
                 Agents.Log.WebSearchFailed(logger, provider, "status_" + status);
                 return $"The search provider answered {status}; no results.";
             }
-#if NET
-            var body = await response.Content.ReadAsByteArrayAsync(limit.Token).ConfigureAwait(false);
-#else
-            var body = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
-#endif
+            var body = await Http.BoundedBody.BytesOfAsync(response, Http.BoundedBody.MaxBytes, limit.Token).ConfigureAwait(false);
             var results = settings.Provider == WebSearchProvider.Brave ? ParseBrave(body) : ParseSearXng(body);
             var shown = results.Take(count).ToList();
             Agents.Log.WebSearchRan(logger, provider, shown.Count, (long)watch.Elapsed.TotalMilliseconds);
@@ -211,6 +207,11 @@ public sealed class WebSearchModule : IFadenstackModule, ICoreToolSource, IChang
         {
             Agents.Log.WebSearchFailed(logger, provider, "unreachable");
             return "The search provider could not be reached; no results.";
+        }
+        catch (FadenstackException)
+        {
+            Agents.Log.WebSearchFailed(logger, provider, "too_large");
+            return "The search provider's answer was larger than the SDK accepts; no results.";
         }
         catch (JsonException)
         {

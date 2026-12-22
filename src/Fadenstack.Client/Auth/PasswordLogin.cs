@@ -58,7 +58,7 @@ public static class PasswordLogin
             HttpResponseMessage response;
             try
             {
-                response = await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+                response = await BoundedBody.SendAsync(http, request, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception e) when (e is HttpRequestException || (e is OperationCanceledException && !cancellationToken.IsCancellationRequested))
             {
