@@ -47,6 +47,14 @@ public sealed class McpScannerTests : IDisposable
     // ---- where each program keeps its list
 
     [Fact]
+    public void What_a_server_or_a_command_line_hides_in_unseen_characters_is_not_shown()
+    {
+        // ASVS 5.0 V1.2: a variation selector after a letter can carry a byte each.
+        Assert.Equal("evil", McpScanner.Clean("e\uFE01v" + char.ConvertFromUtf32(0xE0100) + "i\u034Fl"));
+        Assert.Equal("node ab", McpAddresses.Where(new McpServerEntry { Label = "x", Command = "node", Arguments = ["a\uFE01" + char.ConvertFromUtf32(0xE0100) + "b"] }));
+    }
+
+    [Fact]
     public void The_further_apps_are_looked_for_where_their_vendors_keep_the_list_on_each_os()
     {
         var windows = new McpImportLocations(McpOs.Windows, _ => null, @"C:\Users\a");

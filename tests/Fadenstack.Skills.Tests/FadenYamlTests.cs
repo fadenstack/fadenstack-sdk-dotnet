@@ -68,11 +68,22 @@ public class FadenYamlTests
     [InlineData("a: x\u202ey\n", "invisible")]
     [InlineData("a: x\u0007y\n", "invisible")]
     [InlineData("a: \"x\\u0007y\"\n", "invisible")]
+    [InlineData("a: x\U000E0100y\n", "invisible")]
+    [InlineData("a: x\u061Cy\n", "invisible")]
+    [InlineData("a: x\U000E0041y\n", "invisible")]
+    [InlineData("a: \u2764\uFE0F\uFE0F\n", "invisible")]
+    [InlineData("a: \uFE0F\n", "invisible")]
     [InlineData("a: \"\\q\"\n", "escape")]
     public void It_refuses(string text, string why)
     {
         var e = Assert.Throws<FadenYamlException>(() => FadenYaml.Parse(text));
         Assert.Contains(why, e.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void It_keeps_an_emojis_presentation_selector_after_the_emoji()
+    {
+        Assert.Equal("{a:\"\u2764\uFE0F ok\",b:\"\u263A\uFE0E\"}", Show(FadenYaml.Parse("a: \u2764\uFE0F ok\nb: \u263A\uFE0E\n")));
     }
 
     [Fact]

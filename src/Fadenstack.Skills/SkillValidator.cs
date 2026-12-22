@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Fadenstack.Agents;
 using Fadenstack.SkillAuthoring;
 
 namespace Fadenstack.Skills;
@@ -24,11 +25,35 @@ internal static class SkillValidator
 
     private static readonly string[] ScriptFolders = { "scripts" };
 
-    /// <summary>Characters the eye does not see: zero width, direction controls, soft hyphen, invisible operators, line and paragraph separators.</summary>
-    private static bool IsInvisible(int c) =>
-        c == 0x200B || c == 0x200C || c == 0x200D || c == 0x2060 || c == 0xFEFF || (c >= 0x202A && c <= 0x202E) || (c >= 0x2066 && c <= 0x2069)
-        || c == 0x200E || c == 0x200F || c == 0x061C || c == 0x00AD || c == 0x180E || (c >= 0x2061 && c <= 0x2064) || c == 0x2028 || c == 0x2029
-        || c == 0x034F || (c >= 0xFFF9 && c <= 0xFFFB) || (c >= 0xE0000 && c <= 0xE007F);
+    /// <summary>
+    /// Characters the eye does not see: the SDK's list (<see cref="UntrustedContent.IsHidden"/>: zero width, direction controls, soft
+    /// hyphen, invisible operators, variation selectors, the tag block), and here also the zero-width non-joiner and joiner and the line
+    /// and paragraph separators. An emoji's presentation selector (U+FE0E, U+FE0F) right after a character that is seen
+    /// (<paramref name="previous"/>, not a space) does not count. TS: <c>isInvisible</c>.
+    /// </summary>
+    internal static bool IsInvisible(int c, int? previous = null) =>
+        !IsPresentation(c, previous) && (UntrustedContent.IsHidden(c) || c == 0x200C || c == 0x200D || c == 0x2028 || c == 0x2029);
+
+    /// <summary>U+FE0E or U+FE0F right after a character that is seen (not a space): an emoji shown as text or as a picture (U+2764 U+FE0F, a red heart).</summary>
+    private static bool IsPresentation(int c, int? previous) =>
+        c is 0xFE0E or 0xFE0F && previous is int p && p > 0x20 && !IsInvisible(p) && !IsControl(p);
+
+    /// <summary>The code points of <paramref name="text"/>, each with where it starts (a pair of surrogates is one).</summary>
+    private static IEnumerable<(int CodePoint, int Index)> CodePoints(string text)
+    {
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+            {
+                yield return (char.ConvertToUtf32(text[i], text[i + 1]), i);
+                i++;
+            }
+            else
+            {
+                yield return (text[i], i);
+            }
+        }
+    }
 
     private static bool IsControl(int c) => (c < 0x20 && c != '\t' && c != '\n' && c != '\r') || c == 0x7F || (c >= 0x80 && c <= 0x9F);
 
@@ -40,22 +65,23 @@ internal static class SkillValidator
             return;
         }
         var seen = new HashSet<int>();
-        for (var i = 0; i < text!.Length && seen.Count < 5; i++)
+        int? previous = null;
+        foreach (var (c, i) in CodePoints(text!))
         {
-            var c = (int)text[i];
-            if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+            if (seen.Count == 5)
             {
-                c = char.ConvertToUtf32(text[i], text[i + 1]);
-                i++;
+                break;
             }
+            var before = previous;
+            previous = c;
             if (i == 0 && c == 0xFEFF && allowLeadingBom)
             {
                 continue;
             }
-            if (!seen.Contains(c) && (IsInvisible(c) || IsControl(c)))
+            if (!seen.Contains(c) && (IsInvisible(c, before) || IsControl(c)))
             {
                 seen.Add(c);
-                issues.Add(new SkillIssue(IsInvisible(c) ? SkillIssueCode.InvisibleCharacter : SkillIssueCode.ControlCharacter, SkillSeverity.Error, subject,
+                issues.Add(new SkillIssue(IsInvisible(c, before) ? SkillIssueCode.InvisibleCharacter : SkillIssueCode.ControlCharacter, SkillSeverity.Error, subject,
                     Detail: "U+" + c.ToString("X4", CultureInfo.InvariantCulture)));
             }
         }
@@ -84,9 +110,14 @@ internal static class SkillValidator
             {
                 return "has an empty, dot or too long part";
             }
-            if (part.Any(c => IsInvisible(c) || IsControl(c) || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|'))
+            int? previous = null;
+            foreach (var (c, _) in CodePoints(part))
             {
-                return "has a character a file name may not have";
+                if (IsInvisible(c, previous) || IsControl(c) || c is '*' or '?' or '"' or '<' or '>' or '|')
+                {
+                    return "has a character a file name may not have";
+                }
+                previous = c;
             }
         }
         if (parts.Length == 1 && (string.Equals(text, "SKILL.md", StringComparison.OrdinalIgnoreCase) || string.Equals(text, "faden.yaml", StringComparison.OrdinalIgnoreCase)))

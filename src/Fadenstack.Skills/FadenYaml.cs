@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Fadenstack.Agents;
 
 namespace Fadenstack.Skills;
 
@@ -44,19 +45,40 @@ internal static class FadenYaml
 
     private static FadenYamlException Deep() => new("The YAML nests more than " + MaxDepth.ToString(CultureInfo.InvariantCulture) + " levels deep.");
 
+    /// <summary>
+    /// Refuses control characters (tab and line breaks kept), the SDK's hidden characters (<see cref="UntrustedContent.IsHidden"/>) and
+    /// the zero-width non-joiner and joiner. A byte order mark at the start, and an emoji's presentation selector (U+FE0E, U+FE0F) right
+    /// after a character that is seen (not a space), are kept. TS: the same check.
+    /// </summary>
     private static void CheckCharacters(string text)
     {
+        int? previous = null;
         for (var i = 0; i < text.Length; i++)
         {
-            var c = text[i];
-            var invisible = (c < ' ' && c != '\t' && c != '\n' && c != '\r') || c == '\u007f' || (c >= '\u0080' && c <= '\u009f')
-                || (c >= (char)0x200b && c <= (char)0x200f) || (c >= (char)0x202a && c <= (char)0x202e) || (c >= (char)0x2060 && c <= (char)0x2064)
-                || (c >= (char)0x2066 && c <= (char)0x2069) || c == (char)0x00ad || (c == (char)0xfeff && i > 0);
+            int c = text[i];
+            var at = i;
+            if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+            {
+                c = char.ConvertToUtf32(text[i], text[i + 1]);
+                i++;
+            }
+            var invisible = IsControlOrHidden(c, previous) && !(c == 0xFEFF && at == 0);
+            previous = c;
             if (invisible)
             {
                 throw new FadenYamlException("The YAML holds a control or invisible character.");
             }
         }
+    }
+
+    private static bool IsControlOrHidden(int c, int? previous)
+    {
+        if (c is 0xFE0E or 0xFE0F && previous is int p && p > 0x20 && !IsControlOrHidden(p, null))
+        {
+            return false;
+        }
+        return (c < 0x20 && c != '\t' && c != '\n' && c != '\r') || c == 0x7F || (c >= 0x80 && c <= 0x9F)
+            || UntrustedContent.IsHidden(c) || c == 0x200C || c == 0x200D;
     }
 
     private readonly struct Line

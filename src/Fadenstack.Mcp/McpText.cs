@@ -121,7 +121,8 @@ internal static class McpText
         {
             return "";
         }
-        var builder = new StringBuilder(text!.Length);
+        text = UntrustedContent.RemoveHidden(text); // the shared list: variation selectors and U+034F are not in the Format category
+        var builder = new StringBuilder(text.Length);
         for (var i = 0; i < text.Length; i++)
         {
             var c = text[i];

@@ -15,6 +15,15 @@ public class McpSchemaCleaningTests
     private static readonly string[] HiddenCharacters = { "\u200B", "\u2060", "\uFEFF", "\u202E", char.ConvertFromUtf32(0xE0041) };
 
     [Fact]
+    public void A_servers_one_line_texts_lose_the_characters_that_carry_text_unseen()
+    {
+        // ASVS 5.0 V1.2: the shared list (UntrustedContent.IsHidden); variation selectors and U+034F are not in the Format category.
+        var hidden = "e\uFE01v" + char.ConvertFromUtf32(0xE0100) + "i\u034Fl";
+        Assert.Equal("evil", McpText.OneLine(hidden, 80));
+        Assert.Equal("evil", McpText.FirstLine("\n" + hidden + "\nnext", 80));
+    }
+
+    [Fact]
     public void Descriptions_titles_and_comments_at_any_depth_are_cleaned_and_cut()
     {
         var raw = JsonSerializer.Serialize(new Dictionary<string, object?>

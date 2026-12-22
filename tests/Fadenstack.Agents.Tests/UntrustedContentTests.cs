@@ -134,6 +134,36 @@ public sealed class UntrustedContentTests
     }
 
     [Fact]
+    public void The_characters_that_carry_text_unseen_are_removed_wherever_outside_text_is_cleaned()
+    {
+        // ASVS 5.0 V1.2: one list for fences, search results and decline reasons. One per range, at both ends of each range.
+        int[] hidden =
+        {
+            0x00AD, 0x034F, 0x061C, 0x180E, 0x200B, 0x200E, 0x200F, 0x202A, 0x202E, 0x2060, 0x2064, 0x2066, 0x2069, 0xFE00, 0xFE0F,
+            0xFEFF, 0xFFF9, 0xFFFB, 0xE0000, 0xE007F, 0xE0100, 0xE01EF,
+        };
+        foreach (var c in hidden)
+        {
+            var text = "a" + char.ConvertFromUtf32(c) + "b";
+            Assert.True(UntrustedContent.IsHidden(c), c.ToString("x"));
+            foreach (var clean in new Func<string, string?>[] { UntrustedContent.Clean, UntrustedContent.RemoveHidden, t => WebSearchModule.Clean(t, 100), ApprovalDecision.CleanReason })
+            {
+                Assert.Equal("ab", clean(text));
+            }
+        }
+        // Just outside each range, and the joiners Persian, Indic scripts and emoji need.
+        foreach (var c in new[] { 0x00AC, 0x00AE, 0x034E, 0x0350, 0x061B, 0x061D, 0x180D, 0x180F, 0x200A, 0x200C, 0x200D, 0x2065, 0x206A, 0xFDFF, 0xFE10, 0xFFF8, 0xFFFC, 0xE0080, 0xE00FF, 0xE01F0 })
+        {
+            Assert.False(UntrustedContent.IsHidden(c), c.ToString("x"));
+        }
+        var persian = "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645 \U0001F468\u200D\U0001F469";
+        Assert.Equal(persian, UntrustedContent.Clean(persian));
+        // A byte hidden in each selector after one letter is gone, the letter stays.
+        Assert.Equal("xy", UntrustedContent.Clean("x" + char.ConvertFromUtf32(0xE0100) + char.ConvertFromUtf32(0xE0148) + char.ConvertFromUtf32(0xE0169) + "\uFE01y"));
+        Assert.Equal("a\u0007b", UntrustedContent.RemoveHidden("a\u0007\u200Bb")); // removes the hidden ones only
+    }
+
+    [Fact]
     public void A_long_body_is_cut_with_a_note_of_ours()
     {
         var text = UntrustedContent.Fence("file", "f", new string('a', 30), 10, Tags("22"));
