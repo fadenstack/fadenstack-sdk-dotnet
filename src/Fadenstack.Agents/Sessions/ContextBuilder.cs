@@ -892,7 +892,7 @@ public sealed partial class ContextBuilder
                     builder.Append(' ').Append(name).Append("=\"").Append(Attr(value)).Append('"');
                 }
             }
-            var content = picture ? "[A picture the user attached earlier; it is not sent again.]" : Str(a, "content") ?? "";
+            var content = picture ? "[A picture the user attached earlier; it is not sent again.]" : UntrustedContent.Clean(Str(a, "content") ?? "");
             builder.Append(">\n").Append(Contained(content)).Append("\n</attachment>\n\n");
         }
         return builder.Append(text).ToString();
