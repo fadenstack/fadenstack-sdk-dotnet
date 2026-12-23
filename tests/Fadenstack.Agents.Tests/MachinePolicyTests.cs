@@ -152,6 +152,35 @@ public class MachinePolicyTests
         Assert.Equal(new[] { "server" }, policy.Locked);
     }
 
+    [Theory]
+    [InlineData("\"fadenstack.example\"")]
+    [InlineData("\"ftp://ai.example.test\"")]
+    [InlineData("\"\"")]
+    [InlineData("42")]
+    [InlineData("null")]
+    public void A_server_that_cannot_be_read_keeps_standalone_mcp_skills_and_search_forbidden(string server)
+    {
+        var policy = MachinePolicy.FromJson($$"""{"server":{{server}}}""");
+
+        Assert.Null(policy.Server);
+        Assert.Equal(PolicyAccess.Forbidden, policy.Standalone);
+        Assert.Equal(PolicyRule.Forbidden, policy.Mcp);
+        Assert.Equal(PolicyRule.Forbidden, policy.Skills);
+        Assert.Equal(PolicyAccess.Forbidden, policy.WebSearch);
+        Assert.Equal(PolicyAccess.Allowed, policy.PlainHttp);
+        Assert.Contains("'server' is not an http(s) address: ignored.", policy.Warnings);
+    }
+
+    [Fact]
+    public void A_server_that_cannot_be_read_leaves_what_the_policy_sets_itself()
+    {
+        var policy = MachinePolicy.FromJson("""{"server":"fadenstack.example","standalone":"allowed","webSearch":"allowed"}""");
+
+        Assert.Equal(PolicyAccess.Allowed, policy.Standalone);
+        Assert.Equal(PolicyAccess.Allowed, policy.WebSearch);
+        Assert.Equal(PolicyRule.Forbidden, policy.Mcp);
+    }
+
     [Fact]
     public void Without_a_server_everything_stays_allowed()
     {

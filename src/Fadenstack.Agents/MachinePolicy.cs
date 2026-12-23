@@ -58,7 +58,8 @@ public sealed record PolicyRule(PolicyAccess Access, IReadOnlyList<string> Items
 /// <remarks>
 /// Fail closed: an unknown key is ignored and reported (<see cref="Warnings"/>); an unknown value narrows, to forbidden.
 /// Where a <see cref="Server"/> is set, standalone, local MCP, local skills and web search are forbidden unless the policy
-/// allows them (R3-8): an organisation that runs a server must not find "Use my own AI" in its users' agents.
+/// allows them (R3-8): an organisation that runs a server must not find "Use my own AI" in its users' agents. So are they
+/// where the policy names a <c>server</c> that is not an http(s) address: <see cref="Server"/> stays null, the defaults stay closed.
 /// </remarks>
 public sealed record MachinePolicy
 {
@@ -315,9 +316,11 @@ public sealed record MachinePolicy
                 warnings.Add("'server' is not an http(s) address: ignored.");
             }
         }
-        // R3-8: with a server, what the person could add on their own is forbidden unless the policy says otherwise.
-        var byDefault = server is null ? PolicyAccess.Allowed : PolicyAccess.Forbidden;
-        var byDefaultRule = server is null ? PolicyRule.Allowed : PolicyRule.Forbidden;
+        // R3-8: with a server, what the person could add on their own is forbidden unless the policy says otherwise. A `server`
+        // that is there but cannot be read counts as one (fail closed): whoever wrote it meant a governed machine.
+        var governed = server is not null || values.ContainsKey("server");
+        var byDefault = governed ? PolicyAccess.Forbidden : PolicyAccess.Allowed;
+        var byDefaultRule = governed ? PolicyRule.Forbidden : PolicyRule.Allowed;
         (Dictionary<string, JsonElement> Keys, bool Closed) app = values.TryGetValue("app", out var section) ? AppKeys(section, warnings) : (new Dictionary<string, JsonElement>(), false);
         return new MachinePolicy
         {
