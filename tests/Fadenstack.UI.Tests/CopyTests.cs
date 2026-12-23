@@ -105,6 +105,8 @@ public class CopyTests
         Assert.Null(clipboard.LastText);
         Assert.Null(clipboard.LastHtml);
         Assert.Equal("Not copied: it could not be marked as AI-generated. Try again later.", turn.CopyStatus);
+        await Task.Delay(3_500); // a sentence to read: it stays past the 3 s of "Copied"
+        Assert.Equal("Not copied: it could not be marked as AI-generated. Try again later.", turn.CopyStatus);
     }
 
     [Theory]

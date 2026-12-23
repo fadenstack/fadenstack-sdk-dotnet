@@ -487,7 +487,7 @@ public sealed class TurnViewModel : ObservableObject
 
     private const int CopyStatusMilliseconds = 3000;
 
-    /// <summary>How long the note after a copy without its AI mark stays: a sentence to read, not a tick (TS: <c>UNMARKED_NOTE_MS</c>).</summary>
+    /// <summary>How long the note after a copy without its AI mark, or a refused copy, stays: a sentence to read, not a tick (TS: <c>UNMARKED_NOTE_MS</c>).</summary>
     internal const int UnmarkedNoteMilliseconds = 12_000;
 
     private async Task CopyAsync()
@@ -505,7 +505,7 @@ public sealed class TurnViewModel : ObservableObject
             CopyOutcome.Unsigned => _strings.UnsignedNote,
             _ => _strings.CopyRefused,
         };
-        _ = ClearCopyStatusAsync(++_copyCount, outcome is CopyOutcome.Unmarked or CopyOutcome.Unsigned ? UnmarkedNoteMilliseconds : CopyStatusMilliseconds);
+        _ = ClearCopyStatusAsync(++_copyCount, outcome is CopyOutcome.Copied ? CopyStatusMilliseconds : UnmarkedNoteMilliseconds);
     }
 
     /// <summary>Clears the line after a few seconds, unless another copy has said something since; the command is free again meanwhile.</summary>
