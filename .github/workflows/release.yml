@@ -39,6 +39,10 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+# Avalonia's build tasks (Fadenstack.UI.Avalonia) send anonymous build data unless this is set: none goes from this workflow.
+env:
+  AVALONIA_TELEMETRY_OPTOUT: "1"
+
 jobs:
   build:
     # Windows: the released Fadenstack.UI.Wpf (net472, net8.0-windows) is built on the platform it runs on.
