@@ -21,6 +21,9 @@ this file says where it does.
   fenced content now covers variation selectors and other such characters. Attachment titles, kinds, sources,
   references and content, and an older tool result's preview, fenced or not, are now cleaned with it. A lone surrogate
   half is removed too. Update.
+- **"Stop everything" missed waiting messages (affects `Fadenstack.UI` 0.3.0-rc.3 to 0.3.4).** A message still waiting for a slot
+  (`TurnGate`) or for its chat to start went out after the stop. Now "Stop everything" ends it as well, and nothing is
+  sent. A slot the app gave is handed back once. Update.
 - **Avalonia 12.1.6 (`Fadenstack.UI.Avalonia`).** It fixes how password and key fields work with accessibility
   tools. Update.
 - **Apps with their own Avalonia packages: move them to 12.1.6 too.** An app that itself references Avalonia below
@@ -30,7 +33,8 @@ this file says where it does.
 ### New
 
 - Each server's data now has its own folders: `users/s.<server key>.<user id>`, keyed by `ServerUrl`, not `ApiUrl`.
-  Each person's folder, the own AI's too, gets `owner.sha256`: the SHA-256 of the exact id.
+- Each person's folder gets `owner.sha256`: the SHA-256 of its id. That is `s.<server key>.<user id>`, or the user id
+  in an earlier folder still in use. The own AI uses `standalone`, a further person `standalone:<person>`.
 - An earlier folder `users/<user id>` stays in place when all its app records name this server. If they name only other
   servers, it is left untouched, and `FadenstackAgent.EarlierDataOtherAddress` is true.
 - Any other earlier folder is set aside unopened as `users/aside.<UTC time>.<id>`, and `EarlierDataSetAside` is true. So
@@ -66,6 +70,8 @@ this file says where it does.
   the notice `provenance_off` (`MarkingOff`). So does an own AI whose device cannot sign, with the notice
   `provenance_unsigned` (`Unsigned`).
 - A placement call with no agent is now refused.
+- A machine policy's `server` that is not an http(s) address is still ignored. Now `standalone`, `mcp`, `skills`
+  and `webSearch` are forbidden by default, as with a valid one. From 0.3.0-rc.3 to 0.3.4 they were allowed.
 
 ### Known limitations
 
