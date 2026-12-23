@@ -111,7 +111,8 @@ public sealed partial class FadenstackAgent
     /// <summary>
     /// The part of "stop everything" that needs no server and always happens: every running turn is stopped, each chat's "for this
     /// chat" approvals end, and every grant of this device's copy ends (it covers no call from now on). Returns what the server may
-    /// still be told.
+    /// still be told. With "Stop everything", a turn not started yet (a chat panel's send waiting for the host's slot, or for its chat
+    /// to start) is ended too, through <see cref="StoppedHere"/>.
     /// </summary>
     private StopPlan StopLocal(bool forOff = false)
     {
@@ -125,8 +126,20 @@ public sealed partial class FadenstackAgent
             }
             chatApprovals += chat.EndChatApprovals();
         }
-        return new StopPlan(turns, chatApprovals, Grants.EndAllHere().ToList());
+        var plan = new StopPlan(turns, chatApprovals, Grants.EndAllHere().ToList());
+        if (!forOff)
+        {
+            StoppedHere?.Invoke(this, EventArgs.Empty); // an agent turned off refuses a new turn without a request anyway
+        }
+        return plan;
     }
+
+    /// <summary>
+    /// Raised by "Stop everything" on the stopping thread, once the running turns are stopped and the grants ended, for what has not
+    /// started a turn yet: a chat panel ends the send it still holds (waiting for a slot, or for its chat to start), so nothing goes
+    /// out after the stop.
+    /// </summary>
+    internal event EventHandler? StoppedHere;
 
     private sealed record StopPlan(int Turns, int ChatApprovals, List<AgentGrant> Grants);
 

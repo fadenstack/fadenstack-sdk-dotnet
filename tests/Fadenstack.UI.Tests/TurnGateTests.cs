@@ -171,6 +171,65 @@ public class TurnGateTests
     }
 
     [Fact]
+    public async Task Stop_everything_while_waiting_ends_the_turn_and_sends_nothing_even_when_the_gate_lets_it_through()
+    {
+        var release = new TaskCompletionSource<IDisposable>();
+        var entered = new TaskCompletionSource();
+        var (chat, gateway) = await ChatAsync(new Gateway().Says("Ok."), async _ =>
+        {
+            entered.SetResult();
+            return await release.Task; // a gate that does not watch the token: the slot comes after the stop
+        });
+
+        var sending = chat.SendAsync("Go.");
+        await entered.Task;
+        await chat.Agent.StopAllAsync();
+        var lease = new Lease();
+        release.SetResult(lease);
+        await sending;
+
+        var turn = Assert.Single(chat.Turns);
+        Assert.Equal(TurnState.Stopped, turn.State);
+        Assert.Empty(gateway.ChatRequests);
+        Assert.Equal(1, lease.Disposed);
+        Assert.False(chat.IsBusy);
+        Assert.Null(chat.Error);
+    }
+
+    [Fact]
+    public async Task Stop_everything_while_waiting_cancels_a_gate_that_watches_the_token()
+    {
+        var entered = new TaskCompletionSource();
+        var (chat, gateway) = await ChatAsync(new Gateway().Says("Ok."), async token =>
+        {
+            entered.SetResult();
+            await Task.Delay(Timeout.Infinite, token);
+            return new Lease();
+        });
+
+        var sending = chat.SendAsync("Go.");
+        await entered.Task;
+        await chat.Agent.StopAllAsync();
+        await sending.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(TurnState.Stopped, Assert.Single(chat.Turns).State);
+        Assert.Empty(gateway.ChatRequests);
+        Assert.False(chat.IsWaitingForSlot);
+    }
+
+    [Fact]
+    public async Task A_send_after_stop_everything_runs_as_usual()
+    {
+        var (chat, gateway) = await ChatAsync(new Gateway().Says("Ok."), _ => Task.FromResult<IDisposable>(new Lease()));
+
+        await chat.Agent.StopAllAsync();
+        await chat.SendAsync("Go.");
+
+        Assert.Equal(TurnState.Completed, Assert.Single(chat.Turns).State);
+        Assert.Single(gateway.ChatRequests);
+    }
+
+    [Fact]
     public async Task A_gate_that_throws_fails_the_turn_and_sends_nothing()
     {
         var (chat, gateway) = await ChatAsync(new Gateway().Says("Ok."), _ => throw new InvalidOperationException("No slots."));

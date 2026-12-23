@@ -94,6 +94,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         ReasoningOptions = new ObservableCollection<ReasoningOption>();
         _approvals.Requested += OnApprovalRequested;
         _agent.TurnedOffChanged += OnAgentTurnedOffChanged;
+        _agent.StoppedHere += OnAgentStoppedHere;
         CheckAgainCommand = new AsyncRelayCommand(CheckAgainAsync);
         DismissEarlierDataSetAsideCommand = new RelayCommand(DismissEarlierDataSetAside);
         DismissEarlierDataOtherAddressCommand = new RelayCommand(DismissEarlierDataOtherAddress);
@@ -1490,6 +1491,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
     {
         _approvals.Requested -= OnApprovalRequested;
         _agent.TurnedOffChanged -= OnAgentTurnedOffChanged;
+        _agent.StoppedHere -= OnAgentStoppedHere;
         _bypassAsk?.Cancel();
         Grants.BypassEnded -= OnBypassEnded;
         Grants.Dispose();
@@ -1498,6 +1500,24 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
     }
 
     private void Stop() => _stop?.Cancel();
+
+    // "Stop everything": a send this chat still holds (waiting for the host's slot, or for its chat to start) ends as stopped, as
+    // with this chat's own Stop, so it never goes out after the stop. On the stopping thread.
+    private void OnAgentStoppedHere(object? sender, EventArgs e)
+    {
+        try
+        {
+            Volatile.Read(ref _stop)?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // that send has just ended
+        }
+        catch (AggregateException)
+        {
+            // something the host tied to the send's token failed while it was cancelled: the send ends all the same
+        }
+    }
 
     /// <summary>The mode a chat starts in: the agent's default where it is available, never Bypass (sdk/38 D2).</summary>
     private ToolModeOption DefaultMode() =>
