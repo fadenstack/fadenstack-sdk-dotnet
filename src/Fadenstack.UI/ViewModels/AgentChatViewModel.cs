@@ -1502,20 +1502,27 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
     private void Stop() => _stop?.Cancel();
 
     // "Stop everything": a send this chat still holds (waiting for the host's slot, or for its chat to start) ends as stopped, as
-    // with this chat's own Stop, so it never goes out after the stop. On the stopping thread.
+    // with this chat's own Stop, so it never goes out after the stop. An open Bypass question ends too, so Bypass cannot switch
+    // on after the stop. On the stopping thread.
     private void OnAgentStoppedHere(object? sender, EventArgs e)
+    {
+        CancelAfterStop(Volatile.Read(ref _stop));
+        CancelAfterStop(Volatile.Read(ref _bypassAsk));
+    }
+
+    private static void CancelAfterStop(CancellationTokenSource? source)
     {
         try
         {
-            Volatile.Read(ref _stop)?.Cancel();
+            source?.Cancel();
         }
         catch (ObjectDisposedException)
         {
-            // that send has just ended
+            // that send or question has just ended
         }
         catch (AggregateException)
         {
-            // something the host tied to the send's token failed while it was cancelled: the send ends all the same
+            // something the host tied to the token failed while it was cancelled: it ends all the same
         }
     }
 

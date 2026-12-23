@@ -229,6 +229,27 @@ public class BypassCardTests
     }
 
     [Fact]
+    public async Task Stop_everything_ends_an_open_bypass_question_and_a_later_click_on_it_switches_nothing_on()
+    {
+        var (gateway, grants) = Server(Offered());
+        var opened = new List<Uri>();
+        var (chat, agent, _) = Chat(gateway, opened: opened);
+        await chat.InitializeAsync();
+
+        var starting = chat.StartBypassAsync();
+        var card = await Until(() => chat.Grants.BypassCard);
+        await agent.StopAllAsync();
+
+        Assert.False(await starting.WaitAsync(TimeSpan.FromSeconds(5)));
+        card.AllowCommand.Execute(null);
+        await Task.Delay(50);
+        Assert.Empty(opened);
+        Assert.Empty(grants.Made);
+        Assert.Equal(ToolMode.Ask, chat.SelectedToolMode.Mode);
+        Assert.DoesNotContain(agent.Grants.Live, g => g.Kind == GrantKinds.Bypass);
+    }
+
+    [Fact]
     public async Task Stop_on_the_marker_ends_bypass_the_chat_goes_back_to_its_mode_and_says_you_ended_it()
     {
         var (gateway, grants) = Server(Offered());
