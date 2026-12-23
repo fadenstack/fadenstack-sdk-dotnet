@@ -38,6 +38,15 @@ other than `allow` is `disable`. Only a body without a valid slug throws (`Forma
 `LocalProfileOptions` decides, the third argument of `UseLocalProfile`. `LocalMcp` is off by default and `LocalSkills`
 is on. A machine policy can still forbid both.
 
+**Several persons on one device.** `LocalProfileOptions.Person` names the own-AI person the agent works for. It takes
+lower-case letters, digits and hyphens, at most 64. Do not use a name or an address. Each person gets its own user id and folder
+`users/standalone.<person>/`. Chats, approvals, the record of tool calls, settings, skills, MCP servers, the records of AI
+marks and the signing key stay apart. "Remove my data" and "Export my data" reach only that person. The log files and the
+panel's choices are shared, and a removal also takes the app's log files. Null, the default, is the device's first
+own-AI person, as before. Tasks go only between agents of the same person (`LocalAgentDelegateOptions.Person`).
+New as well: `MyDataIdentity.Person`, `AgentPresence.Person` and `LocalProvenanceBackend.For(FadenstackAgent)`. The
+public `FadenstackPaths.UserFolder(string)` gives a person's folder by the SDK's rule, without creating it.
+
 **Instructions.** The definition's instructions, then the person's own (`ownInstructions`), are the request's system
 message. The session sets them above the chat stages, so a stage sees them and the history budget leaves room for them.
 

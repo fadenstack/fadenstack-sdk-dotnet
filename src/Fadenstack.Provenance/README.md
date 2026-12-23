@@ -45,8 +45,10 @@ public sealed class MailTools
 - **A tool that declares content and does not place it** is recorded as `provenance.unmarked`; in development mode
   (`DOTNET_ENVIRONMENT=Development`, or `UseDevelopmentMode()`) the call fails, so it cannot be missed.
 - **The agent's policy** comes from the server. By default content is placed and what could not be marked is
-  recorded (`record`); with `refuse` content that cannot get a layer it needs is not placed, and the model and the
-  user are told why. Local options can only make the policy stricter.
+  recorded (`record`). With `refuse`, content that cannot get a layer it needs is not placed, and the model and the
+  user are told why. Content whose signed record cannot be made is refused under both policies. A server with
+  marking switched off (`provenance_off`) lets it go without a signed record, with a notice. So does an own AI whose
+  device cannot sign. Local options can only make the policy stricter.
 
 Each placement leaves a `provenance.placed` entry in the session's transcript and a report on the server. The
 TypeScript SDK (`@fadenstack/provenance`) behaves the same and writes the same marks.
@@ -139,7 +141,7 @@ removed.
 people read (EU Code of Practice on marking AI-generated content, Measure 1.2).
 
 It targets `netstandard2.0` (.NET Framework 4.7.2 and later) and `net8.0`. With a Fadenstack server the server signs the
-records (without its provenance module, content is placed and the report says `server-unavailable`); for an agent on the
+records (with its provenance module switched off, content is placed without a signed record and nothing is reported; any other fault refuses it); for an agent on the
 person's own endpoint the device signs them (`LocalProvenanceBackend`).
 
 - Documentation: <https://developers.fadenstack.com/sdk/dotnet/provenance/>

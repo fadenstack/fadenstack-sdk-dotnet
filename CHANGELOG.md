@@ -11,12 +11,9 @@ this file says where it does.
 - **Sending while a chat opens (affects `Fadenstack.UI` 0.2.0 to 0.3.4).** A message sent while an earlier chat
   was opening could go out in that chat. The host's checks had run for the chat on screen. Now nothing is sent until
   the chat picked last is shown. Update; your app needs no change.
-- **Two sign-ins could share one device folder (affects `Fadenstack.Client` 0.3.0-rc.2 to 0.3.4).** On Windows
-  and macOS, ids that differed only in case or a replaced character got one folder. One person could then see
-  another's chats, approvals, skills and keys. Now each exact id has its own folder. Apps without the .NET panel: see New.
-- **A server could reach the own AI's folder on macOS and Windows (affects `Fadenstack.Client` 0.3.0-rc.2 to
-  0.3.4).** Through its user id, its agent could use or delete the own AI's data and keys. Fadenstack servers give
-  UUIDs as user ids and are not affected. If you signed in to another server, replace your own-AI keys.
+- **A sign-in's folder on the device (affects `Fadenstack.Client` 0.3.0-rc.2 to 0.3.4).** The SDK now chooses each
+  sign-in's device folder from its server and its exact user id. This fixes three security flaws. An advisory with
+  details follows. Update now. Apps without the .NET panel: see New.
 - **Slow text handling on crafted input (affects `Fadenstack.Provenance` 0.3.0-rc.1 to 0.3.4).** Patterns in the
   Markdown reader took up to 4 seconds on 50 KB. This hit table rows and heading ends. The reader text of HTML and
   Markdown took 99 seconds on 400,000 characters. All of these now run in one pass. Update.
@@ -44,7 +41,12 @@ this file says where it does.
   person ticks.
 - An app record now also keeps `gateway`. It counts as this server's when its `server` or `gateway` names it.
   `provenance/policies.json` keeps each server's last marking rule; "Export my data" copies it.
-
+- `AnswerCopy.MediaType`: a file that is not Markdown, such as a table as CSV, is saved as it is and signed by its
+  hash.
+- `LocalProfileOptions.Person` keeps several own-AI persons of one device apart, each with its own user id and folder
+  `users/standalone.<person>/`. Null, the default, is the first person, as before. See [Standalone](docs/standalone.md).
+- Also new: `MyDataIdentity.Person`, `AgentPresence.Person`, `LocalAgentDelegateOptions.Person`,
+  `LocalProvenanceBackend.For(FadenstackAgent)` and a public `FadenstackPaths.UserFolder(string)`.
 
 ### Fixed
 
@@ -55,6 +57,15 @@ this file says where it does.
 - An app record's `server` and `gateway` addresses are now kept without a user name, password, query or fragment.
   The export copies the cleaned record, and an earlier record is read cleaned.
 - An app on macOS no longer crashes when an accessibility tool reads a live region whose text became empty.
+- With a server, content whose signed record cannot be made is now refused, whatever `OnMissing` says. Up to 0.3.4,
+  with `record`, the default, it was placed without its signed record or label.
+- The refusal covers a tool's write (`PlaceAsync` throws `ProvenanceRefusedException`), a copy, a saved chat
+  (`MarkedCopy.Refused`) and a CSV file. Handle it in your app. `OnMissing` still decides the watermark, a carrier and
+  the label.
+- Marking switched off on the person's server (503 `provenance_off`) lets content go without a signed record, with
+  the notice `provenance_off` (`MarkingOff`). So does an own AI whose device cannot sign, with the notice
+  `provenance_unsigned` (`Unsigned`).
+- A placement call with no agent is now refused.
 
 ### Known limitations
 
