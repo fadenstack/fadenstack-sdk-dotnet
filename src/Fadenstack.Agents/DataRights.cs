@@ -761,7 +761,7 @@ internal static class DataExport
                 "provenance" => "- provenance/: the records of where your own AI's text went, as this device keeps them, their log, and the last marking rule each server gave (policies.json).",
                 PersonFolderPreparer.OwnerRecordName => string.Join(Environment.NewLine,
                     "- owner.sha256: the SHA-256 of the id whose folder this is: s.<server key>.<your user id> for a server's folder, your",
-                    "  user id for an earlier folder kept in place, the word standalone for your own AI, or standalone:<name> for a further",
+                    "  user id for an earlier folder kept in place, the word standalone for your own AI, or standalone:<person> for a further",
                     "  own-AI person. The SDK checks it so that no other id opens your folder."),
                 "notices" => string.Join(Environment.NewLine,
                     "- notices/: earlier-data-set-aside says that earlier data was set aside unopened; earlier-data-other-address says that data",
