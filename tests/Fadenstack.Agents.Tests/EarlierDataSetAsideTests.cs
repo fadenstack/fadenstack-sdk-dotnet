@@ -177,7 +177,8 @@ public sealed class EarlierDataSetAsideTests : IDisposable
         Assert.NotNull(mark);
         Assert.Equal(when, mark!.LastWriteTime.DateTime);
         var readme = Text(zip, "README.txt");
-        Assert.Contains("- owner.sha256: the SHA-256 of your user id.", readme);
+        Assert.Contains("- owner.sha256: the SHA-256 of the id whose folder this is: s.<server key>.<your user id> for a server's folder", readme);
+        Assert.Contains("  user id for an earlier folder kept in place, the word standalone for your own AI.", readme);
         Assert.Contains("notices/told/<app>/<notice>: you selected OK on that notice in that", readme);
         Assert.DoesNotContain("not known to this version", readme);
     }
