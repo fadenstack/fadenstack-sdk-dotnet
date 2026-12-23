@@ -762,6 +762,11 @@
                                     </StackPanel>
                                 </Border>
                             </Popup>
+                    <!-- While the panel starts, Send is off: say why, right before it. Hidden once ready, on a start error and when the agent is off. -->
+                    <TextBlock x:Name="StartingNote" local:GiveWayRow.AtEnd="True" Style="{StaticResource Fadenstack.Muted}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"
+                               TextWrapping="NoWrap" Text="{local:Text ToolsStateStarting}" AutomationProperties.Name="{local:Text ToolsStateStarting}"
+                               AutomationProperties.LiveSetting="Polite"
+                               Visibility="{Binding IsStarting, Converter={StaticResource Fadenstack.BoolToVisibility}}" />
                     <Grid local:GiveWayRow.AtEnd="True" VerticalAlignment="Center">
                         <Button Style="{StaticResource Fadenstack.PrimaryButton}" Padding="8,5" ToolTip="{local:Text SendShortcut}" AutomationProperties.Name="{local:Text Send}"
                                 Command="{Binding SendCommand}"

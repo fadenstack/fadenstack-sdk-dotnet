@@ -51,6 +51,8 @@ this file says where it does.
   `users/standalone.<person>/`. Null, the default, is the first person, as before. See [Standalone](docs/standalone.md).
 - Also new: `MyDataIdentity.Person`, `AgentPresence.Person`, `LocalAgentDelegateOptions.Person`,
   `LocalProvenanceBackend.For(FadenstackAgent)` and a public `FadenstackPaths.UserFolder(string)`.
+- While a chat starts, the WPF and Avalonia panels now show "Starting" beside the disabled Send button, also to screen
+  readers. A panel of your own can read `AgentChatViewModel.IsStarting`.
 
 ### Fixed
 

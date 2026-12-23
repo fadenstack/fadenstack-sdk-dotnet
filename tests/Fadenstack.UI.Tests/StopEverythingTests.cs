@@ -187,6 +187,7 @@ public class StopEverythingTests
         Assert.False(chat.IsInputEnabled);
         Assert.False(chat.CanSend);
         Assert.False(chat.SendCommand.CanExecute(null));
+        Assert.False(chat.IsStarting);
 
         gateway.TurnOn();
         await chat.CheckAgainCommand.ExecuteAsync(null);

@@ -45,7 +45,7 @@ public class HeaderComposerRowTests
     }
 
     /// <summary>The chat laid out at the size given, as Office puts it: a small icon button as the title badge, "Stop everything" in the header slot, "+ Context" in the composer's.</summary>
-    private static Pane Open(double width, double height, string language, bool badge = true)
+    private static Pane Open(double width, double height, string language, bool badge = true, bool start = true)
     {
         var strings = UiStrings.For(new System.Globalization.CultureInfo(language));
         var broker = new ApprovalBroker();
@@ -54,7 +54,10 @@ public class HeaderComposerRowTests
             .UseAgent("outlook").UseSessionStore(new MemorySessionStore()).UseApprovalStore(new MemoryApprovalStore()).UseApprovals(broker).Build();
         var chat = new AgentChatViewModel(agent, broker, new WpfDispatcher(),
             new AgentChatOptions { AutomaticLanguage = new System.Globalization.CultureInfo(language), Preferences = new MemoryPreferenceStore(), RenderInterval = TimeSpan.Zero });
-        chat.InitializeAsync().GetAwaiter().GetResult();
+        if (start)
+        {
+            chat.InitializeAsync().GetAwaiter().GetResult();
+        }
         var chip = new Button
         {
             Content = new TextBlock { Text = "", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 12 },
@@ -108,6 +111,23 @@ public class HeaderComposerRowTests
         }
         return false;
     }
+
+    [Fact]
+    public void While_the_chat_starts_Starting_stands_before_the_disabled_Send_button_as_a_polite_live_note_and_goes_once_it_is_ready() => Sta.Run(() =>
+    {
+        using var pane = Open(360, 560, "en", start: false);
+        var note = Named<TextBlock>(pane.View, "StartingNote");
+        Assert.Equal(Visibility.Visible, note.Visibility);
+        Assert.Equal("Starting", note.Text);
+        Assert.Equal("Starting", AutomationProperties.GetName(note));
+        Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(note));
+
+        pane.Chat.InitializeAsync().GetAwaiter().GetResult();
+        System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        pane.View.UpdateLayout();
+
+        Assert.Equal(Visibility.Collapsed, note.Visibility);
+    });
 
     [Theory]
     [InlineData("en")]

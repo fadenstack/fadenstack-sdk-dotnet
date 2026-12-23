@@ -182,6 +182,7 @@
     "Field System.Windows.Controls.TextBlock EarlierDataOtherAddressText",
     "Field System.Windows.Controls.TextBlock EarlierDataSetAsideText",
     "Field System.Windows.Controls.TextBlock HeaderTitle",
+    "Field System.Windows.Controls.TextBlock StartingNote",
     "Field System.Windows.Controls.TextBox Composer",
     "Field System.Windows.DependencyProperty ComposerToolbarProperty",
     "Field System.Windows.DependencyProperty HeaderToolbarProperty",

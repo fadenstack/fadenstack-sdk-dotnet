@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Text;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Automation;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -90,7 +91,7 @@ public class ReasoningPillTests
         }
     }
 
-    private static async Task<Rig> OpenAsync(string? reasoning, bool dark, double width, string language = "en")
+    private static async Task<Rig> OpenAsync(string? reasoning, bool dark, double width, string language = "en", bool start = true)
     {
         Application.Current!.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
         var broker = new ApprovalBroker();
@@ -103,7 +104,10 @@ public class ReasoningPillTests
             .Build();
         var chat = new AgentChatViewModel(agent, broker, new AvaloniaUiDispatcher(),
             new AgentChatOptions { AutomaticLanguage = CultureInfo.GetCultureInfo(language), Preferences = new MemoryPreferenceStore() });
-        await chat.InitializeAsync();
+        if (start)
+        {
+            await chat.InitializeAsync();
+        }
         var view = new ChatView { DataContext = chat };
         var window = new Window { Width = width, Height = 560, Content = view };
         window.Show();
@@ -119,6 +123,22 @@ public class ReasoningPillTests
     }
 
     private const string Capped = """{"max":"low"}""";
+
+    [AvaloniaFact]
+    public async Task While_the_chat_starts_Starting_stands_before_the_disabled_Send_button_as_a_polite_live_note_and_goes_once_it_is_ready()
+    {
+        using var rig = await OpenAsync(null, false, 360, start: false);
+        var note = rig.View.GetVisualDescendants().OfType<TextBlock>().First(t => t.Name == "StartingNote");
+        Assert.True(note.IsEffectivelyVisible);
+        Assert.Equal("Starting", note.Text);
+        Assert.Equal("Starting", AutomationProperties.GetName(note));
+        Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(note));
+
+        await rig.Chat.InitializeAsync();
+        await Pump();
+
+        Assert.False(note.IsVisible);
+    }
 
     [AvaloniaTheory]
     [InlineData(false)]

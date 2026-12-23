@@ -651,6 +651,44 @@ public class ChatViewModelTests
     }
 
     [Fact]
+    public async Task The_starting_note_is_on_until_the_chat_is_ready_and_tells_the_view_when_it_ends()
+    {
+        var (chat, _, _) = Chat(new Gateway());
+        var changed = new List<string?>();
+        chat.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        Assert.True(chat.IsStarting);
+        Assert.False(chat.CanSend);
+
+        await chat.InitializeAsync();
+
+        Assert.True(chat.IsReady);
+        Assert.False(chat.IsStarting);
+        Assert.Contains(nameof(AgentChatViewModel.IsStarting), changed);
+    }
+
+    [Fact]
+    public async Task The_starting_note_is_off_after_a_failed_start_and_says_so_to_the_view()
+    {
+        var gateway = new Gateway();
+        var broker = new ApprovalBroker();
+        var agent = FadenstackAgent.CreateBuilder()
+            .UseServer(new Uri("https://faden.test"), new Fadenstack.Auth.AgentTokenProvider(new Uri("https://faden.test"), Gateway.Slug,
+                new Fadenstack.Auth.MemoryTokenStore(), new HttpClient(gateway.Server)), o => o.HttpClient = new HttpClient(gateway.Server))
+            .UseAgent(Gateway.Slug).UseSessionStore(new MemorySessionStore()).UseAuditLog(new Fadenstack.Agents.Audit.MemoryAuditLog()).UseApprovals(broker).Build();
+        var chat = new AgentChatViewModel(agent, broker, InlineDispatcher.Instance);
+        var changed = new List<string?>();
+        chat.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        Assert.True(chat.IsStarting);
+
+        await chat.InitializeAsync();
+
+        Assert.False(chat.IsReady);
+        Assert.NotNull(chat.Error);
+        Assert.False(chat.IsStarting);
+        Assert.Contains(nameof(AgentChatViewModel.IsStarting), changed);
+    }
+
+    [Fact]
     public async Task A_declined_cards_reason_shows_live_and_on_the_reopened_chat()
     {
         var store = new MemorySessionStore();

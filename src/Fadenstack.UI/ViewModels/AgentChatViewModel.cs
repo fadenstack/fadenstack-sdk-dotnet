@@ -586,6 +586,12 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         Refresh();
     });
 
+    /// <summary>
+    /// The panel is still starting: not ready, no start error and the agent is not off. The composer shows
+    /// <see cref="UiStrings.ToolsStateStarting"/> beside the disabled Send button, so a person knows why. TS: <c>isStarting</c>.
+    /// </summary>
+    public bool IsStarting => !_isReady && _error is null && !IsAgentOff;
+
     public bool IsReady
     {
         get => _isReady;
@@ -634,7 +640,13 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
     public string? Error
     {
         get => _error;
-        private set => SetProperty(ref _error, value);
+        private set
+        {
+            if (SetProperty(ref _error, value))
+            {
+                OnPropertyChanged(nameof(IsStarting));
+            }
+        }
     }
 
     public ObservableCollection<ToolModeOption> ToolModes { get; }
@@ -2203,6 +2215,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(CanSend));
         OnPropertyChanged(nameof(IsInputEnabled));
+        OnPropertyChanged(nameof(IsStarting));
         SendCommand.NotifyCanExecuteChanged();
         SendSuggestionCommand.NotifyCanExecuteChanged();
         StopCommand.NotifyCanExecuteChanged();

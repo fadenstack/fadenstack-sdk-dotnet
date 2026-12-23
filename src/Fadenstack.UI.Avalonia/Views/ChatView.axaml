@@ -1025,6 +1025,10 @@
                             <c:FsIcon Data="{DynamicResource Icon.Stop}" />
                         </Button>
                     </Panel>
+                    <!-- While the panel starts, Send is off: say why, right before it. Hidden once ready, on a start error and when the agent is off. -->
+                    <TextBlock Name="StartingNote" DockPanel.Dock="Right" Classes="caption muted" VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="NoWrap"
+                               Text="{v:Text ToolsStateStarting}" AutomationProperties.Name="{v:Text ToolsStateStarting}"
+                               AutomationProperties.LiveSetting="Polite" IsVisible="{Binding IsStarting}" />
                     <!-- How long the agent thinks (Auto, Off, and the levels up to the maximum the agent's profile may set): just left of Send/Stop. -->
                     <ToggleButton Name="ReasoningButton" DockPanel.Dock="Right" Margin="0,0,4,0" Classes="pill" ToolTip.Tip="{Binding ReasoningToolTip}" AutomationProperties.Name="{Binding ReasoningAutomationName}"
                                   IsVisible="{Binding OffersReasoning}"
