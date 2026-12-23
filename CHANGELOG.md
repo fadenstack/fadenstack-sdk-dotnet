@@ -24,6 +24,11 @@ this file says where it does.
   fenced content now covers variation selectors and other such characters. Attachment titles, kinds, sources,
   references and content, and an older tool result's preview, fenced or not, are now cleaned with it. A lone surrogate
   half is removed too. Update.
+- **Avalonia 12.1.6 (`Fadenstack.UI.Avalonia`).** It fixes how password and key fields work with accessibility
+  tools. Update.
+- **Apps with their own Avalonia packages: move them to 12.1.6 too.** An app that itself references Avalonia below
+  12.1.6 gets a NuGet downgrade error (NU1605) with 0.3.5. For an app that ships `Avalonia.Desktop`, 12.1.6 also fixes
+  GHSA-x3fw-83fm-ggpp in `Avalonia.Win32` (Windows, Low).
 
 ### New
 
@@ -49,6 +54,7 @@ this file says where it does.
 - "Remove my data" now removes a link in the person's folder without following it.
 - An app record's `server` and `gateway` addresses are now kept without a user name, password, query or fragment.
   The export copies the cleaned record, and an earlier record is read cleaned.
+- An app on macOS no longer crashes when an accessibility tool reads a live region whose text became empty.
 
 ### Known limitations
 
