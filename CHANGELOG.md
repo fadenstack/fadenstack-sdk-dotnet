@@ -24,10 +24,10 @@ this file says where it does.
 - **"Stop everything" missed waiting messages (affects `Fadenstack.UI` 0.3.0-rc.3 to 0.3.4).** A message still waiting for a slot
   (`TurnGate`) or for its chat to start went out after the stop. Now "Stop everything" ends it as well, and nothing is
   sent. A slot the app gave is handed back once. Update.
-- **Avalonia 12.1.6 (`Fadenstack.UI.Avalonia`).** It fixes how password and key fields work with accessibility
+- **Avalonia 12.2.2 (`Fadenstack.UI.Avalonia`).** It fixes how password and key fields work with accessibility
   tools. Update.
-- **Apps with their own Avalonia packages: move them to 12.1.6 too.** An app that itself references Avalonia below
-  12.1.6 gets a NuGet downgrade error (NU1605) with 0.3.5. For an app that ships `Avalonia.Desktop`, 12.1.6 also fixes
+- **Apps with their own Avalonia packages: move them to 12.2.2 too.** An app that itself references Avalonia below
+  12.2.2 gets a NuGet downgrade error (NU1605) with 0.3.5. For an app that ships `Avalonia.Desktop`, 12.2.2 also fixes
   GHSA-x3fw-83fm-ggpp in `Avalonia.Win32` (Windows, Low).
 
 ### New
@@ -82,7 +82,9 @@ this file says where it does.
   is still signed and can be checked by its content hash.
 - An earlier folder used with two servers before 0.3.5 stays with the last server its record names.
 - Where ids that differ only in case shared a folder in 0.3.4, the first to start keeps it without notice.
- 
+- While you build, Avalonia's build task sends build data to Avalonia. Fadenstack gets none. With only Community
+  or trial licences on the machine or in the project, `AVALONIA_TELEMETRY_OPTOUT=1` cannot stop it.
+  [What it collects](https://www.nuget.org/packages/Avalonia.BuildServices).
 
 ## [0.3.4] - 2026-12-21
 

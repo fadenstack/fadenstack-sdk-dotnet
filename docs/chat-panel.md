@@ -87,6 +87,12 @@ When the panel closes, dispose the view model and then the agent.
 
 `Fadenstack.UI.Avalonia` draws the same view models as the WPF skin, with Avalonia 12, so a desktop application can run on Windows, macOS and Linux. It targets `net8.0`.
 
+**Build telemetry.** The Avalonia packages your app references include Avalonia's own build task. It runs only while
+you build, not in your app, and sends build data to Avalonia. Fadenstack gets none of it.
+`AVALONIA_TELEMETRY_OPTOUT=1` stops it. From Avalonia 12.2, the setting is ignored when the only Avalonia licences on
+the machine or in the project are Community or trial ones. A paid licence, or none, may opt out. What it collects:
+[Avalonia.BuildServices](https://www.nuget.org/packages/Avalonia.BuildServices) on NuGet.
+
 ```csharp
 using Fadenstack.UI.Avalonia.Services;
 using Fadenstack.UI.Avalonia.Views;
