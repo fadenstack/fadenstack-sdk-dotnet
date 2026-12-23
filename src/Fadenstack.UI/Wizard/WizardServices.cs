@@ -25,7 +25,7 @@ public sealed class ServerSignIn : IServerSignIn
 
     /// <param name="store">The token store the app's <see cref="AgentTokenProvider"/>s use.</param>
     /// <param name="agents">The app's agents, the main one first (at most <see cref="AgentPairing.MaxAgents"/>).</param>
-    /// <param name="deviceLabel">Names the sign-in in the person's list, e.g. "Word assistant on SACHI-PC".</param>
+    /// <param name="deviceLabel">Names the sign-in in the person's list, e.g. "Word assistant on WORKSTATION-01".</param>
     /// <param name="client">What the app says about itself on the approval page.</param>
     /// <param name="policy">The machine policy: plain http goes only to its own http server (or this machine).</param>
     /// <param name="trustedCaCertificate">The organisation's CA, from the policy or the app's settings; never from the wizard.</param>

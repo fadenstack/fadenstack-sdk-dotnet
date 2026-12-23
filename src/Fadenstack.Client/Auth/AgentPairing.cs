@@ -75,7 +75,7 @@ public sealed class AgentPairing
     /// Asks the server for a pairing for <paramref name="agent"/> on this device. Show the returned code and open its link.
     /// </summary>
     /// <param name="agent">The agent's slug or id; use the same for the <see cref="AgentTokenProvider"/>.</param>
-    /// <param name="deviceLabel">Names the sign-in in the person's list of sign-ins, e.g. "Desktop agent on SACHI-PC".</param>
+    /// <param name="deviceLabel">Names the sign-in in the person's list of sign-ins, e.g. "Desktop agent on WORKSTATION-01".</param>
     /// <param name="client">What the app says about itself; the approval page shows it as such.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <exception cref="FadenstackPairingUnsupportedException">The server is older than this feature (404).</exception>
