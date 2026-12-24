@@ -94,6 +94,35 @@ public sealed class PolicyFileTrustTests : IDisposable
     }
 
     [Fact]
+    public void A_file_this_user_may_not_read_in_a_folder_a_user_made_is_not_ITs_lock()
+    {
+        if (!OnWindows)
+        {
+            return;
+        }
+        var path = File("""{ "standalone": "allowed" }""");
+        var info = new FileInfo(path);
+        var deny = new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, FileSystemRights.ReadData, AccessControlType.Deny);
+        var rules = info.GetAccessControl();
+        rules.AddAccessRule(deny);
+        info.SetAccessControl(rules);
+        try
+        {
+            var why = PolicyFileTrust.CheckFolders(path, Path.GetTempPath());
+            var policy = MachinePolicy.Load(path, null, out var ignored); // the SDK's own check: a user's folder cannot close the app
+
+            Assert.NotNull(why);
+            Assert.Same(MachinePolicy.None, policy);
+            Assert.Equal(why, ignored); // its own folder is judged, as the user's
+        }
+        finally
+        {
+            rules.RemoveAccessRule(deny);
+            info.SetAccessControl(rules);
+        }
+    }
+
+    [Fact]
     public void A_file_owned_by_the_Administrators_that_only_they_and_SYSTEM_may_change_is_ITs()
     {
         if (!OnWindows)

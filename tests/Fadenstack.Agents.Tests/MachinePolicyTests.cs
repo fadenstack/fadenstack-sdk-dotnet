@@ -1,3 +1,6 @@
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using Fadenstack.Agents.Sessions;
 using Fadenstack.Client.Tests;
 using Fadenstack.Endpoints;
@@ -321,6 +324,53 @@ public class MachinePolicyTests
     public void No_policy_file_is_no_policy()
     {
         Assert.Same(MachinePolicy.None, MachinePolicy.Load(Path.Combine(Path.GetTempPath(), "faden-none-" + Guid.NewGuid())));
+        // no folder either: none, and nothing ignored
+        Assert.Same(MachinePolicy.None, MachinePolicy.Load(Path.Combine(Path.GetTempPath(), "faden-none-" + Guid.NewGuid(), "policy.json"), _ => "asked", out var ignored));
+        Assert.Null(ignored);
+    }
+
+    [Fact]
+    public void A_policy_file_this_user_may_not_see_forbids_in_its_folders_and_is_ignored_in_others()
+    {
+        if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+        {
+            return; // Windows permissions
+        }
+        var folder = Path.Combine(Path.GetTempPath(), "faden-policy-" + Guid.NewGuid());
+        Directory.CreateDirectory(folder);
+        var file = Path.Combine(folder, "policy.json");
+        File.WriteAllText(file, """{"standalone":"allowed"}""");
+        var me = WindowsIdentity.GetCurrent().User!;
+        var fileInfo = new FileInfo(file);
+        var folderInfo = new DirectoryInfo(folder);
+        var fileDeny = new FileSystemAccessRule(me, FileSystemRights.ReadData | FileSystemRights.ReadAttributes, AccessControlType.Deny);
+        var folderDeny = new FileSystemAccessRule(me, FileSystemRights.ListDirectory, AccessControlType.Deny);
+        var fileRules = fileInfo.GetAccessControl();
+        fileRules.AddAccessRule(fileDeny);
+        fileInfo.SetAccessControl(fileRules);
+        var folderRules = folderInfo.GetAccessControl();
+        folderRules.AddAccessRule(folderDeny);
+        folderInfo.SetAccessControl(folderRules);
+        try
+        {
+            Assert.False(File.Exists(file)); // what the SDK asked before 0.3.6, and took for no policy
+
+            var closed = MachinePolicy.Load(file, _ => null, out var none); // the test's folder stands for IT's
+            Assert.Null(none);
+            Assert.Equal(PolicyAccess.Forbidden, closed.Standalone);
+            Assert.Contains(closed.Warnings, w => w.StartsWith("The policy file could not be read", StringComparison.Ordinal));
+
+            Assert.Same(MachinePolicy.None, MachinePolicy.Load(file, _ => "not IT's folder", out var ignored));
+            Assert.Equal("not IT's folder", ignored);
+        }
+        finally
+        {
+            fileRules.RemoveAccessRule(fileDeny);
+            fileInfo.SetAccessControl(fileRules);
+            folderRules.RemoveAccessRule(folderDeny);
+            folderInfo.SetAccessControl(folderRules);
+            Directory.Delete(folder, recursive: true);
+        }
     }
 
     [Theory]

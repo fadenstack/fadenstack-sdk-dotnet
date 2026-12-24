@@ -213,24 +213,42 @@ public sealed record MachinePolicy
     }
 
     /// <summary>
-    /// Reads a policy file; none there gives <see cref="None"/>. A file that is not JSON, or that exists but cannot be read
-    /// (no access, locked), forbids what it could have allowed. On Windows a file that is not IT's (<see cref="PolicyFileTrust"/>:
-    /// another user of the computer could have written it into <c>%ProgramData%</c>) is not read at all, as if there were none:
-    /// nobody but IT can narrow or redirect the app, and a policy that forbids would let that user switch this person's own AI off.
+    /// Reads a policy file; none there (no file, no folder) gives <see cref="None"/>. A file that is not JSON forbids what it
+    /// could have allowed. So does a file that is there but cannot be read (no access, locked, or hidden from this user by IT),
+    /// when the folders above it are IT's; in folders that are not, it is ignored as a file that is not IT's. On Windows a file
+    /// that is not IT's (<see cref="PolicyFileTrust"/>: another user of the computer could have written it into
+    /// <c>%ProgramData%</c>) is not read at all, as if there were none: nobody but IT can narrow or redirect the app, and a policy
+    /// that forbids would let that user switch this person's own AI off.
     /// </summary>
     public static MachinePolicy Load(string path) => Load(path, null, out _);
 
     /// <summary>As <see cref="Load(string)"/>; <paramref name="ignored"/> says why a file was not read, for the app's log.</summary>
     /// <param name="path">The policy file.</param>
     /// <param name="untrusted">Why a file is not IT's, or null when it is; on Windows <see cref="PolicyFileTrust.Check"/> below
-    /// <c>%ProgramData%</c> when null (a test passes its own).</param>
+    /// <c>%ProgramData%</c> when null, and <see cref="PolicyFileTrust.CheckFolders"/> for a file that cannot be read (a test
+    /// passes its own, which judges both).</param>
     /// <param name="ignored">Why the file was not read (it is not IT's); null when there was none or it was read.</param>
     public static MachinePolicy Load(string path, Func<string, string?>? untrusted, out string? ignored)
     {
         ignored = null;
-        if (!File.Exists(path))
+        string text;
+        try
+        {
+            // Opened, never asked whether it is there first: File.Exists says no for a file this user may not see.
+            text = File.ReadAllText(path);
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
         {
             return None;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            if ((untrusted ?? FoldersNotIts)(path) is { } where)
+            {
+                ignored = where;
+                return None; // in folders that are not IT's, a file nobody can read is not IT's lock
+            }
+            return Closed("The policy file could not be read");
         }
         if ((untrusted ?? NotIts)(path) is { } why)
         {
@@ -239,15 +257,11 @@ public sealed record MachinePolicy
         }
         try
         {
-            return FromJson(File.ReadAllText(path));
+            return FromJson(text);
         }
         catch (JsonException)
         {
             return Closed("The policy file is not valid JSON");
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            return Closed("The policy file could not be read");
         }
     }
 
@@ -266,6 +280,24 @@ public sealed record MachinePolicy
             or System.Security.Principal.IdentityNotMappedException or PlatformNotSupportedException or SystemException)
         {
             return $"{path}: its owner and permissions could not be read ({e.GetType().Name})"; // ACLs that cannot be read: not IT's
+        }
+    }
+
+    /// <summary>This computer's check of the folders above a file that cannot be read: below <c>%ProgramData%</c> on Windows, none elsewhere.</summary>
+    private static string? FoldersNotIts(string path)
+    {
+        if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+        {
+            return null; // Linux and macOS: the app's policy folder (/etc/...) is root's alone
+        }
+        try
+        {
+            return PolicyFileTrust.CheckFolders(path, Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException
+            or System.Security.Principal.IdentityNotMappedException or PlatformNotSupportedException or SystemException)
+        {
+            return $"{path}: the owner and permissions of its folders could not be read ({e.GetType().Name})";
         }
     }
 

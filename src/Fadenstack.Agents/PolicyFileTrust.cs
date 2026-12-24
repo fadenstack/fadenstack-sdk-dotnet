@@ -51,6 +51,25 @@ public static class PolicyFileTrust
         {
             return why;
         }
+        return CheckFolders(file, root);
+    }
+
+    /// <summary>
+    /// Why the folders above <paramref name="file"/> are not IT's, or null when they are: each folder up to (not including)
+    /// <paramref name="root"/>, as <see cref="Check"/> judges them, without the file. For a file that is there but cannot be
+    /// read, whose own owner and permissions may not be readable either: in IT's folders it is IT's lock.
+    /// </summary>
+    public static string? CheckFolders(string file, string root)
+    {
+        if (string.IsNullOrWhiteSpace(file))
+        {
+            throw new ArgumentException("A policy file is needed.", nameof(file));
+        }
+        if (string.IsNullOrWhiteSpace(root))
+        {
+            throw new ArgumentException("A root folder is needed.", nameof(root));
+        }
+        var info = new FileInfo(file);
         var top = Trim(Path.GetFullPath(root));
         for (var folder = info.Directory; folder is not null; folder = folder.Parent)
         {
