@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Fadenstack.Storage;
@@ -252,10 +253,13 @@ public static class SecretProtection
     private const int ReadAttempts = 3;
 
     /// <summary>
-    /// How often the last step is tried while another process holds the file (Windows: a plain reader, or another writer's
-    /// rename at the same moment); about two seconds in all.
+    /// How long the last step is tried while another process holds the file (Windows: a plain reader, a virus scanner, or
+    /// another writer's rename at the same moment). Two seconds were too short for six writers at once on a busy machine.
     /// </summary>
-    private const int ReplaceAttempts = 20;
+    private static readonly TimeSpan ReplaceFor = TimeSpan.FromSeconds(10);
+
+    /// <summary>A pause's few milliseconds at random, per thread (<see cref="Random"/> is not for several threads at once).</summary>
+    private static readonly ThreadLocal<Random> Jitter = new(() => new Random(Guid.NewGuid().GetHashCode()));
 
     private static FileStream CreateEmpty(string path)
     {
@@ -277,6 +281,7 @@ public static class SecretProtection
 
     private static void Replace(string temporary, string target)
     {
+        var tried = Stopwatch.StartNew();
         for (var attempt = 1; ; attempt++)
         {
             try
@@ -304,9 +309,10 @@ public static class SecretProtection
 #endif
                 return;
             }
-            catch (Exception e) when ((e is IOException or UnauthorizedAccessException) && attempt < ReplaceAttempts)
+            catch (Exception e) when ((e is IOException or UnauthorizedAccessException) && tried.Elapsed < ReplaceFor)
             {
-                Thread.Sleep(Math.Min(10 * attempt, 150));
+                // A little at random on top, so writers that met do not try again in step (not for secrets).
+                Thread.Sleep(Math.Min(10 * attempt, 150) + Jitter.Value!.Next(0, 21));
             }
         }
     }
