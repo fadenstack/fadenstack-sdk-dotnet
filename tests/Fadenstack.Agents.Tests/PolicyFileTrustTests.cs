@@ -115,18 +115,119 @@ public sealed class PolicyFileTrustTests : IDisposable
         }
         var path = File("""{ "standalone": "forbidden" }""");
 
-        var why = PosixPolicyTrust.Check(path);
+        var look = PosixPolicyTrust.Look(path);
         var policy = MachinePolicy.Load(path, null, out var ignored); // the SDK's own check
 
-        Assert.NotNull(why); // a user's file, or as root one in a folder everybody may write (/tmp)
+        Assert.Equal(PosixPolicyFind.Ignored, look.Find); // a user's file, or as root one in a folder everybody may write (/tmp)
         Assert.Same(MachinePolicy.None, policy);
-        Assert.Equal(why, ignored);
+        Assert.Equal(look.Why, ignored);
         Assert.Equal(PolicyAccess.Forbidden, MachinePolicy.Load(path, _ => null, out _).Standalone); // a test's own check reads it
-        Assert.Equal(0u, PosixFileStatus.Read("/", follow: true).Owner);
-        if (System.IO.File.Exists("/etc/hosts") && PosixFileStatus.Read("/etc/hosts", follow: true).Owner == 0)
+        Assert.Equal(0u, PosixFileStatus.Read("/").Owner);
+        Assert.Equal(PosixPolicyFind.None, PosixPolicyTrust.Look("/etc/faden-none-" + Guid.NewGuid() + "/policy.json").Find);
+        Assert.Equal(PosixPolicyFind.None, PosixPolicyTrust.Look(Path.GetDirectoryName(path)! + "/faden-none-" + Guid.NewGuid()).Find); // no file: no log line
+        Assert.Equal(PosixPolicyFind.None, PosixPolicyTrust.Look("/etc").Find); // a folder is no file
+        Assert.Equal(PosixPolicyFind.Ignored, PosixPolicyTrust.Look("etc/hosts").Find); // not absolute
+        if (System.IO.File.Exists("/etc/hosts") && PosixFileStatus.Read("/etc/hosts").Owner == 0)
         {
-            Assert.Null(PosixPolicyTrust.Check("/etc/hosts")); // root's, in root's /etc (on macOS through the /etc link)
+            var hosts = PosixPolicyTrust.Look("/etc/hosts"); // root's, in root's /etc (on macOS through the /etc link)
+            Assert.Equal(PosixPolicyFind.Found, hosts.Find);
+            Assert.Equal(PosixPolicyFind.Found, PosixPolicyTrust.Look("/etc/../etc/./hosts").Find);
         }
+    }
+
+    [Fact]
+    public void On_Linux_statx_through_syscall_reads_what_the_C_librarys_statx_reads()
+    {
+        if (!System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Linux))
+        {
+            return;
+        }
+        var mine = File("{}");
+        foreach (var path in new[] { "/", "/etc", mine, Path.GetTempPath() })
+        {
+            Assert.Equal(PosixFileStatus.ReadLinux(path, bySyscall: false), PosixFileStatus.ReadLinux(path, bySyscall: true));
+        }
+        var missing = Assert.Throws<PosixCallException>(() => PosixFileStatus.ReadLinux(mine + ".none", bySyscall: true));
+        Assert.Equal(PosixFileStatus.NoEntry, missing.Errno);
+    }
+
+    [Fact]
+    public void Off_Windows_a_link_a_user_made_on_the_way_is_not_ITs_even_when_it_leads_to_roots_file()
+    {
+#if NET6_0_OR_GREATER // .NET Framework runs on Windows only
+        if (OnWindows || !System.IO.File.Exists("/etc/hosts"))
+        {
+            return;
+        }
+        var folder = Path.Combine(Path.GetTempPath(), "faden-link-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var link = Path.Combine(folder, "policy.json");
+            System.IO.File.CreateSymbolicLink(link, "/etc/hosts");
+
+            var look = PosixPolicyTrust.Look(link);
+
+            Assert.Equal(PosixPolicyFind.Ignored, look.Find); // the user's folder, or the user's link: either is refused first
+            Assert.Same(MachinePolicy.None, MachinePolicy.Load(link, null, out var ignored));
+            Assert.NotNull(ignored);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+#endif
+    }
+
+    [Fact]
+    public void Off_Windows_as_root_ITs_file_counts_and_a_writable_folder_a_link_out_or_a_pipe_does_not()
+    {
+#if NET6_0_OR_GREATER // .NET Framework runs on Windows only
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+        var mine = File("{}");
+        if (PosixFileStatus.Read(mine).Owner != 0)
+        {
+            return; // only root can lay out IT's folders
+        }
+        var folder = "/etc/faden-test-" + Guid.NewGuid().ToString("N");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            System.IO.File.SetUnixFileMode(folder, (UnixFileMode)0x1ED); // 0755
+            var path = folder + "/policy.json";
+            System.IO.File.WriteAllText(path, """{ "standalone": "forbidden" }""");
+            System.IO.File.SetUnixFileMode(path, (UnixFileMode)0x1A4); // 0644
+
+            Assert.Equal(PolicyAccess.Forbidden, MachinePolicy.Load(path, null, out var none).Standalone);
+            Assert.Null(none);
+
+            System.IO.File.SetUnixFileMode(folder, (UnixFileMode)0x1FD); // 0775: the group may change it
+            Assert.Same(MachinePolicy.None, MachinePolicy.Load(path, null, out var writable));
+            Assert.Equal($"{folder} can be written by its group or others", writable);
+            System.IO.File.SetUnixFileMode(folder, (UnixFileMode)0x1ED);
+
+            var outward = folder + "/outward.json"; // root's link into a folder everybody may write
+            System.IO.File.CreateSymbolicLink(outward, mine);
+            Assert.Same(MachinePolicy.None, MachinePolicy.Load(outward, null, out var linked));
+            Assert.NotNull(linked);
+
+            var pipe = folder + "/pipe.json";
+            using (var mkfifo = System.Diagnostics.Process.Start("mkfifo", pipe)!)
+            {
+                mkfifo.WaitForExit();
+                Assert.Equal(0, mkfifo.ExitCode);
+            }
+            Assert.Same(MachinePolicy.None, MachinePolicy.Load(pipe, null, out var notAFile)); // never opened, so never waits
+            Assert.Equal($"{pipe} is not a regular file", notAFile);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+#endif
     }
 
     [Fact]

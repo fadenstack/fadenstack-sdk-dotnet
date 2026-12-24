@@ -217,9 +217,10 @@ public sealed record MachinePolicy
     /// could have allowed. So does a file that is there but cannot be read (no access, locked, or hidden from this user by IT),
     /// when the folders above it are IT's; in folders that are not, it is ignored as a file that is not IT's. A file that is not
     /// IT's (<see cref="PolicyFileTrust"/>: on Windows another user of the computer could have written it into
-    /// <c>%ProgramData%</c>; on Linux and macOS one that root does not own, or in a folder others may write, or whose owner
-    /// cannot be read) is not read at all, as if there were none: nobody but IT can narrow or redirect the app, and a policy
-    /// that forbids would let that user switch this person's own AI off.
+    /// <c>%ProgramData%</c>; on Linux and macOS one that root does not own, or that a folder or link on its path lets others
+    /// change, or whose owner cannot be read) is ignored, as if there were none: nobody but IT can narrow or redirect the app,
+    /// and a policy that forbids would let that user switch this person's own AI off. On Linux and macOS the file is judged
+    /// before it is read, and a path that is not absolute is not IT's.
     /// </summary>
     public static MachinePolicy Load(string path) => Load(path, null, out _);
 
@@ -232,6 +233,10 @@ public sealed record MachinePolicy
     public static MachinePolicy Load(string path, Func<string, string?>? untrusted, out string? ignored)
     {
         ignored = null;
+        if (untrusted is null && !RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+        {
+            return LoadPosix(path, out ignored);
+        }
         string text;
         try
         {
@@ -270,19 +275,63 @@ public sealed record MachinePolicy
         }
     }
 
-    /// <summary>This computer's check for <see cref="MachinePolicy.Load(string)"/>: below <c>%ProgramData%</c> on Windows, root's file and folders elsewhere.</summary>
+    /// <summary>
+    /// Linux and macOS: the file is looked at before it is read (<see cref="PosixPolicyTrust.Look"/>). Not IT's: ignored with
+    /// the reason. Hidden from this user by a folder of IT's, or IT's but not readable: closed. An owner, mode or ACL that
+    /// cannot be read, for whatever reason: not IT's.
+    /// </summary>
+    private static MachinePolicy LoadPosix(string path, out string? ignored)
+    {
+        ignored = null;
+        PosixPolicyLook look;
+        try
+        {
+            look = PosixPolicyTrust.Look(path);
+        }
+        catch (Exception e)
+        {
+            ignored = $"{path}: its owner and permissions could not be read ({e.GetType().Name})";
+            return None;
+        }
+        switch (look.Find)
+        {
+            case PosixPolicyFind.None:
+                return None;
+            case PosixPolicyFind.Ignored:
+                ignored = look.Why;
+                return None;
+            case PosixPolicyFind.Hidden:
+                return Closed("The policy file could not be read");
+        }
+        string text;
+        try
+        {
+            text = File.ReadAllText(look.Path!); // the judged path: no link left in it
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return None; // IT took it away since
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return Closed("The policy file could not be read"); // IT's file, not for this user: IT's lock
+        }
+        try
+        {
+            return FromJson(text);
+        }
+        catch (JsonException)
+        {
+            return Closed("The policy file is not valid JSON");
+        }
+    }
+
+    /// <summary>This computer's check for <see cref="MachinePolicy.Load(string)"/> on Windows: below <c>%ProgramData%</c>.</summary>
     private static string? NotIts(string path)
     {
         if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
         {
-            try
-            {
-                return PosixPolicyTrust.Check(path);
-            }
-            catch (Exception e) // an owner that cannot be read, for whatever reason: not IT's
-            {
-                return $"{path}: its owner and permissions could not be read ({e.GetType().Name})";
-            }
+            return $"{path}: this check is for Windows"; // not reached: Load looks with PosixPolicyTrust there; never "IT's"
         }
         try
         {
@@ -295,19 +344,12 @@ public sealed record MachinePolicy
         }
     }
 
-    /// <summary>This computer's check of the folders above a file that cannot be read: below <c>%ProgramData%</c> on Windows, root's folders elsewhere.</summary>
+    /// <summary>This computer's check on Windows of the folders above a file that cannot be read: below <c>%ProgramData%</c>.</summary>
     private static string? FoldersNotIts(string path)
     {
         if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
         {
-            try
-            {
-                return PosixPolicyTrust.CheckFolders(path);
-            }
-            catch (Exception e) // folders whose owner cannot be read: not IT's
-            {
-                return $"{path}: the owner and permissions of its folders could not be read ({e.GetType().Name})";
-            }
+            return $"{path}: this check is for Windows"; // not reached: Load looks with PosixPolicyTrust there; never "IT's"
         }
         try
         {
