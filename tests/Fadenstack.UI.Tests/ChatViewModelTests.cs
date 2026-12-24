@@ -455,6 +455,27 @@ public class ChatViewModelTests
         Assert.True(turn.RetryCommand.CanExecute(null));
     }
 
+    [Theory]
+    [InlineData("shared_ai_busy", "shared_ai_busy")]
+    [InlineData("busy <b>now</b>", null)]
+    public async Task A_limits_notice_gives_its_code_keeps_the_line_and_has_the_code_in_a_chat_opened_again(string sent, string? kept)
+    {
+        var store = new MemorySessionStore();
+        var (chat, _, _) = Chat(new Gateway().Then(_ => FakeServer.Respond((System.Net.HttpStatusCode)429,
+            new { error = new { type = "rate_limit_error", code = sent, message = "The shared AI is busy." } })), store);
+        await chat.InitializeAsync();
+        await chat.SendAsync("Hi");
+        var live = chat.Turns[0].Parts.OfType<NoticePart>().Single();
+        Assert.Equal(("rate_limited", kept), (live.Outcome, live.Code));
+        Assert.StartsWith("The shared AI is busy.", live.Message);
+
+        var (again, _, _) = Chat(new Gateway(), store);
+        await again.InitializeAsync();
+        await again.OpenSessionAsync(chat.CurrentSessionId!);
+        var restored = Assert.Single(again.Turns).Parts.OfType<NoticePart>().Single();
+        Assert.Equal(("rate_limited", kept, "The shared AI is busy."), (restored.Outcome, restored.Code, restored.Message));
+    }
+
     [Fact]
     public async Task A_refused_prompt_is_marked_and_can_be_edited_and_resent()
     {

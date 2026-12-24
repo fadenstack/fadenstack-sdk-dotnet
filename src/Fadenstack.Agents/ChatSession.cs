@@ -1250,7 +1250,8 @@ public sealed class ChatSession
             {
                 var notice = new GovernanceNotice
                 {
-                    Outcome = "rate_limited", Message = e.Message, RetryAfter = e.RetryAfter, Code = e.Code,
+                    // The code only as a plain token: it goes into the history and to the app (TS: the same).
+                    Outcome = "rate_limited", Message = e.Message, RetryAfter = e.RetryAfter, Code = Fadenstack.Endpoints.EndpointTransport.SafeCode(e.Code),
                 };
                 await NoticeAsync(notice).ConfigureAwait(false);
                 await EndAsync(TurnStatus.Error, ChatOutcome.RateLimited).ConfigureAwait(false);

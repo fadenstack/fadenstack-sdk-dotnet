@@ -666,6 +666,16 @@ public sealed class NoticePart : ResponsePart
     /// <summary>For support: the decision id of a refusal.</summary>
     public string? Detail => Current.Detail;
 
+    /// <summary>A turn's notice: its outcome (<c>rate_limited</c>, <c>prompt_blocked</c>, ...). Null for a module's own notice.</summary>
+    public string? Outcome { get; private init; }
+
+    /// <summary>
+    /// The server's or the endpoint's code with the notice: for a limit (429), which limit applied (such as <c>shared_ai_busy</c>), so an
+    /// app can say it in the person's language; also on a reopened chat. <see cref="Message"/> stays the SDK's English line.
+    /// TypeScript: <c>NoticePart.code</c>.
+    /// </summary>
+    public string? Code { get; private init; }
+
     private (string Title, string Message, string? Detail) Current => _texts is not null && _strings is not null ? _texts(_strings) : _fixed;
 
     /// <summary>A notice in the panel's words: in its language, and again in the next one the user picks.</summary>
@@ -680,7 +690,7 @@ public sealed class NoticePart : ResponsePart
             "tool_denied" or "rate_limited" or "empty_answer" or "images_disabled" or "agent_disabled" => NoticeSeverity.Warning,
             _ => NoticeSeverity.Info,
         };
-        return Localized(strings, severity, s => (
+        return new NoticePart(severity, strings, s => (
             s.NoticeTitle(notice.Outcome) ?? s.NoticeFallback,
             // An empty answer is the SDK's own notice, not a policy's: no admin's message to show, the panel's words instead.
             notice.Outcome == "empty_answer" ? (notice.Category == "length" ? s.EmptyAnswerLength : s.EmptyAnswer)
@@ -694,7 +704,10 @@ public sealed class NoticePart : ResponsePart
                 : notice.Outcome == "provenance_unsigned" ? s.MarkingUnsigned
                 : notice.RetryAfter is { } wait ? $"{notice.Message} {s.TryAgainIn(Math.Ceiling(wait.TotalSeconds))}"
                 : notice.Message,
-            notice.DecisionId is null ? null : s.Decision(notice.DecisionId)));
+            notice.DecisionId is null ? null : s.Decision(notice.DecisionId)))
+        {
+            Outcome = notice.Outcome, Code = notice.Code,
+        };
     }
 
     internal override void Retext(UiStrings strings)

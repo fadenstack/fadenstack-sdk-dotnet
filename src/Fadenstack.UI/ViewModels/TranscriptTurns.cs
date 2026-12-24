@@ -119,6 +119,7 @@ internal static class TranscriptTurns
                         Category = Json.Str(d, "category"),
                         Message = Json.Str(d, "message") ?? "",
                         DecisionId = Json.Str(d, "decision_id"),
+                        Code = Json.Str(d, "code"), // a limit's code (429): an app says it in the person's language
                     });
                     break;
                 case EntryTypes.TurnEnd:
