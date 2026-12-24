@@ -25,7 +25,9 @@ public enum ThinkingSwitch
 
     /// <summary>
     /// The chat template's own switch, <c>chat_template_kwargs.enable_thinking</c> (Qwen and others on vLLM, SGLang,
-    /// llama.cpp): <c>false</c> for no reasoning, <c>true</c> for any level.
+    /// llama.cpp): <c>false</c> for no reasoning, <c>true</c> for any level, which also goes as <c>reasoning_effort</c>
+    /// (<c>low</c>, <c>medium</c> or <c>high</c>) for a model that reads it (gpt-oss); a model whose template does not (Qwen3)
+    /// thinks the same at every level.
     /// </summary>
     ChatTemplateKwargs,
 }

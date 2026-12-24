@@ -330,6 +330,22 @@ public class EndpointClientTests
         Assert.False(vllm.TryGetProperty("reasoning_effort", out _));
         var vllmOn = await BodyOf(EndpointDialect.Vllm, options);
         Assert.True(vllmOn.GetProperty("chat_template_kwargs").GetProperty("enable_thinking").GetBoolean());
+        Assert.Equal("high", vllmOn.GetProperty("reasoning_effort").GetString()); // these servers know low, medium and high
+        foreach (var (level, sent) in new[] { (ReasoningEffort.Low, "low"), (ReasoningEffort.Medium, "medium"), (ReasoningEffort.High, "high") })
+        {
+            foreach (var dialect in new[] { EndpointDialect.Vllm, EndpointDialect.Sglang, EndpointDialect.LlamaCpp })
+            {
+                var body = await BodyOf(dialect, new ChatOptions { Reasoning = new ReasoningOptions { Effort = level } });
+                Assert.True(body.GetProperty("chat_template_kwargs").GetProperty("enable_thinking").GetBoolean());
+                Assert.Equal(sent, body.GetProperty("reasoning_effort").GetString());
+            }
+        }
+        var sglangOff = await BodyOf(EndpointDialect.Sglang, new ChatOptions { Reasoning = new ReasoningOptions { Effort = ReasoningEffort.None } });
+        Assert.False(sglangOff.GetProperty("chat_template_kwargs").GetProperty("enable_thinking").GetBoolean()); // Off: the switch alone
+        Assert.False(sglangOff.TryGetProperty("reasoning_effort", out _));
+        var noLevels = await BodyOf(EndpointDialect.Vllm with { EffortLevels = false }, options);
+        Assert.True(noLevels.GetProperty("chat_template_kwargs").GetProperty("enable_thinking").GetBoolean());
+        Assert.False(noLevels.TryGetProperty("reasoning_effort", out _));
 
         var lmstudio = await BodyOf(EndpointDialect.LMStudio, options);
         Assert.False(lmstudio.TryGetProperty("reasoning_effort", out _));

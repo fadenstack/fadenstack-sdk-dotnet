@@ -62,6 +62,13 @@ internal static class EndpointWire
                     break;
                 case ThinkingSwitch.ChatTemplateKwargs:
                     body["chat_template_kwargs"] = new JsonObject { ["enable_thinking"] = effort != "none" };
+                    // A level also goes as reasoning_effort, for a model that reads one (gpt-oss on vLLM and SGLang); a chat
+                    // template that does not (Qwen3) ignores it. These servers know low, medium and high: xhigh goes as high.
+                    // Off is the switch alone.
+                    if (effort != "none" && dialect.EffortLevels != false)
+                    {
+                        body["reasoning_effort"] = effort == "xhigh" ? "high" : effort;
+                    }
                     break;
             }
         }
