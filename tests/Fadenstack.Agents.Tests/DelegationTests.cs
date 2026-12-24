@@ -19,6 +19,9 @@ public sealed class DelegationTests : IDisposable
     private readonly List<IDisposable> _disposables = new();
     private readonly DeviceAgentRegistry _registry;
 
+    /// <summary>The agent of the last <see cref="Embedded"/> host.</summary>
+    private FadenstackAgent? _embeddedAgent;
+
     public DelegationTests()
     {
         _registry = new DeviceAgentRegistry(_folder);
@@ -56,6 +59,7 @@ public sealed class DelegationTests : IDisposable
         var agent = builder.Build();
         _disposables.Add(agent);
         await agent.StartAsync();
+        _embeddedAgent = agent;
         var host = new DelegationHost(agent, _registry, options ?? new DelegationHostOptions
         {
             Name = "Word", Description = "Edits the open document.", Skills = new[] { new AgentCardSkill("Comments", "Adds comments") },
@@ -365,6 +369,35 @@ public sealed class DelegationTests : IDisposable
         Assert.Empty(tools.Ran);
         await Eventually(() => host.Current is null);
         Assert.Equal("canceled", events.Last(e => e.Change == DelegatedTaskChange.Finished).Task.State);
+    }
+
+    [Fact]
+    public async Task Stop_everything_on_the_embedded_agent_cancels_a_delegated_task_and_runs_no_tool()
+    {
+        var gateway = new Gateway(Contract).Calls(("call-1", "add_comment", """{"page":2,"text":"Check"}""")).Says("Never.");
+        var (host, tools, events) = await Embedded(gateway);
+        var asked = new TaskCompletionSource<bool>();
+        using var leave = new CancellationTokenSource();
+
+        var running = Caller().RunAsync(Ask(), new DelegationCallbacks
+        {
+            Approve = async (_, token) =>
+            {
+                asked.TrySetResult(true);
+                await Task.Delay(Timeout.Infinite, token);
+                return ApprovalDecision.Approve();
+            },
+        }, leave.Token);
+        await asked.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var stopped = await _embeddedAgent!.StopAllAsync();
+
+        Assert.Equal(1, stopped.TurnsStopped);
+        await Eventually(() => host.Current is null);
+        Assert.Equal("canceled", events.Last(e => e.Change == DelegatedTaskChange.Finished).Task.State);
+        // The caller hears of it only once its person answers (no stream is open while they are asked): it leaves here.
+        leave.Cancel();
+        await running.WaitAsync(TimeSpan.FromSeconds(15));
+        Assert.Empty(tools.Ran);
     }
 
     [Fact]

@@ -686,6 +686,20 @@ public class ChatViewModelTests
         Assert.NotNull(chat.Error);
         Assert.False(chat.IsStarting);
         Assert.Contains(nameof(AgentChatViewModel.IsStarting), changed);
+
+        // A host that opens a chat then clears the error line: the start still failed, so no "Starting".
+        var seen = new List<bool>();
+        chat.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(AgentChatViewModel.IsStarting))
+            {
+                seen.Add(chat.IsStarting);
+            }
+        };
+        await chat.OpenSessionAsync("s-1");
+
+        Assert.All(seen, starting => Assert.False(starting));
+        Assert.False(chat.IsStarting);
     }
 
     [Fact]

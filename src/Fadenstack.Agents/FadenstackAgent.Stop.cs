@@ -126,20 +126,24 @@ public sealed partial class FadenstackAgent
             }
             chatApprovals += chat.EndChatApprovals();
         }
-        var plan = new StopPlan(turns, chatApprovals, Grants.EndAllHere().ToList());
+        var grants = Grants.EndAllHere().ToList();
         if (!forOff)
         {
-            StoppedHere?.Invoke(this, EventArgs.Empty); // an agent turned off refuses a new turn without a request anyway
+            // An agent turned off refuses a new turn without a request anyway. A send still held counts as a stopped chat.
+            var held = new StoppedHereEventArgs();
+            StoppedHere?.Invoke(this, held);
+            turns += held.Held;
         }
-        return plan;
+        return new StopPlan(turns, chatApprovals, grants);
     }
 
     /// <summary>
     /// Raised by "Stop everything" on the stopping thread, once the running turns are stopped and the grants ended, for what has not
     /// started a turn yet: a chat panel ends the send it still holds (waiting for a slot, or for its chat to start), so nothing goes
-    /// out after the stop.
+    /// out after the stop, and counts it (<see cref="StoppedHereEventArgs.CountHeld"/>): the result counts it as a stopped chat
+    /// (TS: the listener's return value).
     /// </summary>
-    internal event EventHandler? StoppedHere;
+    internal event EventHandler<StoppedHereEventArgs>? StoppedHere;
 
     private sealed record StopPlan(int Turns, int ChatApprovals, List<AgentGrant> Grants);
 
@@ -252,4 +256,16 @@ public sealed partial class FadenstackAgent
         }
         return false;
     }
+}
+
+/// <summary>What a chat panel ended at "Stop everything" before its turn started: each send it still held.</summary>
+internal sealed class StoppedHereEventArgs : EventArgs
+{
+    private int _held;
+
+    /// <summary>How many held sends the panels ended.</summary>
+    public int Held => Volatile.Read(ref _held);
+
+    /// <summary>A panel ended a send it still held.</summary>
+    public void CountHeld() => Interlocked.Increment(ref _held);
 }

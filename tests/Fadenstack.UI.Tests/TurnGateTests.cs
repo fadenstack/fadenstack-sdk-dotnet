@@ -39,11 +39,12 @@ public class TurnGateTests
         }
     }
 
-    private static async Task<(AgentChatViewModel Chat, Gateway Gateway)> ChatAsync(Gateway gateway, Func<CancellationToken, Task<IDisposable>>? gate)
+    private static async Task<(AgentChatViewModel Chat, Gateway Gateway)> ChatAsync(Gateway gateway, Func<CancellationToken, Task<IDisposable>>? gate,
+        Func<OutgoingMessage, CancellationToken, Task>? beforeSend = null)
     {
         var broker = new ApprovalBroker();
         var agent = gateway.Builder(new MemorySessionStore()).AddTools(new PageTools()).UseApprovals(broker).Build();
-        var options = new AgentChatOptions { RenderInterval = TimeSpan.Zero, TurnGate = gate };
+        var options = new AgentChatOptions { RenderInterval = TimeSpan.Zero, TurnGate = gate, BeforeSend = beforeSend };
         var chat = new AgentChatViewModel(agent, broker, InlineDispatcher.Instance, options);
         await chat.InitializeAsync();
         return (chat, gateway);
@@ -215,6 +216,83 @@ public class TurnGateTests
         Assert.Equal(TurnState.Stopped, Assert.Single(chat.Turns).State);
         Assert.Empty(gateway.ChatRequests);
         Assert.False(chat.IsWaitingForSlot);
+    }
+
+    [Fact]
+    public async Task Stop_everything_that_ends_only_a_held_send_says_it_stopped_a_chat()
+    {
+        var entered = new TaskCompletionSource();
+        var (chat, _) = await ChatAsync(new Gateway().Says("Ok."), async token =>
+        {
+            entered.SetResult();
+            await Task.Delay(Timeout.Infinite, token);
+            return new Lease();
+        });
+
+        var sending = chat.SendAsync("Go.");
+        await entered.Task;
+        var result = await chat.Agent.StopAllAsync();
+        await sending.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(1, result.TurnsStopped);
+        Assert.NotEqual(chat.Strings.StopEverythingNothing, Fadenstack.UI.Settings.StopEverythingViewModel.Describe(result, chat.Strings));
+    }
+
+    [Fact]
+    public async Task Stop_everything_while_the_hosts_before_send_holds_the_send_counts_it_once()
+    {
+        var entered = new TaskCompletionSource();
+        var (chat, _) = await ChatAsync(new Gateway().Says("Ok."), null, beforeSend: async (_, token) =>
+        {
+            entered.SetResult();
+            await Task.Delay(Timeout.Infinite, token);
+        });
+
+        var sending = chat.SendAsync("Go.");
+        await entered.Task;
+        var result = await chat.Agent.StopAllAsync();
+        await sending.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(1, result.TurnsStopped);
+        Assert.False(chat.IsBusy);
+    }
+
+    [Fact]
+    public async Task Stop_everything_with_nothing_held_or_running_counts_nothing()
+    {
+        var (chat, _) = await ChatAsync(new Gateway().Says("Ok."), _ => Task.FromResult<IDisposable>(new Lease()));
+        await chat.SendAsync("Go.");
+
+        var result = await chat.Agent.StopAllAsync();
+
+        Assert.Equal(0, result.TurnsStopped);
+    }
+
+    [Fact]
+    public async Task A_gate_that_throws_after_stop_everything_ends_the_turn_as_stopped()
+    {
+        var entered = new TaskCompletionSource();
+        var (chat, gateway) = await ChatAsync(new Gateway().Says("Ok."), async token =>
+        {
+            entered.SetResult();
+            try
+            {
+                await Task.Delay(Timeout.Infinite, token);
+            }
+            catch (OperationCanceledException)
+            {
+                throw new InvalidOperationException("The slot queue closed."); // a host's gate that turns the cancel into its own error
+            }
+            return new Lease();
+        });
+
+        var sending = chat.SendAsync("Go.");
+        await entered.Task;
+        await chat.Agent.StopAllAsync();
+        await sending.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(TurnState.Stopped, Assert.Single(chat.Turns).State);
+        Assert.Empty(gateway.ChatRequests);
     }
 
     [Fact]

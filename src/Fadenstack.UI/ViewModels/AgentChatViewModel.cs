@@ -32,6 +32,9 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
     private readonly HashSet<string> _eventsWithoutRequest = new();
     private ChatSession? _session;
     private CancellationTokenSource? _stop;
+
+    /// <summary>A send or command is on its way but has not started its turn: the host's BeforeSend or the slot still holds it.</summary>
+    private volatile bool _held;
     private bool _isWaitingForSlot;
     private TurnViewModel? _current;
     private List<List<TranscriptEntry>> _history = new();
@@ -48,6 +51,9 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
     private bool _isSettingsOpen;
     private string _input = "";
     private bool _isReady;
+
+    /// <summary>The start failed: <see cref="IsStarting"/> stays false although <see cref="OpenSessionAsync"/> clears the error line.</summary>
+    private bool _startFailed;
     private bool _earlierDataSetAside;
     private bool _earlierDataSetAsideSeen;
     private bool _earlierDataOtherAddress;
@@ -590,7 +596,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
     /// The panel is still starting: not ready, no start error and the agent is not off. The composer shows
     /// <see cref="UiStrings.ToolsStateStarting"/> beside the disabled Send button, so a person knows why. TS: <c>isStarting</c>.
     /// </summary>
-    public bool IsStarting => !_isReady && _error is null && !IsAgentOff;
+    public bool IsStarting => !_isReady && !_startFailed && _error is null && !IsAgentOff;
 
     public bool IsReady
     {
@@ -947,6 +953,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
     /// <summary>Starts the agent (profile, tools) and reads the session list. Call on the UI thread.</summary>
     public async Task InitializeAsync()
     {
+        _startFailed = false;
         Error = null;
         SignInRequired = false;
         try
@@ -980,11 +987,13 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         }
         catch (FadenstackSignInRequiredException e)
         {
+            _startFailed = !_isReady;
             SignInRequired = true;
             Error = ErrorText(e);
         }
         catch (Exception e)
         {
+            _startFailed = !_isReady;
             Error = ErrorText(e);
         }
     }
@@ -1004,6 +1013,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         var outgoing = new OutgoingMessage(text);
         var stop = new CancellationTokenSource();
         _stop = stop;
+        _held = true;
         IsBusy = true;
         Error = null;
         TurnViewModel? turn = null;
@@ -1057,9 +1067,9 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
                     lease = await gate(stop.Token);
                     stop.Token.ThrowIfCancellationRequested();
                 }
-                catch (OperationCanceledException)
+                catch (Exception e) when (e is OperationCanceledException || stop.IsCancellationRequested)
                 {
-                    started.Stop(_options.Clock());
+                    started.Stop(_options.Clock()); // after a stop, a gate's own error is the stop too (TS: the same)
                     return;
                 }
                 catch (Exception e)
@@ -1073,6 +1083,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
                     started.SetWaitingForSlot(false);
                 }
             }
+            _held = false;
             await Task.Run(() => RunTurnAsync(started, text, attached, skills, _selectedMode.Mode, stop.Token));
             await _batcher.WhenFlushedAsync();
         }
@@ -1080,6 +1091,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         {
             lease?.Dispose();
             _current = null;
+            _held = false;
             _stop = null;
             stop.Dispose();
             IsBusy = false;
@@ -1112,6 +1124,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         var command = new OutgoingCommand(name, options.Origin, label);
         var stop = new CancellationTokenSource();
         _stop = stop;
+        _held = true;
         IsBusy = true;
         Error = null;
         TurnViewModel? turn = null;
@@ -1141,12 +1154,14 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
             Turns.Add(started);
             OnPropertyChanged(nameof(IsEmpty));
             _current = started;
+            _held = false;
             await Task.Run(async () => result = await RunCommandAsync(started, name, snapshot, command, _selectedMode.Mode, stop.Token));
             await _batcher.WhenFlushedAsync();
         }
         finally
         {
             _current = null;
+            _held = false;
             _stop = null;
             stop.Dispose();
             IsBusy = false;
@@ -1514,12 +1529,18 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
     private void Stop() => _stop?.Cancel();
 
     // "Stop everything": a send this chat still holds (waiting for the host's slot, or for its chat to start) ends as stopped, as
-    // with this chat's own Stop, so it never goes out after the stop. An open Bypass question ends too, so Bypass cannot switch
-    // on after the stop. On the stopping thread.
-    private void OnAgentStoppedHere(object? sender, EventArgs e)
+    // with this chat's own Stop, so it never goes out after the stop; it counts as a stopped chat, so the result line does not say
+    // "Nothing was running.". An open Bypass question ends too, so Bypass cannot switch on after the stop. On the stopping thread.
+    private void OnAgentStoppedHere(object? sender, StoppedHereEventArgs e)
     {
-        CancelAfterStop(Volatile.Read(ref _stop));
+        var stop = Volatile.Read(ref _stop);
+        var held = _held && stop is { IsCancellationRequested: false };
+        CancelAfterStop(stop);
         CancelAfterStop(Volatile.Read(ref _bypassAsk));
+        if (held)
+        {
+            e.CountHeld();
+        }
     }
 
     private static void CancelAfterStop(CancellationTokenSource? source)
