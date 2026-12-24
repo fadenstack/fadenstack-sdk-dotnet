@@ -14,7 +14,9 @@ namespace Fadenstack.Agents;
 /// re-permission it (creating files in it is what Windows lets every user do there; an existing file owned by IT stays IT's).</item>
 /// </list>
 /// A deployment by an administrator, by Intune or by a group policy (as SYSTEM) passes. The desktop agent's check, shared
-/// (security review of 17 Nov 2026). Windows only: elsewhere the app's policy folder is root's alone.
+/// (security review of 17 Nov 2026). <see cref="Check"/> is for Windows. On Linux and macOS <see cref="PosixPolicyTrust"/> asks
+/// the same of the owner and mode bits: root owns the file and each folder above it, and neither their group nor others may write
+/// them.
 /// </summary>
 #if NET5_0_OR_GREATER
 [System.Runtime.Versioning.SupportedOSPlatform("windows")]
