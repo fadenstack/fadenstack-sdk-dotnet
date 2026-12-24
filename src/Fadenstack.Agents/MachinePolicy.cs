@@ -542,9 +542,10 @@ public sealed record MachinePolicy
         var items = new List<string>();
         foreach (var item in value.EnumerateArray())
         {
-            if (item.ValueKind == JsonValueKind.String && item.GetString() is { Length: > 0 } text)
+            // Trimmed before the check: an entry of spaces alone is left out, not kept as an empty entry.
+            if (item.ValueKind == JsonValueKind.String && item.GetString()?.Trim() is { Length: > 0 } text)
             {
-                items.Add(text.Trim());
+                items.Add(text);
             }
             else
             {

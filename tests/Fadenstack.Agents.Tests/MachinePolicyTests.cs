@@ -243,6 +243,16 @@ public class MachinePolicyTests
         Assert.DoesNotContain("telemetry", policy.Locked);
     }
 
+    [Fact]
+    public void A_list_entry_of_spaces_alone_is_left_out_and_reported()
+    {
+        var policy = MachinePolicy.FromJson("""{"endpoints":["   "," https://llm.example.test "],"mcp":["\t"]}""");
+
+        Assert.Equal(new[] { "https://llm.example.test" }, policy.Endpoints);
+        Assert.Empty(policy.Mcp.Items);
+        Assert.Equal(2, policy.Warnings.Count(w => w.Contains("not text")));
+    }
+
     [Theory]
     [InlineData("not json")]
     [InlineData("[1,2]")]
