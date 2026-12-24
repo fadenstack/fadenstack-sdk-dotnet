@@ -495,7 +495,7 @@
                 </Border>
 
                 <StackPanel Classes="turn-actions" IsVisible="{Binding !IsRunning}">
-                    <Button Classes="icon small hidedisabled" Command="{Binding CopyCommand}" ToolTip.Tip="{v:Text Copy}" AutomationProperties.Name="{v:Text Copy}">
+                    <Button x:Name="TurnCopyButton" Classes="icon small hidedisabled" Command="{Binding CopyCommand}" ToolTip.Tip="{v:Text Copy}" AutomationProperties.Name="{v:Text Copy}">
                         <c:FsIcon Data="{DynamicResource Icon.ContentCopy}" />
                     </Button>
                     <Button Classes="icon small hidedisabled" Command="{Binding RetryCommand}" ToolTip.Tip="{v:Text Retry}" AutomationProperties.Name="{v:Text Retry}">
@@ -504,9 +504,16 @@
                     <TextBlock Classes="caption muted" Text="{Binding DurationText}" VerticalAlignment="Center" />
                     <TextBlock Classes="caption muted" Text="{Binding UsageText}" VerticalAlignment="Center" />
                 </StackPanel>
-                <!-- What the last copy said: "Copied", or why nothing was copied (the agent's policy requires the AI mark). -->
-                <TextBlock Classes="caption muted" Text="{Binding CopyStatus}" TextWrapping="Wrap" IsVisible="{Binding HasCopyStatus}"
-                           AutomationProperties.LiveSetting="Polite" />
+                <!-- What the last copy said: "Copied", or why nothing was copied (the agent's policy requires the AI mark), until closed. -->
+                <DockPanel IsVisible="{Binding HasCopyStatus}">
+                    <Button x:Name="CloseCopyStatusButton" DockPanel.Dock="Right" VerticalAlignment="Top" Classes="icon small"
+                            Command="{Binding CloseCopyStatusCommand}" ToolTip.Tip="{v:Text Close}" AutomationProperties.Name="{v:Text Close}"
+                            b:ReturnFocus.To="{Binding #TurnCopyButton}" IsVisible="{Binding CanCloseCopyStatus}">
+                        <c:FsIcon Data="{DynamicResource Icon.Close}" />
+                    </Button>
+                    <TextBlock Classes="caption muted" Text="{Binding CopyStatus}" TextWrapping="Wrap" VerticalAlignment="Center"
+                               AutomationProperties.LiveSetting="Polite" />
+                </DockPanel>
             </StackPanel>
         </DataTemplate>
 

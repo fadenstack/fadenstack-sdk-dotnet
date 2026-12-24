@@ -1231,7 +1231,7 @@
 
             <StackPanel Orientation="Horizontal" Margin="26,2,0,0"
                         Visibility="{Binding IsRunning, Converter={StaticResource Fadenstack.InverseBoolToVisibility}}">
-                <Button Style="{StaticResource Fadenstack.GhostButton.HideDisabled}" Command="{Binding CopyCommand}" ToolTip="{v:Text Copy}">
+                <Button x:Name="TurnCopyButton" Style="{StaticResource Fadenstack.GhostButton.HideDisabled}" Command="{Binding CopyCommand}" ToolTip="{v:Text Copy}">
                     <TextBlock Style="{StaticResource Fadenstack.Icon}" FontSize="12" Foreground="{DynamicResource Fadenstack.ForegroundMuted}" Text="&#xE8C8;" />
                 </Button>
                 <Button Style="{StaticResource Fadenstack.GhostButton.HideDisabled}" Command="{Binding RetryCommand}" ToolTip="{v:Text Retry}">
@@ -1240,10 +1240,17 @@
                 <TextBlock Style="{StaticResource Fadenstack.Muted}" FontSize="11" Margin="8,0,0,0" Text="{Binding DurationText}" />
                 <TextBlock Style="{StaticResource Fadenstack.Muted}" FontSize="11" Margin="8,0,0,0" Text="{Binding UsageText}" />
             </StackPanel>
-            <!-- What the last copy said: "Copied", or why nothing was copied (the agent's policy requires the AI mark). -->
-            <TextBlock Style="{StaticResource Fadenstack.Muted}" Margin="30,2,0,0" TextWrapping="Wrap" Text="{Binding CopyStatus}"
-                       AutomationProperties.LiveSetting="Polite"
-                       Visibility="{Binding CopyStatus, Converter={StaticResource Fadenstack.EmptyToCollapsed}}" />
+            <!-- What the last copy said: "Copied", or why nothing was copied (the agent's policy requires the AI mark), until closed. -->
+            <DockPanel Margin="30,2,0,0" Visibility="{Binding CopyStatus, Converter={StaticResource Fadenstack.EmptyToCollapsed}}">
+                <Button x:Name="CloseCopyStatusButton" DockPanel.Dock="Right" VerticalAlignment="Top" Style="{StaticResource Fadenstack.GhostButton}"
+                        Command="{Binding CloseCopyStatusCommand}" ToolTip="{v:Text Close}" AutomationProperties.Name="{v:Text Close}"
+                        b:ReturnFocus.To="{Binding ElementName=TurnCopyButton}"
+                        Visibility="{Binding CanCloseCopyStatus, Converter={StaticResource Fadenstack.BoolToVisibility}}">
+                    <TextBlock Style="{StaticResource Fadenstack.Icon}" FontSize="10" Foreground="{DynamicResource Fadenstack.ForegroundMuted}" Text="&#xE711;" />
+                </Button>
+                <TextBlock Style="{StaticResource Fadenstack.Muted}" TextWrapping="Wrap" Text="{Binding CopyStatus}" VerticalAlignment="Center"
+                           AutomationProperties.LiveSetting="Polite" />
+            </DockPanel>
         </StackPanel>
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding IsPromptBlocked}" Value="True">

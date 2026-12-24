@@ -80,6 +80,8 @@ public class CopyTests
         Assert.Equal(("Hello **Jane**", turn.Id, chat.CurrentSessionId), (marker.Seen.Single().Text, marker.Seen.Single().Turn, marker.Seen.Single().Chat));
         Assert.Equal("Copied", turn.CopyStatus);
         Assert.True(turn.HasCopyStatus);
+        Assert.False(turn.CanCloseCopyStatus); // a tick goes by itself
+        Assert.False(turn.CloseCopyStatusCommand.CanExecute(null));
     }
 
     [Fact]
@@ -105,14 +107,35 @@ public class CopyTests
         Assert.Null(clipboard.LastText);
         Assert.Null(clipboard.LastHtml);
         Assert.Equal("Not copied: it could not be marked as AI-generated. Try again later.", turn.CopyStatus);
-        await Task.Delay(3_500); // a sentence to read: it stays past the 3 s of "Copied"
+        await Task.Delay(3_500); // a sentence to read: it stays past the 3 s of "Copied", with no time limit (WCAG 2.2.1)
         Assert.Equal("Not copied: it could not be marked as AI-generated. Try again later.", turn.CopyStatus);
+        Assert.True(turn.CanCloseCopyStatus);
+
+        turn.CloseCopyStatusCommand.Execute(null);
+
+        Assert.Equal(("", false, false), (turn.CopyStatus, turn.HasCopyStatus, turn.CanCloseCopyStatus));
+    }
+
+    [Fact]
+    public async Task A_refusal_copied_again_still_stays_until_it_is_closed()
+    {
+        var (chat, _, _) = await AnsweredAsync(refuse: true);
+        var turn = chat.Turns.Single();
+        var copy = (CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)turn.CopyCommand;
+
+        await copy.ExecuteAsync(null);
+        turn.CloseCopyStatusCommand.Execute(null);
+        await copy.ExecuteAsync(null);
+
+        Assert.Equal("Not copied: it could not be marked as AI-generated. Try again later.", turn.CopyStatus);
+        Assert.True(turn.CanCloseCopyStatus);
+        Assert.True(turn.CloseCopyStatusCommand.CanExecute(null));
     }
 
     [Theory]
     [InlineData("off", "No AI mark: your organisation's server adds no AI marks. Where you use the text, say that it is AI-generated.")]
     [InlineData("unsigned", "No AI mark: it could not be signed. Where you use the text, say that it is AI-generated.")]
-    public async Task A_copy_without_its_mark_is_copied_and_says_why_for_longer(string without, string note)
+    public async Task A_copy_without_its_mark_is_copied_and_says_why_until_it_is_closed(string without, string note)
     {
         var (chat, clipboard, _) = await AnsweredAsync(without: without);
         var turn = chat.Turns.Single();
@@ -121,9 +144,13 @@ public class CopyTests
 
         Assert.Equal(("Hello **Jane**", "<p>Hello <strong>Jane</strong></p>"), (clipboard.LastText, clipboard.LastHtml));
         Assert.Equal(note, turn.CopyStatus);
-        Assert.Equal(12_000, TurnViewModel.UnmarkedNoteMilliseconds); // a sentence to read: as long as the TypeScript panel shows it
-        await Task.Delay(3_500); // past the 3 s of "Copied"
+        await Task.Delay(3_500); // past the 3 s of "Copied": a sentence to read has no time limit
         Assert.Equal(note, turn.CopyStatus);
+        Assert.True(turn.CanCloseCopyStatus);
+
+        turn.CloseCopyStatusCommand.Execute(null);
+
+        Assert.Equal("", turn.CopyStatus);
     }
 
     [Theory]

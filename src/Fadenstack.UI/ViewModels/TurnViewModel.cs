@@ -55,6 +55,7 @@ public sealed class TurnViewModel : ObservableObject
     private TimeSpan? _elapsed;
     private bool _waitingForSlot;
     private string _copyStatus = "";
+    private bool _copyStays;
     private int _copyCount;
 
     /// <summary>A model call of the turn ended with nothing (<c>empty_answer</c>): Try again is offered, as for a failed turn.</summary>
@@ -72,6 +73,7 @@ public sealed class TurnViewModel : ObservableObject
         _previewLength = previewLength;
         _state = state;
         CopyCommand = new AsyncRelayCommand(CopyAsync, () => AnswerText.Length > 0);
+        CloseCopyStatusCommand = new RelayCommand(CloseCopyStatus, () => CanCloseCopyStatus);
         ReportCommand = new RelayCommand(() => _chat?.OpenReport(ErrorCode, null), () => CanReport);
         EditCommand = new RelayCommand(() => _chat?.Edit(UserText), () => _chat is not null && !IsCommand && !IsRunning);
         RetryCommand = new AsyncRelayCommand(() => _chat?.SendAsync(UserText) ?? Task.CompletedTask,
@@ -184,8 +186,10 @@ public sealed class TurnViewModel : ObservableObject
     public IRelayCommand CopyCommand { get; }
 
     /// <summary>
-    /// What the last copy said, for a few seconds: "Copied"; when it could not get its AI mark, "Not copied: ..."; when it went without
-    /// the mark (the organisation's server adds none, or the own AI's device could not sign it) a note that stays longer; empty otherwise.
+    /// What the last copy said: "Copied" for a few seconds; when it could not get its AI mark, "Not copied: ..."; when it went without
+    /// the mark (the organisation's server adds none, or the own AI's device could not sign it) a note. A refusal or a note stays until
+    /// the person closes it (<see cref="CloseCopyStatusCommand"/>) or copies again: a sentence to read has no time limit (WCAG 2.2.1).
+    /// Empty otherwise.
     /// </summary>
     public string CopyStatus
     {
@@ -195,11 +199,19 @@ public sealed class TurnViewModel : ObservableObject
             if (SetProperty(ref _copyStatus, value))
             {
                 OnPropertyChanged(nameof(HasCopyStatus));
+                OnPropertyChanged(nameof(CanCloseCopyStatus));
+                CloseCopyStatusCommand.NotifyCanExecuteChanged();
             }
         }
     }
 
     public bool HasCopyStatus => _copyStatus.Length > 0;
+
+    /// <summary><see cref="CopyStatus"/> is a refusal or a note that stays until it is closed: a skin shows a Close button beside it (TS: <c>canCloseCopyStatus</c>).</summary>
+    public bool CanCloseCopyStatus => _copyStays && HasCopyStatus;
+
+    /// <summary>Closes the refusal or note of the last copy (TS: <c>closeCopyStatus()</c>).</summary>
+    public IRelayCommand CloseCopyStatusCommand { get; }
 
     /// <summary>Puts the message back into the composer (e.g. to rephrase a refused prompt).</summary>
     public IRelayCommand EditCommand { get; }
@@ -487,9 +499,6 @@ public sealed class TurnViewModel : ObservableObject
 
     private const int CopyStatusMilliseconds = 3000;
 
-    /// <summary>How long the note after a copy without its AI mark, or a refused copy, stays: a sentence to read, not a tick (TS: <c>UNMARKED_NOTE_MS</c>).</summary>
-    internal const int UnmarkedNoteMilliseconds = 12_000;
-
     private async Task CopyAsync()
     {
         if (_chat is null)
@@ -498,6 +507,8 @@ public sealed class TurnViewModel : ObservableObject
         }
         var text = AnswerText;
         var outcome = await _chat.CopyAsync(text, Markdown.MarkdownSerializer.MarkdownToHtml(text), false, Id).ConfigureAwait(true);
+        var count = ++_copyCount;
+        _copyStays = outcome is not CopyOutcome.Copied; // a refusal or a note is a sentence to read: no time limit
         CopyStatus = outcome switch
         {
             CopyOutcome.Copied => _strings.Copied,
@@ -505,10 +516,15 @@ public sealed class TurnViewModel : ObservableObject
             CopyOutcome.Unsigned => _strings.UnsignedNote,
             _ => _strings.CopyRefused,
         };
-        _ = ClearCopyStatusAsync(++_copyCount, outcome is CopyOutcome.Copied ? CopyStatusMilliseconds : UnmarkedNoteMilliseconds);
+        OnPropertyChanged(nameof(CanCloseCopyStatus)); // the same sentence again still stays
+        CloseCopyStatusCommand.NotifyCanExecuteChanged();
+        if (!_copyStays)
+        {
+            _ = ClearCopyStatusAsync(count, CopyStatusMilliseconds);
+        }
     }
 
-    /// <summary>Clears the line after a few seconds, unless another copy has said something since; the command is free again meanwhile.</summary>
+    /// <summary>Clears "Copied" after a few seconds, unless another copy has said something since; the command is free again meanwhile.</summary>
     private async Task ClearCopyStatusAsync(int count, int milliseconds)
     {
         await Task.Delay(milliseconds).ConfigureAwait(true);
@@ -516,6 +532,17 @@ public sealed class TurnViewModel : ObservableObject
         {
             CopyStatus = "";
         }
+    }
+
+    private void CloseCopyStatus()
+    {
+        if (!HasCopyStatus)
+        {
+            return;
+        }
+        _copyCount++;
+        _copyStays = false;
+        CopyStatus = "";
     }
 
     private static string Key(string callId, string name) => callId + "\u0001" + name;
