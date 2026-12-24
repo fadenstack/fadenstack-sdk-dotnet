@@ -43,6 +43,38 @@ public class ChangingToolSourceTests
             new(AIFunctionFactory.Create(() => name + " ran", name, "A test tool."), ToolClass.Read, "mcp", "demo");
     }
 
+    /// <summary>A source that counts who listens; the first ask can wait until the test lets it go.</summary>
+    private sealed class Counted : IChangingToolSource
+    {
+        private readonly TaskCompletionSource<bool> _gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly bool _waits;
+        private int _listeners;
+
+        public Counted(bool waits) => _waits = waits;
+
+        public int Listeners => Volatile.Read(ref _listeners);
+
+        public TaskCompletionSource<bool> Asked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public event EventHandler? Changed
+        {
+            add => Interlocked.Increment(ref _listeners);
+            remove => Interlocked.Decrement(ref _listeners);
+        }
+
+        public async Task<IReadOnlyList<AgentTool>> GetToolsAsync(AgentContext context, CancellationToken cancellationToken)
+        {
+            Asked.TrySetResult(true);
+            if (_waits)
+            {
+                await _gate.Task.ConfigureAwait(false);
+            }
+            return Array.Empty<AgentTool>();
+        }
+
+        public void Go() => _gate.TrySetResult(true);
+    }
+
     private sealed class Fixed : IToolSource
     {
         private readonly AgentTool _tool;
@@ -60,6 +92,23 @@ public class ChangingToolSourceTests
 
     private static string LastToolResult(Recorded request) =>
         request.Json.GetProperty("messages").EnumerateArray().Last().GetProperty("content").GetString()!;
+
+    [Fact]
+    public async Task An_agent_disposed_while_it_starts_leaves_no_source_listened_to()
+    {
+        var first = new Counted(waits: true);
+        var second = new Counted(waits: false);
+        var agent = new Gateway().Builder().AddToolSource(first).AddToolSource(second).Build();
+
+        var starting = agent.StartAsync();
+        await first.Asked.Task; // StartAsync waits in the first source, which it listens to already
+        agent.Dispose();
+        first.Go();
+        await Record.ExceptionAsync(() => starting); // what a start the agent outlived ends with is not this test's point
+
+        Assert.Equal(0, first.Listeners);
+        Assert.Equal(0, second.Listeners); // reached after Dispose: before, it stayed subscribed to a disposed agent
+    }
 
     [Fact]
     public async Task A_source_that_changed_between_two_turns_shows_in_the_second_turns_tools()

@@ -31,7 +31,8 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
     private readonly HashSet<IToolSource> _changed = new();
     private readonly HashSet<string> _gone = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _refreshing = new(1, 1);
-    private readonly List<(IChangingToolSource Source, EventHandler Handler)> _subscriptions = new();
+    private readonly List<(IChangingToolSource Source, EventHandler Handler)> _subscriptions = new(); // locked: StartAsync adds, Dispose ends
+    private bool _unsubscribed; // under the lock of _subscriptions: Dispose ran, so a source StartAsync reaches after it stays unsubscribed
     private AgentContext? _context;
     private bool _warned;
     private ILogger? _logger;
@@ -397,7 +398,19 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
                 {
                     EventHandler handler = (_, _) => OnSourceChanged(source);
                     changing.Changed += handler;
-                    _subscriptions.Add((changing, handler));
+                    bool kept;
+                    lock (_subscriptions)
+                    {
+                        kept = !_unsubscribed;
+                        if (kept)
+                        {
+                            _subscriptions.Add((changing, handler));
+                        }
+                    }
+                    if (!kept)
+                    {
+                        changing.Changed -= handler; // disposed while it started: Dispose has unsubscribed the others already
+                    }
                 }
                 fromSources.Add((source, await source.GetToolsAsync(context, cancellationToken).ConfigureAwait(false)));
             }
@@ -1333,11 +1346,17 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
 
     public void Dispose()
     {
-        foreach (var (source, handler) in _subscriptions)
+        (IChangingToolSource Source, EventHandler Handler)[] subscribed;
+        lock (_subscriptions) // StartAsync may be adding on another thread
+        {
+            _unsubscribed = true;
+            subscribed = _subscriptions.ToArray();
+            _subscriptions.Clear();
+        }
+        foreach (var (source, handler) in subscribed)
         {
             source.Changed -= handler;
         }
-        _subscriptions.Clear();
         foreach (var source in _settings.Sources.OfType<IDisposable>())
         {
             source.Dispose();
