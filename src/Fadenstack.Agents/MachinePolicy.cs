@@ -243,6 +243,10 @@ public sealed record MachinePolicy
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+            if (Directory.Exists(path))
+            {
+                return None; // a folder is no file
+            }
             if ((untrusted ?? FoldersNotIts)(path) is { } where)
             {
                 ignored = where;

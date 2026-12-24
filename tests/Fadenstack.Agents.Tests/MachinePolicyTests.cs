@@ -327,6 +327,8 @@ public class MachinePolicyTests
         // no folder either: none, and nothing ignored
         Assert.Same(MachinePolicy.None, MachinePolicy.Load(Path.Combine(Path.GetTempPath(), "faden-none-" + Guid.NewGuid(), "policy.json"), _ => "asked", out var ignored));
         Assert.Null(ignored);
+        Assert.Same(MachinePolicy.None, MachinePolicy.Load(Path.GetTempPath(), _ => "asked", out ignored)); // a folder is no file
+        Assert.Null(ignored);
     }
 
     [Fact]
