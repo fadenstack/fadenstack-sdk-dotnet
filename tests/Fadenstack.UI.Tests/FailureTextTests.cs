@@ -87,6 +87,25 @@ public class FailureTextTests
     }
 
     [Fact]
+    public async Task A_turn_answered_404_says_the_model_may_be_gone_or_the_address_wrong()
+    {
+        var (chat, _) = await Standalone(_ => OpenAiFake.Error(404,
+            new { error = new { message = $"Qwen3 8B was deprecated on Oct 9, 2026. {Secret}", code = 404 } }));
+
+        await chat.SendAsync("Hello.");
+
+        Assert.Equal(English.FailureChatNotFound, Assert.Single(chat.Turns).ErrorMessage);
+        // only for a turn: elsewhere, and for a 405, the line stays "not compatible"
+        var notFound = new EndpointNotCompatibleException(HttpStatusCode.NotFound, "x");
+        Assert.Equal(English.WizardProblem(EndpointProblem.NotCompatible), English.FailureText(notFound));
+        Assert.Equal(English.WizardProblem(EndpointProblem.NotCompatible),
+            English.FailureText(new EndpointNotCompatibleException(HttpStatusCode.MethodNotAllowed, "x"), turn: true));
+        var german = UiStrings.For(System.Globalization.CultureInfo.GetCultureInfo("de"));
+        Assert.Equal(german.FailureChatNotFound, german.FailureText(notFound, turn: true));
+        Assert.StartsWith("Der Server hat den Chat mit 404 beantwortet.", german.FailureChatNotFound);
+    }
+
+    [Fact]
     public void Each_kind_has_its_sentence_and_an_apps_own_exception_never_shows_its_message()
     {
         Assert.Equal(English.FailureGeneric, English.FailureText(new InvalidOperationException(@"C:\Users\someone\Offer for Mustermann.docx is locked")));

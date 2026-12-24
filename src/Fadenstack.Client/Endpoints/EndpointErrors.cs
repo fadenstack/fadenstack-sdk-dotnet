@@ -30,6 +30,13 @@ public sealed class EndpointNotCompatibleException : FadenstackApiException
         : base(status, message, code, "not_compatible")
     {
     }
+
+    /// <summary>
+    /// A 404 whose body was an OpenAI error object (<c>{"error": {"message": ...}}</c>): a server with the chat API that refused the
+    /// request, such as OpenRouter for a model it retired. After /models answered as an OpenAI list, the connection check reads it as a
+    /// missing model. TS: <c>openAiError404s</c>.
+    /// </summary>
+    internal bool OpenAiError404 { get; init; }
 }
 
 /// <summary>The endpoint does not have the model asked for (Ollama: not pulled; a cloud: not deployed or not allowed).</summary>

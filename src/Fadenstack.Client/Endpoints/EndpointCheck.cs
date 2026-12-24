@@ -300,13 +300,13 @@ public sealed class EndpointCheck
                 confirmed = marking?.Confirmed;
                 report = report with { Reachable = true, KeyAccepted = true, Chat = true, Usage = usage };
             }
-            catch (Exception again) when (Stop(again, problems) is { } stop)
+            catch (Exception again) when (Stop(ModelGone(again, listing), problems) is { } stop)
             {
                 return Finish(report with { Reachable = stop.Reachable, KeyAccepted = stop.KeyAccepted, Chat = false }, problems,
                     version, watermarkRequested, confirmed);
             }
         }
-        catch (Exception e) when (Stop(e, problems) is { } stop)
+        catch (Exception e) when (Stop(ModelGone(e, listing), problems) is { } stop)
         {
             return Finish(report with { Reachable = stop.Reachable, KeyAccepted = stop.KeyAccepted, Chat = false }, problems,
                 version, watermarkRequested, confirmed);
@@ -428,6 +428,15 @@ public sealed class EndpointCheck
     private static bool Mentions(Exception e, string word) => e.Message.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0
         || (e is FadenstackException { EndpointMessage: { } said } && said.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0)
         || (e is FadenstackApiException api && api.Code?.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0);
+
+    /// <summary>
+    /// A chat 404 with an OpenAI error object, from a server whose /models answered as an OpenAI list: the model is gone (a retired one,
+    /// or one the list does not show), not the address. Any other exception stays as it is. TS: <c>modelGone</c>.
+    /// </summary>
+    private static Exception ModelGone(Exception e, JsonElement? listing) =>
+        listing is not null && e is EndpointNotCompatibleException { OpenAiError404: true } gone
+            ? new EndpointModelNotFoundException(gone.Status, "The endpoint does not have that model (404)", gone.Code)
+            : e;
 
     private static async Task<(string Text, bool Usage, EndpointMarking? Marking)> ProbeChatAsync(DirectChatClient client,
         CancellationToken cancellationToken)

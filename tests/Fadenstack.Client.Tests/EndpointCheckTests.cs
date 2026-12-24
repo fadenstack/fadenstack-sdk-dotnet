@@ -171,6 +171,51 @@ public class EndpointCheckTests
         Assert.Contains(EndpointProblem.ModelNotFound, report.Problems);
     }
 
+    private static readonly object Retired = new { error = new { message = "Qwen3 8B was deprecated on Oct 9, 2026. Please use another model.", code = 404 } };
+
+    [Fact]
+    public async Task A_chat_answered_404_with_an_openai_error_after_a_model_list_names_the_model_not_the_address()
+    {
+        var (check, fake) = Make("https://openrouter.example/api/v1", EndpointDialect.OpenAICompatible, model: "qwen/qwen3-8b");
+        fake.Models = ["qwen/qwen3-8b"]; // a list can lag behind the retirement
+        fake.Intercept = r => IsChat(r) ? OpenAiFake.Error(404, Retired) : null;
+
+        var report = await check.RunAsync();
+
+        Assert.False(report.Chat);
+        Assert.Contains(EndpointProblem.ModelNotFound, report.Problems);
+        Assert.DoesNotContain(EndpointProblem.NotCompatible, report.Problems);
+    }
+
+    [Theory]
+    [InlineData("""{"detail":"Not Found"}""")]
+    [InlineData("""{"error":"not found"}""")]
+    [InlineData("")]
+    public async Task A_chat_answered_404_without_an_openai_error_object_stays_not_compatible(string body)
+    {
+        var (check, fake) = Make("https://embed.example/v1", EndpointDialect.OpenAICompatible);
+        fake.Intercept = r => IsChat(r) ? new HttpResponseMessage(System.Net.HttpStatusCode.NotFound) { Content = new StringContent(body) } : null;
+
+        var report = await check.RunAsync();
+
+        Assert.Contains(EndpointProblem.NotCompatible, report.Problems);
+        Assert.DoesNotContain(EndpointProblem.ModelNotFound, report.Problems);
+    }
+
+    [Fact]
+    public async Task Without_a_model_list_a_chat_answered_404_with_an_openai_error_stays_not_compatible()
+    {
+        var (check, fake) = Make("https://openrouter.example/api/v1", EndpointDialect.OpenAICompatible, model: "qwen/qwen3-8b");
+        fake.Intercept = r => r.Url.AbsolutePath.EndsWith("/models", StringComparison.Ordinal)
+            ? new HttpResponseMessage(System.Net.HttpStatusCode.NotFound) { Content = new StringContent("") }
+            : IsChat(r) ? OpenAiFake.Error(404, Retired) : null;
+
+        var report = await check.RunAsync();
+
+        Assert.Contains(EndpointProblem.NotCompatible, report.Problems);
+        Assert.DoesNotContain(EndpointProblem.ModelNotFound, report.Problems);
+    }
+
     [Fact]
     public async Task A_stream_without_usage_figures_is_said_and_a_short_context_warned()
     {

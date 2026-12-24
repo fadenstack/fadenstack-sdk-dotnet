@@ -622,6 +622,9 @@
   <data name="FailureTooLong" xml:space="preserve">
     <value>Dieser Chat ist für das Modell zu lang. Beginnen Sie einen neuen Chat oder senden Sie eine kürzere Nachricht.</value>
   </data>
+  <data name="FailureChatNotFound" xml:space="preserve">
+    <value>Der Server hat den Chat mit 404 beantwortet. Vielleicht bietet er dieses Modell nicht mehr an, oder die Adresse ist falsch. Prüfen Sie das Modell und die Adresse.</value>
+  </data>
   <data name="FailureServerError" xml:space="preserve">
     <value>Der KI-Server konnte nicht antworten (Fehler {0}). Versuchen Sie es erneut.</value>
   </data>

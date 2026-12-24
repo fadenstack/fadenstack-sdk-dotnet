@@ -353,7 +353,10 @@ internal sealed class EndpointTransport : IDisposable
         if ((int)status is 404 or 405)
         {
             return new EndpointNotCompatibleException(status,
-                $"No OpenAI-compatible chat API at this address ({(int)status}): check the base, which includes /v1" + detail, code);
+                $"No OpenAI-compatible chat API at this address ({(int)status}): check the base, which includes /v1" + detail, code)
+            {
+                OpenAiError404 = (int)status == 404 && HasOpenAiErrorObject(body),
+            };
         }
         return new FadenstackApiException(status, $"The endpoint answered {(int)status}" + detail, code);
     }
@@ -373,6 +376,21 @@ internal sealed class EndpointTransport : IDisposable
         }
         var clean = new string(text!.Select(c => char.IsControl(c) ? ' ' : c).ToArray()).Trim();
         return clean.Length == 0 ? null : Truncate(clean);
+    }
+
+    // An OpenAI error object: {"error": {"message": "..."}}. FastAPI's {"detail": ...}, Ollama's {"error": "..."} and HTML are not.
+    private static bool HasOpenAiErrorObject(string body)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body);
+            return doc.RootElement is { ValueKind: JsonValueKind.Object } root && root.TryGetProperty("error", out var error)
+                && error.ValueKind == JsonValueKind.Object && error.TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.String;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     private static bool IsContextLength(string said) =>

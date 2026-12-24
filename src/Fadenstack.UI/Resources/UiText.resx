@@ -772,6 +772,10 @@
     <value>This chat is too long for the model. Start a new chat, or send a shorter message.</value>
     <comment>A failed turn: the request is longer than the model's context (sdk 0.3.1-rc.4, FailureText).</comment>
   </data>
+  <data name="FailureChatNotFound" xml:space="preserve">
+    <value>The server answered the chat with 404. It may no longer offer this model, or the address may be wrong. Check the model and the address.</value>
+    <comment>A failed turn: the model's server answered the chat with 404, most often a model it no longer offers (OpenRouter retires models), else a wrong address. TS: failureChatNotFound.</comment>
+  </data>
   <data name="FailureServerError" xml:space="preserve">
     <value>The AI server could not answer (error {0}). Try again.</value>
     <comment>A failed turn: the person's own AI server answered with an error; {0} the HTTP status (sdk 0.3.1-rc.4, FailureText).</comment>

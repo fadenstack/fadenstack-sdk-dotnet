@@ -1424,14 +1424,14 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
     private string PictureSentence(PictureProblem problem) => problem == PictureProblem.Missing ? Strings.PictureMissing : Strings.PictureTypeNotAllowed;
 
     /// <summary>
-    /// What a failed turn says, in the panel's language (<see cref="UiStrings.FailureText"/>, sdk 0.3.1-rc.4): never an endpoint's raw words
+    /// What a failed turn says, in the panel's language (<see cref="UiStrings.FailureText(Exception?)"/>, sdk 0.3.1-rc.4): never an endpoint's raw words
     /// or an exception's message, which can echo what was sent; a Fadenstack server's refusal keeps the server's own words.
     /// </summary>
     private string ErrorText(Exception e) => Strings.FailureText(e);
 
     /// <summary>
     /// What a host's own hook says when it throws (before a send or a command, the turn's gate, a context provider): its message, as
-    /// the host wrote it for the person, as before. An SDK error that comes up through the hook gets <see cref="UiStrings.FailureText"/>.
+    /// the host wrote it for the person, as before. An SDK error that comes up through the hook gets <see cref="UiStrings.FailureText(Exception?)"/>.
     /// </summary>
     private string HostErrorText(Exception e) =>
         e is FadenstackException || e.InnerException is FadenstackException || string.IsNullOrWhiteSpace(e.Message) ? Strings.FailureText(e) : e.Message;
@@ -1454,7 +1454,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         }
         else
         {
-            turn.Fail(ErrorText(e), _options.Clock(), ErrorCodeOf(e));
+            turn.Fail(Strings.FailureText(e, turn: true), _options.Clock(), ErrorCodeOf(e));
         }
     }
 

@@ -976,6 +976,12 @@ public sealed class UiStrings
     /// <summary>"This chat is too long for the model. Start a new chat, or send a shorter message."</summary>
     public string FailureTooLong => Text();
 
+    /// <summary>
+    /// "The server answered the chat with 404. It may no longer offer this model, or the address may be wrong. Check the model and the
+    /// address." A failed turn only (<see cref="FailureText(Exception?, bool)"/>).
+    /// </summary>
+    public string FailureChatNotFound => Text();
+
     /// <summary>"The AI server could not answer (error {0}). Try again." (the person's own AI)</summary>
     public string FailureServerError(int status) => Fill(status);
 
@@ -993,7 +999,14 @@ public sealed class UiStrings
     /// own exceptions included, gets <see cref="FailureGeneric"/>: the exception's message is never shown, since it can hold a path,
     /// a name or what the person wrote. The chat uses it for a failed turn; an app can use it for its own error lines. TS: <c>failureText(strings, error)</c>.
     /// </summary>
-    public string FailureText(Exception? error)
+    public string FailureText(Exception? error) => FailureText(error, turn: false);
+
+    /// <summary>
+    /// <see cref="FailureText(Exception?)"/>; with <paramref name="turn"/>, for a failed chat turn: a chat its server answered with 404
+    /// says that the model may no longer be offered (a retired model) or the address may be wrong (<see cref="FailureChatNotFound"/>).
+    /// TS: <c>failureText(strings, error, { turn })</c>.
+    /// </summary>
+    public string FailureText(Exception? error, bool turn)
     {
         var known = FirstOfSdk(error);
         switch (known)
@@ -1016,6 +1029,8 @@ public sealed class UiStrings
                 return WizardProblem(Endpoints.EndpointProblem.OriginRefused);
             case Endpoints.EndpointModelNotFoundException:
                 return WizardProblem(Endpoints.EndpointProblem.ModelNotFound);
+            case Endpoints.EndpointNotCompatibleException { Status: System.Net.HttpStatusCode.NotFound } when turn:
+                return FailureChatNotFound; // most often a model the server no longer offers (OpenRouter retires models), else a wrong address
             case Endpoints.EndpointNotCompatibleException:
                 return WizardProblem(Endpoints.EndpointProblem.NotCompatible);
             case Endpoints.EndpointContextLengthException:

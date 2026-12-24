@@ -622,6 +622,9 @@
   <data name="FailureTooLong" xml:space="preserve">
     <value>此聊天对模型来说太长。请开始新的聊天，或发送更短的消息。</value>
   </data>
+  <data name="FailureChatNotFound" xml:space="preserve">
+    <value>服务器对聊天返回了 404。它可能不再提供此模型，或者地址有误。请检查模型和地址。</value>
+  </data>
   <data name="FailureServerError" xml:space="preserve">
     <value>AI 服务器无法回答（错误 {0}）。请重试。</value>
   </data>

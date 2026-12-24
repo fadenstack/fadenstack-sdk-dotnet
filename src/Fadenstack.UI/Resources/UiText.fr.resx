@@ -622,6 +622,9 @@
   <data name="FailureTooLong" xml:space="preserve">
     <value>Cette conversation est trop longue pour le modèle. Commencez une nouvelle conversation ou envoyez un message plus court.</value>
   </data>
+  <data name="FailureChatNotFound" xml:space="preserve">
+    <value>Le serveur a répondu 404 à la conversation. Il ne propose peut-être plus ce modèle, ou l'adresse est erronée. Vérifiez le modèle et l'adresse.</value>
+  </data>
   <data name="FailureServerError" xml:space="preserve">
     <value>Le serveur d'IA n'a pas pu répondre (erreur {0}). Réessayez.</value>
   </data>
