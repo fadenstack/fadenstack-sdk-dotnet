@@ -109,6 +109,70 @@ public sealed class McpSharedListTests : IDisposable
     }
 
     [Fact]
+    public void Reading_again_after_the_persons_data_went_makes_no_folder_and_no_lock_file()
+    {
+        var word = App();
+        word.Add(McpStoreTests.Program("alpha"));
+        Directory.Delete(_root, recursive: true);
+
+        Assert.False(word.Reload());
+        Assert.False(Directory.Exists(_root));
+    }
+
+    [Fact]
+    public void Reading_again_without_a_lock_file_reads_the_list_and_makes_none()
+    {
+        var word = App();
+        var excel = App();
+        word.Add(McpStoreTests.Program("alpha"));
+        word.Add(McpStoreTests.Program("beta"));
+        var lockFile = Path.Combine(_root, "standalone", McpServerStore.LockFileName);
+        File.Delete(lockFile); // an older app's list, or a removal under way
+
+        Assert.True(excel.Reload());
+        Assert.Equal(["alpha", "beta"], excel.Entries.Select(e => e.Label));
+        Assert.False(File.Exists(lockFile));
+    }
+
+    [Fact]
+    public async Task A_reading_the_host_began_ends_before_it_is_disposed()
+    {
+        var rig = new McpRig { Tools = { McpRig.Tool("add", "Adds.", (int a, int b) => a + b) } };
+        var shared = App();
+        var host = new McpHost(_ => shared, server: e => rig.Server(e.Label));
+        host.NewModule();
+        await host.UseStandaloneAsync();
+        using var reading = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var armed = 1;
+        shared.Changed += (_, _) =>
+        {
+            if (Interlocked.Exchange(ref armed, 0) == 1)
+            {
+                reading.Set();
+                release.Wait(TimeSpan.FromSeconds(10)); // the timer's reading, held in the middle
+            }
+        };
+        try
+        {
+            App().Add(McpStoreTests.Program("beta")); // another app's save: the host reads the list again on its timer
+            Assert.True(reading.Wait(TimeSpan.FromSeconds(10)), "the host reads the list again");
+
+            var disposing = Task.Run(() => host.Dispose());
+            await Task.Delay(300);
+            Assert.False(disposing.IsCompleted); // the reading has not ended
+
+            release.Set();
+            Assert.Same(disposing, await Task.WhenAny(disposing, Task.Delay(TimeSpan.FromSeconds(10))));
+        }
+        finally
+        {
+            release.Set();
+            host.Dispose();
+        }
+    }
+
+    [Fact]
     public void Many_changes_from_two_apps_at_once_lose_none_and_the_lock_file_stays_empty()
     {
         var word = App();

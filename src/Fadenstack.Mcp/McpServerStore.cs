@@ -239,7 +239,8 @@ public sealed class McpServerStore
     /// <summary>
     /// Reads the list again when another app changed the file since this store last read or wrote it (Word and Excel, Office and
     /// the desktop keep one list). True, and <see cref="Changed"/>, when the list is different now. A file that cannot be read for
-    /// the moment leaves the list as it is.
+    /// the moment leaves the list as it is. Reading makes no folder and no file: after the person's data was removed, a reading
+    /// that comes late leaves nothing behind (GDPR Art. 17). Without a lock file it reads as it did before there was one.
     /// </summary>
     public bool Reload()
     {
@@ -248,7 +249,7 @@ public sealed class McpServerStore
         bool changed;
         lock (_gate)
         {
-            using (Hold())
+            using (Hold(create: false))
                 changed = Refresh();
         }
         if (changed)
@@ -282,20 +283,33 @@ public sealed class McpServerStore
     /// <summary>
     /// The lock on <see cref="LockFileName"/> that keeps two apps' changes apart (an exclusive open: Windows refuses a second, .NET
     /// takes an advisory <c>flock</c> elsewhere); null in memory, or when it cannot be had in <see cref="LockWait"/>: the change
-    /// goes ahead then, as it did before there was a lock.
+    /// goes ahead then, as it did before there was a lock. Only a change (<paramref name="create"/>) makes the folder and the lock
+    /// file; a reading takes the lock file that is there, and none when it is not, or when the folder went meanwhile.
     /// </summary>
-    private FileStream? Hold()
+    private FileStream? Hold(bool create = true)
     {
         if (!KeepsOnDisk)
             return null;
-        var path = Path.Combine(Path.GetDirectoryName(_file)!, LockFileName);
+        var folder = Path.GetDirectoryName(_file)!;
+        var path = Path.Combine(folder, LockFileName);
         var until = DateTime.UtcNow + LockWait;
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
-                return OpenLock(path);
+                if (create)
+                {
+                    Directory.CreateDirectory(folder);
+                }
+                else if (!File.Exists(path))
+                {
+                    return null;
+                }
+                return OpenLock(path, create);
+            }
+            catch (Exception e) when (!create && e is FileNotFoundException or DirectoryNotFoundException)
+            {
+                return null; // gone between the look and the open: a removal of the person's data
             }
             catch (IOException) when (DateTime.UtcNow < until)
             {
@@ -308,21 +322,22 @@ public sealed class McpServerStore
         }
     }
 
-    private static FileStream OpenLock(string path)
+    private static FileStream OpenLock(string path, bool create)
     {
+        var mode = create ? FileMode.OpenOrCreate : FileMode.Open;
 #if NET
         if (!OperatingSystem.IsWindows())
         {
             return new FileStream(path, new FileStreamOptions
             {
-                Mode = FileMode.OpenOrCreate,
+                Mode = mode,
                 Access = FileAccess.ReadWrite,
                 Share = FileShare.None,
                 UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
             });
         }
 #endif
-        return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        return new FileStream(path, mode, FileAccess.ReadWrite, FileShare.None);
     }
 
     // Under the gate and the lock: reads the file when it is not the one this store last read or wrote. True when the list differs.

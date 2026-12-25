@@ -51,12 +51,19 @@ public sealed class McpHost : IDisposable
     /// <summary>How long the host waits after the file changed before it reads it (a save is one rename, but watchers say it more than once).</summary>
     private static readonly TimeSpan FollowDelay = TimeSpan.FromMilliseconds(150);
 
+    /// <summary>
+    /// How long <see cref="Dispose"/> waits for a reading the timer had begun: longer than the store waits for another app's lock
+    /// (5 s), and bounded, so an app whose <see cref="Changed"/> handler waits for the thread that disposes cannot hang it.
+    /// </summary>
+    private static readonly TimeSpan FollowWait = TimeSpan.FromSeconds(6);
+
     private readonly Func<string, McpServerStore> _openStore;
     private readonly McpRootsSource? _roots;
     private readonly Func<McpServerEntry, McpServerMarks?> _marks;
     private readonly Func<McpServerEntry, McpConnection, CancellationToken, Task<IClientTransport>> _transport;
     private readonly Func<McpServerEntry, LocalMcpServer> _server;
     private readonly object _gate = new();
+    private readonly object _following = new(); // held while the timer reads the list again; taken after _gate is let go, never inside it
     private readonly SemaphoreSlim _syncing = new(1, 1);
     private LocalMcpModule? _module;
     private McpServerStore? _store;
@@ -342,13 +349,16 @@ public sealed class McpHost : IDisposable
 
     private void FollowNow(McpServerStore store)
     {
-        lock (_gate)
+        lock (_following)
         {
-            if (_disposed || !ReferenceEquals(_store, store))
-                return;
+            lock (_gate)
+            {
+                if (_disposed || !ReferenceEquals(_store, store))
+                    return;
+            }
+            // The store raises Changed when the list is different, and the host syncs from that.
+            store.Reload();
         }
-        // The store raises Changed when the list is different, and the host syncs from that.
-        store.Reload();
     }
 
     /// <summary>Every server of the signed-in user, with its status.</summary>
@@ -616,6 +626,10 @@ public sealed class McpHost : IDisposable
         return server;
     }
 
+    /// <summary>
+    /// Stops the module and the watcher. A reading the timer had begun ends before this returns (up to a few seconds), so nothing
+    /// of the host reads or touches the folder afterwards, for example while the app removes the person's data.
+    /// </summary>
     public void Dispose()
     {
         LocalMcpModule? module;
@@ -626,6 +640,8 @@ public sealed class McpHost : IDisposable
             _module = null;
             DropStore();
         }
+        if (Monitor.TryEnter(_following, FollowWait)) // a timer callback that began before the watcher went may still be reading
+            Monitor.Exit(_following);
         if (_roots is not null)
             _roots.Changed -= OnRootsChanged;
         module?.Dispose();
