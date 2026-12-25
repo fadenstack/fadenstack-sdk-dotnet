@@ -12,6 +12,13 @@ this file says where it does.
   may let the app's own deleting tools run unasked, only for calls that `AgentTool.Undoable` says can be undone.
   Standalone only. See [Approvals](docs/approvals.md#deletions-that-can-be-undone).
 
+### Fixed
+
+- `McpHost` could leave an empty `servers.dat.lock` in a person's folder after their data was removed. A reading of
+  the server list could still run after `Dispose` returned and make it again.
+- Now `Dispose` waits up to 6 seconds for such a reading. Only a change to the list makes a folder or file. Apps
+  need no change. Still, dispose the host before removing a person's data.
+
 ## [0.3.5] - 2026-12-24
 
 ### Security fixes
