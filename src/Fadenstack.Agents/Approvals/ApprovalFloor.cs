@@ -60,7 +60,11 @@ public static class ApprovalFloor
     /// <summary>
     /// Destructive and unclassified calls. Not on <see cref="NeverSkipped"/>: they ask at every level except <c>Bypass</c>,
     /// which covers them only where the tenant allows it, after the second sign-in (sdk/41; sdk/38 §4.3, "Grants additionally
-    /// never cover"). A grant for a time or for a stretch of work never covers them.
+    /// never cover"). A grant for a time or for a stretch of work never covers them, nor do "for this chat" and "Allow always".
+    /// One exception, on the person's own AI only, never with a Fadenstack server (sdk/38 §4.2; owner, 25 Dec 2026): the person may
+    /// let one of the app's own destructive tools run without asking, on the app's settings page, for a call the tool says can be
+    /// undone (<see cref="KeptDestructiveApprovals"/>). A call that cannot be undone, an unclassified call and every item on
+    /// <see cref="NeverSkipped"/> stay as they are.
     /// </summary>
     public const string DestructiveOrUnclassified = "destructive_or_unclassified";
 

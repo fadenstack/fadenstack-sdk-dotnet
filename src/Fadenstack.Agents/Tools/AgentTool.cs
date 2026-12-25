@@ -191,6 +191,16 @@ public sealed class AgentTool
     public Func<IReadOnlyDictionary<string, object?>, CancellationToken, Task<string?>>? Describe { get; init; }
 
     /// <summary>
+    /// Whether one call of the app's own destructive tool can be undone, from its arguments (a deletion the person can restore for a
+    /// while). True lets the person's kept choice answer the call (<see cref="FadenstackAgent.AllowWithoutAskingAsync"/>), and the card
+    /// says it deletes and can be undone for a while (<see cref="ApprovalRequest.Undoable"/>). Asked once per call, before a call a kept
+    /// choice could answer and for the card. False, a failure or no answer within 3 seconds means it cannot be undone: the call asks
+    /// and the card says "Cannot be undone". Called on a thread-pool thread, with a copy of the arguments. Read only for a <c>host</c>
+    /// tool of class <see cref="ToolClass.Destructive"/>; null: no call of the tool can be undone.
+    /// </summary>
+    public Func<IReadOnlyDictionary<string, object?>, CancellationToken, Task<bool>>? Undoable { get; init; }
+
+    /// <summary>
     /// The content for people the tool writes (<see cref="EmitsAttribute"/>): which argument, its media type, the kind of
     /// edit. Empty for a tool that writes none.
     /// </summary>

@@ -32,6 +32,12 @@ public sealed record ApprovalRequest
     /// <summary>The server's own hint that the tool may delete or overwrite (<see cref="AgentTool.DestructiveHint"/>); null when it gave none.</summary>
     public bool? DestructiveHint { get; init; }
 
+    /// <summary>
+    /// The app's own destructive tool says this call can be undone (<see cref="AgentTool.Undoable"/>): the card says it deletes and can
+    /// be undone for a while, instead of "Cannot be undone". False for every other tool; never from an MCP server's hint.
+    /// </summary>
+    public bool Undoable { get; init; }
+
     /// <summary>Why it asks: the tool mode, or the admin's message for a rule (<see cref="RequiredByRule"/>).</summary>
     public string Reason { get; init; } = "";
 

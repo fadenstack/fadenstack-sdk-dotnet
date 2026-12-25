@@ -496,7 +496,7 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
             tools.Add(new AgentTool(tool.Function, risk == ToolClass.Unknown ? ToolClass.Unknown : AgentTool.Effective(tool.Class, risk),
                 tool.Source, tool.Server, tool.OpenWorld) {
                 Describe = tool.Describe, Outputs = tool.Outputs, Scope = tool.Scope, ReadOnlyHint = tool.ReadOnlyHint, DestructiveHint = tool.DestructiveHint,
-                Approval = entry?.Approval, MakesPictures = tool.MakesPictures,
+                Approval = entry?.Approval, MakesPictures = tool.MakesPictures, Undoable = tool.Undoable,
             });
         }
         return tools;
@@ -1008,6 +1008,52 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
     {
         await StartUnless(_settings.ApprovalStore, cancellationToken).ConfigureAwait(false);
         await ApprovalStore.RemoveAsync(Slug, tool, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Whether the person may choose that some of the app's own destructive tools run without asking: the app asked for it
+    /// (<see cref="AgentBuilder.KeepDestructiveApprovals"/>) and the agent runs on the person's own AI. Never with a Fadenstack
+    /// server, whatever the server allows: there the server decides.
+    /// </summary>
+    public bool KeepsDestructiveApprovals => _settings.KeepDestructiveApprovals && Connection == AgentConnection.Standalone;
+
+    /// <summary>
+    /// What the agent's contract says about asking for a tool of this name (<c>approval</c>), also for a tool a source brings, which the
+    /// contract does not settle otherwise; null when it names none.
+    /// </summary>
+    internal string? ContractApproval(string name) => _profile?.HostToolContract.FirstOrDefault(t => t.Name == name)?.Approval;
+
+    /// <summary>
+    /// Keeps the person's choice, made on the app's settings page, that the app's own destructive tool <paramref name="tool"/> runs
+    /// without asking, for every call the tool says can be undone (<see cref="AgentTool.Undoable"/>; sdk/38 §4.2). A call it cannot undo
+    /// still asks, and so does a call that a rule, a hook or the gateway holds. Sealed like "Allow always", as its own kind
+    /// (<see cref="StoredApprovalKinds.Destructive"/>); an approval card never offers it. <see cref="ResetApprovalsAsync"/> takes it back,
+    /// from the next call on. Call it only for a tool the person may choose this for: the SDK cannot tell the app's own tools from
+    /// those of plugins it runs as host tools.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// The agent does not keep these (<see cref="KeepsDestructiveApprovals"/>), allows no kept approvals, or uses an approval store of the
+    /// app's own (only the SDK's stores seal this kind); or <paramref name="tool"/> is not one of its tools now, not the app's own, not
+    /// destructive, reaches outside, asks every time by its own or the agent's contract, or cannot say whether a call can be undone.
+    /// </exception>
+    /// <exception cref="IOException">The choice could not be kept (the person's data was removed at that moment, or the store failed).</exception>
+    public async Task AllowWithoutAskingAsync(string tool, CancellationToken cancellationToken = default)
+    {
+        await StartAsync(cancellationToken).ConfigureAwait(false); // the check needs the tools as the contract settled them
+        if (KeptDestructiveApprovals.Refuses(KeepsDestructiveApprovals, ProfileOrNull?.Approvals?.Allows(ApprovalScopes.Always) ?? true, ApprovalStore,
+                tool, Tools.FirstOrDefault(t => t.Name == tool), ContractApproval(tool)) is { } why)
+        {
+            throw new InvalidOperationException(why);
+        }
+        var approval = new StoredApproval(tool, ToolClass.Destructive, DateTimeOffset.UtcNow)
+        {
+            Source = KeptDestructiveApprovals.HostSource, Kind = StoredApprovalKinds.Destructive,
+        };
+        if (!await ChatRemovals.WriteAsync(ApprovalsFolder, Slug, ChatRemovals.Count(ApprovalsFolder, Slug),
+                () => ApprovalStore.AddAsync(Slug, approval, cancellationToken)).ConfigureAwait(false))
+        {
+            throw new IOException("The person's data was removed while the choice was kept: it was not kept.");
+        }
     }
 
     /// <summary>

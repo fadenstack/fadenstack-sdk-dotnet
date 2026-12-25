@@ -124,6 +124,12 @@
   <data name="ApprovalWhy_Destructive" xml:space="preserve">
     <value>Il peut faire quelque chose d'irréversible.</value>
   </data>
+  <data name="ApprovalClass_DestructiveUndoable" xml:space="preserve">
+    <value>Annulable pendant un temps</value>
+  </data>
+  <data name="ApprovalWhy_DestructiveUndoable" xml:space="preserve">
+    <value>Il supprime quelque chose. Cela peut être annulé pendant un certain temps.</value>
+  </data>
   <data name="ApprovalWhy_Unknown" xml:space="preserve">
     <value>Personne n'a indiqué ce que fait cet outil.</value>
   </data>

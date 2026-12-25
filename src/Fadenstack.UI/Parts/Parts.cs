@@ -462,7 +462,7 @@ public sealed class ApprovalPart : ResponsePart
     /// </summary>
     public string ClassLabel => Request.Source == "gateway" ? _strings.ServerTool
         : GoesOutside ? _strings.ApprovalOutside
-        : _strings.ApprovalClassLabel(Request.ToolClass);
+        : _strings.ApprovalClassLabel(Request.ToolClass, Request.Undoable);
 
     /// <summary>
     /// Why it asks: the admin's message for a rule or a gateway tool; for the agent's own tools, that a link leads out of
@@ -473,7 +473,7 @@ public sealed class ApprovalPart : ResponsePart
         : Request.LeadsOutside is { } real ? _strings.ApprovalLeadsOutside(real)
         : GoesOutside ? _strings.ApprovalOutsideWhy
         : IsMcpTool && Request.ToolClass == ToolClass.Unknown ? McpReason()
-        : _strings.ApprovalWhy(Request.ToolClass);
+        : _strings.ApprovalWhy(Request.ToolClass, Request.Undoable);
 
     /// <summary>An MCP tool nobody classified: that the organisation has not checked it, then what the server itself says.</summary>
     private string McpReason() => Request.DestructiveHint == true ? _strings.ApprovalUnchecked + " " + _strings.ApprovalServerDestructive

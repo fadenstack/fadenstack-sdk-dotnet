@@ -124,6 +124,12 @@
   <data name="ApprovalWhy_Destructive" xml:space="preserve">
     <value>Es kann etwas tun, das sich nicht rückgängig machen lässt.</value>
   </data>
+  <data name="ApprovalClass_DestructiveUndoable" xml:space="preserve">
+    <value>Eine Zeit lang rückgängig zu machen</value>
+  </data>
+  <data name="ApprovalWhy_DestructiveUndoable" xml:space="preserve">
+    <value>Es löscht etwas. Das lässt sich eine Zeit lang rückgängig machen.</value>
+  </data>
   <data name="ApprovalWhy_Unknown" xml:space="preserve">
     <value>Niemand hat angegeben, was dieses Tool tut.</value>
   </data>

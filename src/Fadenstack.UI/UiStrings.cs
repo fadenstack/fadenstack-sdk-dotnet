@@ -140,6 +140,17 @@ public sealed class UiStrings
     /// <summary>Why a card asks about one of the agent's own tools, by its class.</summary>
     public string ApprovalWhy(ToolClass toolClass) => this["ApprovalWhy_" + toolClass];
 
+    /// <summary>
+    /// What a card says one call does: a destructive call the app says can be undone (<see cref="ApprovalRequest.Undoable"/>) says it
+    /// can be undone for a while, never more.
+    /// </summary>
+    public string ApprovalClassLabel(ToolClass toolClass, bool undoable) =>
+        undoable && toolClass == ToolClass.Destructive ? this["ApprovalClass_DestructiveUndoable"] : ApprovalClassLabel(toolClass);
+
+    /// <summary>Why a card asks about one call of the agent's own tools, as <see cref="ApprovalClassLabel(ToolClass, bool)"/>.</summary>
+    public string ApprovalWhy(ToolClass toolClass, bool undoable) =>
+        undoable && toolClass == ToolClass.Destructive ? this["ApprovalWhy_DestructiveUndoable"] : ApprovalWhy(toolClass);
+
     public string ServerTool => Text();
 
     /// <summary>The source line of a card for a local MCP server's tool: "From {0}, an MCP server on this computer".</summary>

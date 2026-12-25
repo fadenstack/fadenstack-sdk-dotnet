@@ -162,6 +162,14 @@
     <value>It may do something that cannot be undone.</value>
     <comment>Why a card asks about one of the agent's own tools</comment>
   </data>
+  <data name="ApprovalClass_DestructiveUndoable" xml:space="preserve">
+    <value>Can be undone for a while</value>
+    <comment>What an approval card says a destructive tool does when the app says this call can be undone, for a while only</comment>
+  </data>
+  <data name="ApprovalWhy_DestructiveUndoable" xml:space="preserve">
+    <value>It deletes something. You can undo this for a while.</value>
+    <comment>Why a card asks about one of the agent's own tools that deletes, when the app says this call can be undone for a while</comment>
+  </data>
   <data name="ApprovalWhy_Unknown" xml:space="preserve">
     <value>Nobody has said what this tool does.</value>
     <comment>Why a card asks about one of the agent's own tools</comment>

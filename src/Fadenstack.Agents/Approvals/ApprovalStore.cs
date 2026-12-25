@@ -26,12 +26,39 @@ public sealed record StoredApproval(string Tool, ToolClass ToolClass, DateTimeOf
     /// <summary>The MCP server's label, for an MCP tool; null otherwise.</summary>
     public string? Server { get; init; }
 
-    /// <summary>Whether this approval answers a call of <paramref name="tool"/> with this class, source and server.</summary>
+    /// <summary>
+    /// What kind of approval it is: null for "Allow always", from a card or from the host; <see cref="StoredApprovalKinds.Destructive"/>
+    /// for the person's choice, made on the app's settings page, that one of the app's own destructive tools runs without asking
+    /// (<see cref="FadenstackAgent.AllowWithoutAskingAsync"/>). The seal covers it, so no approval kept without it counts as one. Only
+    /// the SDK's own stores hold that kind (<see cref="FileApprovalStore"/>, <see cref="MemoryApprovalStore"/>): from a store of the
+    /// app's own it counts for nothing.
+    /// </summary>
+    public string? Kind { get; init; }
+
+    /// <summary>Whether this "Allow always" answers a call of <paramref name="tool"/> with this class, source and server.</summary>
     public bool Covers(string tool, ToolClass toolClass, string source, string? server) =>
-        Tool == tool && ToolClass == toolClass && Source is not null && Source == source && Server == server;
+        Kind is null && Tool == tool && ToolClass == toolClass && Source is not null && Source == source && Server == server;
+
+    /// <summary>
+    /// Whether this is the person's choice that the app's own destructive tool <paramref name="tool"/> runs without asking. What else a
+    /// call needs for it to count is checked in one place (<see cref="KeptDestructiveApprovals"/>).
+    /// </summary>
+    /// <remarks>Internal: the agent decides with it, an app only lists and removes kept choices.</remarks>
+    internal bool CoversDestructive(string tool) => Kind == StoredApprovalKinds.Destructive && Tool == tool && ToolClass == ToolClass.Destructive
+        && Source == KeptDestructiveApprovals.HostSource && Server is null;
 
     /// <summary>The same tool from the same place (what a new approval replaces); an approval without a source is replaced by any.</summary>
     internal bool SameTool(StoredApproval other) => Tool == other.Tool && (Source is null || (Source == other.Source && Server == other.Server));
+}
+
+/// <summary>The kinds of <see cref="StoredApproval.Kind"/> other than "Allow always" (null).</summary>
+public static class StoredApprovalKinds
+{
+    /// <summary>
+    /// One of the app's own destructive tools runs without asking, for a call the tool says can be undone; only the host adds it
+    /// (<see cref="FadenstackAgent.AllowWithoutAskingAsync"/>), and only on the person's own AI (sdk/38 §4.2).
+    /// </summary>
+    public const string Destructive = "destructive";
 }
 
 /// <summary>
@@ -229,11 +256,18 @@ public sealed class FileApprovalStore : IApprovalStore, IListsAgents
         SecretProtection.WriteOwnerOnly(path, _protector.Protect(JsonSerializer.SerializeToUtf8Bytes(records, FadenstackJson.Options)));
     }
 
-    /// <summary>The seal of one approval: HMAC-SHA256 over the version, the agent and every field but the seal, base64.</summary>
+    /// <summary>
+    /// The seal of one approval: HMAC-SHA256 over the version, the agent and every field but the seal, base64. A kind is sealed only
+    /// when there is one, so an approval kept before kinds keeps its seal and can never pass for one of a kind.
+    /// </summary>
     private static string Seal(byte[] key, string agent, SealedApproval record)
     {
         var text = string.Join("\n", SealVersion, FadenstackPaths.SafeName(agent), record.Tool, record.ToolClass.ToWire(),
             record.Source ?? "", record.Server ?? "", record.ApprovedAt.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+        if (record.Kind is { } kind)
+        {
+            text += "\nkind:" + kind;
+        }
         using var mac = new HMACSHA256(key);
         return Convert.ToBase64String(mac.ComputeHash(System.Text.Encoding.UTF8.GetBytes(text)));
     }
@@ -333,11 +367,13 @@ public sealed class FileApprovalStore : IApprovalStore, IListsAgents
 
         public string? Server { get; init; }
 
+        public string? Kind { get; init; }
+
         public string? Seal { get; init; }
 
-        public static SealedApproval From(StoredApproval a) => new(a.Tool, a.ToolClass, a.ApprovedAt) { Source = a.Source, Server = a.Server };
+        public static SealedApproval From(StoredApproval a) => new(a.Tool, a.ToolClass, a.ApprovedAt) { Source = a.Source, Server = a.Server, Kind = a.Kind };
 
-        public StoredApproval ToApproval() => new(Tool, ToolClass, ApprovedAt) { Source = Source, Server = Server };
+        public StoredApproval ToApproval() => new(Tool, ToolClass, ApprovedAt) { Source = Source, Server = Server, Kind = Kind };
     }
 
     private string PathOf(string agent) => Path.Combine(_root, FadenstackPaths.SafeName(agent) + ".json");

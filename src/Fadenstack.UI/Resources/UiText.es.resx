@@ -124,6 +124,12 @@
   <data name="ApprovalWhy_Destructive" xml:space="preserve">
     <value>Puede hacer algo que no se puede deshacer.</value>
   </data>
+  <data name="ApprovalClass_DestructiveUndoable" xml:space="preserve">
+    <value>Se puede deshacer durante un tiempo</value>
+  </data>
+  <data name="ApprovalWhy_DestructiveUndoable" xml:space="preserve">
+    <value>Borra algo. Se puede deshacer durante un tiempo.</value>
+  </data>
   <data name="ApprovalWhy_Unknown" xml:space="preserve">
     <value>Nadie ha indicado qué hace esta herramienta.</value>
   </data>

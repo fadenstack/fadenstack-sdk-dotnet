@@ -63,6 +63,7 @@ public sealed class AgentBuilder
     private SessionRetention _retention = SessionRetention.Default;
     private PermissionMode _permissionMode = PermissionMode.Ask;
     private bool _requireHostToolPolicyChecks;
+    private bool _keepDestructiveApprovals;
     private IStepUpHandler? _stepUp;
     private ToolMode? _defaultMode;
     private int _maxRounds = 16;
@@ -337,6 +338,18 @@ public sealed class AgentBuilder
     public AgentBuilder RequireHostToolPolicyChecks()
     {
         _requireHostToolPolicyChecks = true;
+        return this;
+    }
+
+    /// <summary>
+    /// Lets the person choose, on the app's settings page, that some of the app's own destructive tools run without asking
+    /// (<see cref="FadenstackAgent.AllowWithoutAskingAsync"/>; sdk/38 §4.2). Off unless called. It counts only on the person's own AI
+    /// (<see cref="UseEndpoint"/>, <see cref="UseChatClient"/>), never with a Fadenstack server, and only for a call the tool says can
+    /// be undone (<see cref="AgentTool.Undoable"/>): a deletion that cannot be undone always asks.
+    /// </summary>
+    public AgentBuilder KeepDestructiveApprovals()
+    {
+        _keepDestructiveApprovals = true;
         return this;
     }
 
@@ -729,6 +742,7 @@ public sealed class AgentBuilder
             Retention = _retention,
             PermissionMode = _permissionMode,
             RequireHostToolPolicyChecks = _requireHostToolPolicyChecks,
+            KeepDestructiveApprovals = _keepDestructiveApprovals,
             StepUpHandler = _stepUp,
             DefaultMode = _defaultMode,
             MaxRounds = _maxRounds,
@@ -842,6 +856,9 @@ internal sealed class AgentSettings
     public SessionRetention Retention { get; init; } = SessionRetention.Default;
     public PermissionMode PermissionMode { get; init; }
     public bool RequireHostToolPolicyChecks { get; init; }
+
+    /// <summary>The app asked for kept approvals of its own destructive tools (<see cref="AgentBuilder.KeepDestructiveApprovals"/>).</summary>
+    public bool KeepDestructiveApprovals { get; init; }
     /// <summary>The app's cap on the server's default level; null: none.</summary>
     public ToolMode? DefaultMode { get; init; }
     public int MaxRounds { get; init; }

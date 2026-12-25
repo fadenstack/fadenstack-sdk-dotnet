@@ -842,7 +842,10 @@ public sealed class ChatSession
         return o > own ? o : own; // Read < Write < Destructive
     }
 
-    /// <summary>Destructive and unclassified tools ask every time: never for the chat, never always.</summary>
+    /// <summary>
+    /// Destructive and unclassified tools ask every time: never for the chat, never always. The one exception is a kept approval of the
+    /// app's own destructive tool for a call it says can be undone (<see cref="KeptDestructiveApprovals"/>), never offered on a card.
+    /// </summary>
     private static bool AsksEveryTime(ToolClass toolClass) => toolClass is ToolClass.Destructive or ToolClass.Unknown;
 
     /// <summary>
@@ -1115,7 +1118,8 @@ public sealed class ChatSession
                     OpenWorld = tool.OpenWorld == true,
                     ArgumentsSha256 = AuditChain.ArgumentsSha256(serialized),
                 }, prepared.RequiredByRule, gatewayWait: false, null, cancellationToken,
-                    tool.Describe is null ? null : () => DescribeTargetAsync(tool, copy, cancellationToken), individual: true).ConfigureAwait(false);
+                    tool.Describe is null ? null : () => DescribeTargetAsync(tool, copy, cancellationToken), individual: true,
+                    undoable: UndoableOf(tool, toolClass, copy, cancellationToken)).ConfigureAwait(false);
                 _commandWaited += asking.Elapsed;
                 if (!settled.Approved)
                 {
@@ -2356,7 +2360,8 @@ public sealed class ChatSession
                     ArgumentsSha256 = ArgumentsHash(call),
                 };
                 var settled = await ApproveAsync(asked, rule, gatewayWait: false, null, cancellationToken,
-                    tool.Describe is null ? null : () => DescribeTargetAsync(tool, arguments, cancellationToken), hooked: (hookState, hookAsks)).ConfigureAwait(false);
+                    tool.Describe is null ? null : () => DescribeTargetAsync(tool, arguments, cancellationToken), hooked: (hookState, hookAsks),
+                    undoable: UndoableOf(tool, toolClass, arguments, cancellationToken), own: tool).ConfigureAwait(false);
                 if (!settled.Approved)
                 {
                     _toolDenied = true;
@@ -2638,6 +2643,50 @@ public sealed class ChatSession
             return line.Length > MaxTargetChars ? line.Substring(0, MaxTargetChars - 1) + "…" : line;
         }
 
+        /// <summary>
+        /// Asks the app's own destructive tool whether this call can be undone (<see cref="AgentTool.Undoable"/>); null for every other
+        /// tool, which never says so (an MCP server's hint included).
+        /// </summary>
+        private static Func<Task<bool>>? UndoableOf(AgentTool tool, ToolClass toolClass, Dictionary<string, object?> arguments,
+            CancellationToken cancellationToken) =>
+            tool.Undoable is null || tool.Source != KeptDestructiveApprovals.HostSource || toolClass != ToolClass.Destructive ? null
+                : () => UndoableAsync(tool, arguments, cancellationToken);
+
+        /// <summary>
+        /// What the tool says of this call, or false: a failure, or no answer within 3 seconds, means it cannot be undone, so the call
+        /// asks. The tool is asked on a thread-pool thread, so one that blocks cannot hold the turn past the time; an answer that comes
+        /// after it counts as none. A stopped turn stops here too.
+        /// </summary>
+        private static async Task<bool> UndoableAsync(AgentTool tool, Dictionary<string, object?> arguments, CancellationToken cancellationToken)
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            limit.CancelAfter(DescribeTimeout);
+            try
+            {
+                var copy = new Dictionary<string, object?>(arguments);
+                var asking = Task.Run(() => tool.Undoable!(copy, limit.Token), limit.Token);
+                var late = Task.Delay(Timeout.Infinite, limit.Token);
+                if (await Task.WhenAny(asking, late).ConfigureAwait(false) != asking || limit.IsCancellationRequested)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    return false;
+                }
+                return await asking.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+            finally
+            {
+                limit.Cancel(); // ends the wait above
+            }
+        }
+
         private ToolInvoker Invoker(PreparedHostPolicy? policy = null, (string GrantId, ApprovalRequest Request)? coveredBy = null)
         {
             ToolInvoker invoker = async (i, ct) =>
@@ -2678,18 +2727,22 @@ public sealed class ChatSession
         /// again, still holds approves (38 §6, the second line; read once more as the call goes out) -- in Bypass a
         /// destructive or unclassified call too, under the
         /// conversation's Bypass grant while the turn runs in Bypass, but never when <paramref name="gatewayWait"/> says the
-        /// gateway holds the call for the person (only the server may skip its own question); a destructive or unclassified tool asks (once only);
+        /// gateway holds the call for the person (only the server may skip its own question); a destructive or unclassified tool asks (once only),
+        /// unless the person let the app's own destructive tool run without asking and the tool says this call can be undone
+        /// (<paramref name="undoable"/>, asked once per call; <see cref="KeptDestructiveApprovals"/>);
         /// what the user allowed always, then what they allowed for this chat, approves; else the user is asked, and
         /// may allow once, for this chat, always, or for a time (a grant the server holds) -- as far as the agent allows those
         /// (its <c>standing</c>). Every outcome goes in the transcript and the server's record, with what let the call
         /// through. <paramref name="target"/> is read only when the user is asked: what the call acts on, for the card.
         /// <paramref name="hooked"/>: the hooks saw the call, so they are told when the user is asked
         /// (<see cref="IAgentApprovalHooks.ApprovalRequestedAsync"/>) and how it was decided (<see cref="IAgentApprovalHooks.ApprovalDecidedAsync"/>,
-        /// exactly once, before the call runs).
+        /// exactly once, before the call runs). <paramref name="undoable"/>: whether the app's own destructive tool can undo this call; null
+        /// for any other tool. The card shows the same answer. <paramref name="own"/>: the tool the model called, for a kept approval;
+        /// null on every other path, where none counts.
         /// </summary>
         private async Task<Settled> ApproveAsync(ApprovalRequest request, bool rule, bool gatewayWait, TimeSpan? timeout,
             CancellationToken cancellationToken, Func<Task<string?>>? target = null, bool individual = false,
-            (ToolHookState State, bool AskedByHook)? hooked = null)
+            (ToolHookState State, bool AskedByHook)? hooked = null, Func<Task<bool>>? undoable = null, AgentTool? own = null)
         {
             var (name, toolClass) = (request.ToolName, request.ToolClass);
             // An individual call (a person's own command) is asked about on its own: no grant, no standing approval, none offered.
@@ -2698,9 +2751,15 @@ public sealed class ChatSession
             // and are not offered (F08 §4). A grant the server says covers it still does: the grant is the server's.
             var always = open && !ToolModes.ConversationOnly(_mode, request.OpenWorld) && Offers(ApprovalScopes.Always);
             var (granted, leadsOutside) = rule || individual ? (null, null) : await CoveredByGrantAsync(request, gatewayWait, cancellationToken).ConfigureAwait(false);
+            // What the tool says of this call is asked at most once: for a kept approval, then for the card.
+            bool? canUndo = null;
+            Func<Task<bool>>? undo = undoable is null ? null : async () => canUndo ??= await undoable().ConfigureAwait(false);
             var standing = rule || individual ? null
                 : granted is not null ? ApprovalScopes.Grant
-                : !open ? null
+                // A destructive call the person let run without asking, on the app's settings page, that can be undone (sdk/38 §4.2).
+                : !open ? (await KeptDestructiveApprovals.CoversAsync(Agent.KeepsDestructiveApprovals, Offers(ApprovalScopes.Always), Agent.ApprovalStore,
+                    Agent.Slug, own, Agent.ContractApproval(name), request, held: rule || individual || gatewayWait || _session.Delegated, undo)
+                    .ConfigureAwait(false) ? ApprovalScopes.Always : null)
                 : always && await ApprovedAlwaysAsync(name, toolClass, request.Source, request.Server).ConfigureAwait(false) ? ApprovalScopes.Always
                 : Offers(ApprovalScopes.Chat) && _session.ApprovedForChat(name, request.Source, request.Server) ? ApprovalScopes.Chat
                 : null;
@@ -2712,13 +2771,14 @@ public sealed class ChatSession
                 return new Settled(true, false, null, standing, granted, CoveredBy: granted);
             }
             var described = target is null ? null : await target().ConfigureAwait(false);
+            var canUndoThis = undo is not null && await undo().ConfigureAwait(false);
             var grants = Agent.Grants;
             var durations = open && toolClass is ToolClass.Read or ToolClass.Write && grants.Offers("time")
                 && !ToolModes.ConversationOnly(_mode, request.OpenWorld) ? grants.Choices : Array.Empty<TimeSpan>();
             request = request with
             {
                 CanAllowForSession = open && Offers(ApprovalScopes.Chat), CanAllowAlways = always,
-                GrantDurations = durations, RequiredByRule = rule, Target = described, LeadsOutside = leadsOutside,
+                GrantDurations = durations, RequiredByRule = rule, Target = described, LeadsOutside = leadsOutside, Undoable = canUndoThis,
             };
             Emit(new ApprovalRequested(request));
             // The hooks that saw the call learn which call the card is for, and how it was decided: exactly once, before the call runs,

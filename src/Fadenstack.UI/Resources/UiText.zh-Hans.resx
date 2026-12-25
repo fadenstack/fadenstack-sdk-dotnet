@@ -124,6 +124,12 @@
   <data name="ApprovalWhy_Destructive" xml:space="preserve">
     <value>它可能执行无法撤销的操作。</value>
   </data>
+  <data name="ApprovalClass_DestructiveUndoable" xml:space="preserve">
+    <value>可在一段时间内撤销</value>
+  </data>
+  <data name="ApprovalWhy_DestructiveUndoable" xml:space="preserve">
+    <value>它会删除内容，可在一段时间内撤销。</value>
+  </data>
   <data name="ApprovalWhy_Unknown" xml:space="preserve">
     <value>没有人说明此工具的作用。</value>
   </data>
