@@ -457,7 +457,7 @@ public sealed class GrantsViewModel : ObservableObject, IDisposable
         }
         foreach (var approval in always)
         {
-            Standing.Add(new StandingApprovalItem(_strings.SettingsAlways(approval.Tool), async () =>
+            Standing.Add(new StandingApprovalItem(_strings.SettingsKept(approval, _agent.KeepsDestructiveApprovals), async () =>
             {
                 await _agent.ResetApprovalsAsync(approval.Tool).ConfigureAwait(true);
                 await LoadAsync().ConfigureAwait(true);

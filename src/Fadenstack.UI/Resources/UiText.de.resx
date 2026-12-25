@@ -829,6 +829,12 @@
   <data name="SettingsAlways" xml:space="preserve">
     <value>{0}, immer</value>
   </data>
+  <data name="SettingsAlwaysDeletes" xml:space="preserve">
+    <value>{0}, löscht ohne Nachfrage, wenn sich das Löschen rückgängig machen lässt</value>
+  </data>
+  <data name="SettingsAlwaysDeletesOff" xml:space="preserve">
+    <value>{0}, darf ohne Nachfrage löschen, wenn sich das rückgängig machen lässt (bei diesem Agenten nicht genutzt)</value>
+  </data>
   <data name="Revoke" xml:space="preserve">
     <value>Widerrufen</value>
   </data>

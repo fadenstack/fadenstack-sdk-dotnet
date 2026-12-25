@@ -11,6 +11,9 @@ namespace Fadenstack.Agents;
 /// the agent allows kept approvals at all, and the approvals are in one of the SDK's own stores, which seal them or live in the process;</item>
 /// <item>the tool is the app's own (<c>host</c>), destructive, does not reach outside, and neither the tool nor the agent's contract
 /// asks every time (any <c>approval</c> but <c>ask</c> and <c>never</c>, spelled so, counts as asking every time);</item>
+/// <item>no other of the agent's tools or tool sources offers a tool of that name: the choice is kept by name and the first offer wins
+/// it, so a plugin that takes the name of the app's tool can never reach the person's choice. Which host tools may have one is the
+/// app's to say: the SDK cannot tell the app's own tools from those of plugins it runs as host tools;</item>
 /// <item>nothing holds the call: no administrator's "Ask first", no hook's Ask, no call the gateway holds, no person's own command, and
 /// no task another agent handed over (as Bypass, sdk/09 L-58);</item>
 /// <item>the person chose it for this tool (<see cref="StoredApprovalKinds.Destructive"/>), before the tool is asked and again after;</item>
@@ -38,7 +41,8 @@ internal static class KeptDestructiveApprovals
     /// Why <paramref name="name"/> cannot have one, from the agent as it is now; null when it can. <paramref name="tool"/>: the tool the
     /// agent offers under that name; <paramref name="contractApproval"/>: what the agent's contract says for that name.
     /// </summary>
-    internal static string? Refuses(bool keeps, bool offersAlways, IApprovalStore store, string name, AgentTool? tool, string? contractApproval)
+    internal static string? Refuses(bool keeps, bool offersAlways, IApprovalStore store, string name, AgentTool? tool, string? contractApproval,
+        bool contested)
     {
         if (!keeps)
         {
@@ -55,6 +59,10 @@ internal static class KeptDestructiveApprovals
         if (tool is null)
         {
             return $"'{name}' is not one of the agent's tools now.";
+        }
+        if (contested)
+        {
+            return $"More than one of the agent's tool sources offers '{name}', so a choice kept by its name could reach another tool.";
         }
         if (tool.Source != HostSource)
         {
@@ -85,10 +93,10 @@ internal static class KeptDestructiveApprovals
     /// cannot say. The kept choice is read before and after it, so one taken back meanwhile does not count.
     /// </summary>
     internal static async Task<bool> CoversAsync(bool keeps, bool offersAlways, IApprovalStore store, string agent, AgentTool? tool,
-        string? contractApproval, ApprovalRequest request, bool held, Func<Task<bool>>? undoable)
+        string? contractApproval, bool contested, ApprovalRequest request, bool held, Func<Task<bool>>? undoable)
     {
         if (held || undoable is null || request.ToolClass != ToolClass.Destructive || request.Source != HostSource || request.OpenWorld
-            || Refuses(keeps, offersAlways, store, request.ToolName, tool, contractApproval) is not null)
+            || Refuses(keeps, offersAlways, store, request.ToolName, tool, contractApproval, contested) is not null)
         {
             return false;
         }

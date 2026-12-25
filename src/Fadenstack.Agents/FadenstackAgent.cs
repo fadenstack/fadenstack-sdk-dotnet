@@ -1024,6 +1024,18 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
     internal string? ContractApproval(string name) => _profile?.HostToolContract.FirstOrDefault(t => t.Name == name)?.Approval;
 
     /// <summary>
+    /// Whether more than one of the app's tools and its sources' tools has this name. The first wins it (<see cref="Compose"/>), so a
+    /// choice kept by name could reach another tool than the one the person chose it for.
+    /// </summary>
+    internal bool NameContested(string name)
+    {
+        lock (_changed)
+        {
+            return _hostTools.Count(t => t.Name == name) + _sourceTools.Sum(s => s.Tools.Count(t => t.Name == name)) > 1;
+        }
+    }
+
+    /// <summary>
     /// Keeps the person's choice, made on the app's settings page, that the app's own destructive tool <paramref name="tool"/> runs
     /// without asking, for every call the tool says can be undone (<see cref="AgentTool.Undoable"/>; sdk/38 §4.2). A call it cannot undo
     /// still asks, and so does a call that a rule, a hook or the gateway holds. Sealed like "Allow always", as its own kind
@@ -1041,7 +1053,7 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
     {
         await StartAsync(cancellationToken).ConfigureAwait(false); // the check needs the tools as the contract settled them
         if (KeptDestructiveApprovals.Refuses(KeepsDestructiveApprovals, ProfileOrNull?.Approvals?.Allows(ApprovalScopes.Always) ?? true, ApprovalStore,
-                tool, Tools.FirstOrDefault(t => t.Name == tool), ContractApproval(tool)) is { } why)
+                tool, Tools.FirstOrDefault(t => t.Name == tool), ContractApproval(tool), NameContested(tool)) is { } why)
         {
             throw new InvalidOperationException(why);
         }

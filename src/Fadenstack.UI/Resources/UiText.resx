@@ -1048,6 +1048,14 @@
     <value>{0}, always</value>
     <comment>{0}: the tool allowed always on this device</comment>
   </data>
+  <data name="SettingsAlwaysDeletes" xml:space="preserve">
+    <value>{0}, deletes without asking if it can be undone</value>
+    <comment>{0}: an app's own deleting tool the person lets run without asking when the call can be undone (own AI only)</comment>
+  </data>
+  <data name="SettingsAlwaysDeletesOff" xml:space="preserve">
+    <value>{0}, allowed to delete without asking if it can be undone (not used by this agent)</value>
+    <comment>{0}: the same choice, kept, while this agent does not use it (the app did not switch it on, or a Fadenstack server)</comment>
+  </data>
   <data name="Revoke" xml:space="preserve">
     <value>Revoke</value>
     <comment>A button in Settings: end an approval</comment>

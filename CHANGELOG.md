@@ -4,6 +4,14 @@ All notable changes to the Fadenstack .NET SDK. The format follows [Keep a Chang
 and the packages follow [Semantic Versioning](https://semver.org/): before 1.0, a minor version may break the API, and
 this file says where it does.
 
+## [Unreleased]
+
+### Added
+
+- **Deletions that can be undone may run without asking.** With `AgentBuilder.KeepDestructiveApprovals()`, a person
+  may let the app's own deleting tools run unasked, only for calls that `AgentTool.Undoable` says can be undone.
+  Standalone only. See [Approvals](docs/approvals.md#deletions-that-can-be-undone).
+
 ## [0.3.5] - 2026-12-24
 
 ### Security fixes

@@ -55,6 +55,8 @@ Five names are the SDK's own (`AgentTool.ReservedNames`). A Fadenstack gateway g
 
 A tool can say what a call acts on, for the approval card: `AddTool(new AgentTool(function, ToolClass.Destructive) { Describe = (args, ct) => ... })`, returning text such as `button "Send" on mail.example.com`. The agent calls it only when it asks the user (it hands the call to the approval handler), once per card and before it, never for a call that runs unasked or that a standing approval or a grant answers; the card shows it above the arguments (`ApprovalRequest.Target`), since `ref: e12` tells the user little. Null, empty, an exception or no answer within 3 seconds leaves the card with the arguments. `Describe` gets the arguments alone: to know which call a card is for, use the hooks' `IAgentApprovalHooks` ([Hooks](interop.md#the-approval-card)), which carries the session and the call's id.
 
+A destructive tool can also say per call whether its deletion can be undone: `AgentTool.Undoable`. The card then says "Can be undone for a while" instead of "Cannot be undone", in every app and also with a server. No answer, a failure, or no answer within 3 seconds counts as "cannot be undone". In an app that calls `KeepDestructiveApprovals()`, a person on their own AI (standalone) may also let such calls run without asking ([Deletions that can be undone](approvals.md#deletions-that-can-be-undone)).
+
 ## Parameters and return values
 
 Tools are Microsoft.Extensions.AI functions, so the usual rules of `AIFunctionFactory` apply:

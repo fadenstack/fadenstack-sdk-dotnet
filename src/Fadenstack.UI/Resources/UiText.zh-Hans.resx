@@ -829,6 +829,12 @@
   <data name="SettingsAlways" xml:space="preserve">
     <value>{0}，始终</value>
   </data>
+  <data name="SettingsAlwaysDeletes" xml:space="preserve">
+    <value>{0}，可撤销时不询问直接删除</value>
+  </data>
+  <data name="SettingsAlwaysDeletesOff" xml:space="preserve">
+    <value>{0}，允许在可撤销时不询问直接删除（此智能体不使用）</value>
+  </data>
   <data name="Revoke" xml:space="preserve">
     <value>撤销</value>
   </data>

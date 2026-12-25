@@ -2758,7 +2758,8 @@ public sealed class ChatSession
                 : granted is not null ? ApprovalScopes.Grant
                 // A destructive call the person let run without asking, on the app's settings page, that can be undone (sdk/38 §4.2).
                 : !open ? (await KeptDestructiveApprovals.CoversAsync(Agent.KeepsDestructiveApprovals, Offers(ApprovalScopes.Always), Agent.ApprovalStore,
-                    Agent.Slug, own, Agent.ContractApproval(name), request, held: rule || individual || gatewayWait || _session.Delegated, undo)
+                    Agent.Slug, own, Agent.ContractApproval(name), Agent.NameContested(name), request,
+                    held: rule || individual || gatewayWait || _session.Delegated, undo)
                     .ConfigureAwait(false) ? ApprovalScopes.Always : null)
                 : always && await ApprovedAlwaysAsync(name, toolClass, request.Source, request.Server).ConfigureAwait(false) ? ApprovalScopes.Always
                 : Offers(ApprovalScopes.Chat) && _session.ApprovedForChat(name, request.Source, request.Server) ? ApprovalScopes.Chat

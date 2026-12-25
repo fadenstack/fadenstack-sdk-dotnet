@@ -829,6 +829,12 @@
   <data name="SettingsAlways" xml:space="preserve">
     <value>{0}, toujours</value>
   </data>
+  <data name="SettingsAlwaysDeletes" xml:space="preserve">
+    <value>{0}, supprime sans demander si cela peut être annulé</value>
+  </data>
+  <data name="SettingsAlwaysDeletesOff" xml:space="preserve">
+    <value>{0}, autorisé à supprimer sans demander si cela peut être annulé (inutilisé par cet agent)</value>
+  </data>
   <data name="Revoke" xml:space="preserve">
     <value>Révoquer</value>
   </data>

@@ -310,6 +310,22 @@ public sealed class UiStrings
     /// <summary>An "always" approval in Settings: "add_comment, always".</summary>
     public string SettingsAlways(string tool) => Fill(tool);
 
+    /// <summary>The person's choice for an app's own deleting tool, in Settings (sdk/38 §4.3): "delete_note, deletes without asking if it can be undone".</summary>
+    public string SettingsAlwaysDeletes(string tool) => Fill(tool);
+
+    /// <summary>The same choice while this agent does not use it (the app did not switch it on, or the agent has a Fadenstack server): it says "allowed to", not that the tool deletes.</summary>
+    public string SettingsAlwaysDeletesOff(string tool) => Fill(tool);
+
+    /// <summary>
+    /// A kept approval as Settings lists it. A choice to let a deletion run without asking says so, and says when this agent does not
+    /// use it, so the person sees which tool deletes without a question and can take it back.
+    /// </summary>
+    internal string SettingsKept(StoredApproval approval, bool keepsDestructive) => approval.Kind switch
+    {
+        StoredApprovalKinds.Destructive => keepsDestructive ? SettingsAlwaysDeletes(approval.Tool) : SettingsAlwaysDeletesOff(approval.Tool),
+        _ => SettingsAlways(approval.Tool),
+    };
+
     public string Revoke => Text();
 
     // -- Bypass: the confirmation, the marker, its end (sdk/09 L-58, L-59, L-63) --------------------------

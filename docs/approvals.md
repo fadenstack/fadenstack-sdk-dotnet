@@ -29,7 +29,7 @@ A standing approval spares a question the level would ask. The request offers on
 | For a time (`ApproveFor(duration)`) | One tool, a chosen time. | A server grant. |
 | For a stretch of work (`session.OfferWorkAsync(places)`) | Named places and classes, for a time. | A server grant. |
 
-A server grant is read from the server for each covered call and once more as the call goes out, so a grant that ended meanwhile runs nothing. A time or work grant never covers a call on the never-skip list below, nor a destructive or unclassified one.
+A server grant is read from the server for each covered call and once more as the call goes out, so a grant that ended meanwhile runs nothing. A time or work grant never covers a call on the never-skip list below, nor a destructive or unclassified one. This holds for deletions that can be undone too. In .NET, the person may instead let such a deletion run without asking, in the app's settings: see [Deletions that can be undone](#deletions-that-can-be-undone).
 
 ## The never-skip list
 
@@ -49,7 +49,24 @@ These ask, or are refused, at every level, Bypass included. Bypass skips questio
 
 **The app's own hook.** A hook that answers `ToolHookVerdict.Ask(reason)` ([Hooks](interop.md#hooks)) makes the call ask like a rule, at every level: the card carries the hook's reason, offers allow once and deny only (`RequiredByRule` is set), and nothing standing answers it, no "for this chat", no "always", no grant for a time, a stretch of work or Bypass. It is the app's rule, not on the list. Since 0.3.1; before, a call the level already asked about was asked as before.
 
-**Destructive and unclassified calls** (`destructive_or_unclassified`, `ApprovalFloor.DestructiveOrUnclassified`; not on the list) ask at every level except Bypass. Bypass covers them only where the tenant allows it, after the second sign-in ([Bypass](server-grants.md#bypass)), and only the calls the gateway says the conversation's grant covers; the rest still ask.
+**Destructive and unclassified calls** (`destructive_or_unclassified`, `ApprovalFloor.DestructiveOrUnclassified`; not on the list) ask at every level except Bypass. Bypass covers them only where the tenant allows it, after the second sign-in ([Bypass](server-grants.md#bypass)), and only the calls the gateway says the conversation's grant covers; the rest still ask. In .NET, a deletion that can be undone may also run without asking, if the person chose that ([below](#deletions-that-can-be-undone)).
+
+## Deletions that can be undone
+
+.NET only, from [[version]].
+
+A person may let some of the app's own deleting tools run without asking. They choose it in the app's settings, never on an approval card. It covers only calls the tool says can be undone. Every other deletion still asks.
+
+- **Off by default.** Switch it on with `AgentBuilder.KeepDestructiveApprovals()`.
+- **The tool answers per call** through `AgentTool.Undoable` ([Tools](tools.md)).
+- **Keep the choice** with `FadenstackAgent.AllowWithoutAskingAsync(tool)`; `ResetApprovalsAsync(tool)` takes it back. It refuses a tool that does not come from your app, is not destructive, reaches outside, has `approval: always` or lacks `Undoable`.
+- **Plugin tools.** The SDK cannot tell plugin tools your app offers as its own. Give them no `Undoable` and no kept choice.
+- **Undo room.** If your undo cannot keep one more deletion, `Undoable` must answer no.
+- **Only standalone,** never with a Fadenstack server.
+- **Rules still ask:** an administrator's "Ask first" rule and a hook's Ask.
+- **Stores.** An app with its own approval store cannot use it.
+- **Same name twice:** no kept choice counts for a name that two tools or tool sources offer.
+- **Name your real limit** where the person chooses and in your Help. The card says only "for a while".
 
 ## The arguments of a call the gateway holds
 
