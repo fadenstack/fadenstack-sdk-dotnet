@@ -100,8 +100,7 @@ public class SessionTests : IDisposable
         Assert.Equal(new[]
             {
                 ("user", "q1"), ("assistant", "a1"),
-                ("user", "q3\n\nfailed\n\n" + ContextBuilder.FailedNote), ("assistant", "partial"),
-                ("user", "stopped\n\n" + ContextBuilder.StoppedNote), ("assistant", "partial"),
+                ("user", "q3\n\nstopped\n\n" + ContextBuilder.StoppedNote), ("assistant", "partial"),
                 ("user", "q6"),
             },
             history.Select(m => (m.Role.Value, m.Text)));

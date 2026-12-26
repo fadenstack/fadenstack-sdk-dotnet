@@ -5,7 +5,7 @@ using Xunit;
 
 namespace Fadenstack.Agents.Tests;
 
-/// <summary>The history after a stopped or failed turn: the question and the answer's text stay, the tool calls and results go, the model is told.</summary>
+/// <summary>The history after a stopped turn: the question and the answer's text stay, the tool calls and results go, the model is told. A failed turn stays out whole.</summary>
 public class StoppedTurnHistoryTests
 {
     private static JsonElement Json(object value) => JsonDocument.Parse(JsonSerializer.Serialize(value)).RootElement.Clone();
@@ -129,16 +129,38 @@ public class StoppedTurnHistoryTests
     }
 
     [Fact]
-    public void An_error_turn_keeps_the_question_and_the_text_with_its_own_note()
+    public void An_error_turn_stays_out_whole()
     {
         var history = new ContextBuilder().Build(new[]
         {
             User("t1", "q1"), Assistant("t1", "so far", "c1"), Result("t1", "c1", "r"), End("t1", TurnStatus.Error), User("t2", "q2"),
         });
 
-        Assert.Equal(new[] { ("user", "q1\n\n" + ContextBuilder.FailedNote), ("assistant", "so far"), ("user", "q2") },
-            history.Select(m => (m.Role.Value, m.Text)));
-        Assert.DoesNotContain(history, m => m.Role == ChatRole.Tool);
+        Assert.Equal(new[] { ("user", "q2") }, history.Select(m => (m.Role.Value, m.Text)));
+    }
+
+    [Fact]
+    public void A_failed_turn_with_a_picture_and_an_answer_stays_out_whole()
+    {
+        var picture = new TranscriptEntry
+        {
+            Type = EntryTypes.UserMessage,
+            TurnId = "t1",
+            Data = Json(new { text = "Look.", attachments = new[] { new { title = "p.png", media_type = "image/png", content = "data:image/png;base64,AAAA" } } }),
+        };
+        var history = new ContextBuilder().Build(new[] { picture, Assistant("t1", "Looking"), End("t1", TurnStatus.Error), User("t2", "Are you there?") });
+
+        var only = Assert.Single(history);
+        Assert.Equal(ChatRole.User, only.Role);
+        Assert.Equal("Are you there?", only.Text);
+        Assert.DoesNotContain(only.Contents, c => c is DataContent or UriContent);
+    }
+
+    [Fact]
+    public void The_stop_note_speaks_in_the_apps_voice()
+    {
+        Assert.StartsWith("[Note from the app, not from the person: ", ContextBuilder.StoppedNote, StringComparison.Ordinal);
+        Assert.EndsWith("Do not repeat or resume it unless the person asks again.]", ContextBuilder.StoppedNote, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -206,13 +228,11 @@ public class StoppedTurnHistoryTests
         Assert.Equal(new[] { ("user", "q2") }, history);
     }
 
-    [Theory]
-    [InlineData(TurnStatus.Cancelled, ContextBuilder.StoppedNote)]
-    [InlineData(TurnStatus.Error, ContextBuilder.FailedNote)]
-    public void A_stopped_or_failed_turn_with_a_refused_answer_keeps_only_the_question_with_the_note(string status, string note)
+    [Fact]
+    public void A_stopped_turn_with_a_refused_answer_keeps_only_the_question_with_the_note()
     {
-        var history = Build(User("t1", "q1"), Assistant("t1", "refused text", "c1"), Notice("t1", "response_blocked"), End("t1", status), User("t2", "q2"));
+        var history = Build(User("t1", "q1"), Assistant("t1", "refused text", "c1"), Notice("t1", "response_blocked"), End("t1", TurnStatus.Cancelled), User("t2", "q2"));
 
-        Assert.Equal(new[] { ("user", "q1\n\n" + note + "\n\nq2") }, history);
+        Assert.Equal(new[] { ("user", "q1\n\n" + ContextBuilder.StoppedNote + "\n\nq2") }, history);
     }
 }

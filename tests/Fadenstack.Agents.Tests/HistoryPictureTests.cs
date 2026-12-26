@@ -118,16 +118,16 @@ public class HistoryPictureTests
     }
 
     [Fact]
-    public void Stay_with_a_message_whose_turn_failed_and_the_note_comes_after_them()
+    public void Stay_with_a_message_whose_turn_was_stopped_and_the_note_comes_after_them()
     {
         var entries = new[]
         {
             Entry(EntryTypes.UserMessage, "t1", new { text = "broken", attachments = new[] { new { title = "P", content = Picture(1), media_type = "image/png" } } }),
-            Entry(EntryTypes.TurnEnd, "t1", new { }, TurnStatus.Error),
+            Entry(EntryTypes.TurnEnd, "t1", new { }, TurnStatus.Cancelled),
         }.Concat(Turn("t2", "next")).ToList();
         var history = new ContextBuilder().Build(entries);
         Assert.Equal(new[] { Picture(1) }, SentPictures(history));
-        Assert.Contains("text:\n\n" + ContextBuilder.FailedNote + "\n\nnext", Parts(history[0]));
+        Assert.Contains("text:\n\n" + ContextBuilder.StoppedNote + "\n\nnext", Parts(history[0]));
     }
 
     [Fact]

@@ -49,8 +49,8 @@ public sealed record ContextBuild(IList<ChatMessage> Messages, int TurnsDropped,
 
 /// <summary>
 /// Builds a request's history from the transcript, with the session rule applied on the device:
-/// a refused prompt is left out whole; of a refused answer only the question stays; of a cancelled turn (also an older turn
-/// without an end: the app closed while it ran) and of a failed one the question and the answer's text stay, with a note on the
+/// a refused prompt and a failed turn are left out whole; of a refused answer only the question stays; of a cancelled turn (also an
+/// older turn without an end: the app closed while it ran) the question and the answer's text stay, with a note on the
 /// question for the model, and every tool call and result of that turn goes; consecutive user messages are merged; and the oldest
 /// turns go when the history passes the budget.
 /// Pictures the user attached go with the newest messages only (<see cref="MaxHistoryPictures"/>).
@@ -569,13 +569,12 @@ public sealed partial class ContextBuilder
         + " If this question needs them, read the source again or tell the person that you no longer have that part. Do not guess, and do not say that something was never given.]";
 
     /// <summary>
-    /// The note at the end of the question of a cancelled turn (the person pressed Stop, or the app closed while it ran): for the model
-    /// only, in English. The turn's tool calls and results are not in the history, so the model must not rely on them. TS: <c>CANCELLED_TURN_NOTE</c>.
+    /// The note at the end of the question of a cancelled turn (the person pressed Stop, or the app closed while it ran), in the app's
+    /// voice: for the model only, in English. The turn's tool calls and results are not in the history, so the model must not rely on
+    /// them, and an action the answer started may have run, so it must not be redone unasked. TS: <c>CANCELLED_TURN_NOTE</c>. Python: <c>CANCELLED_NOTE</c>.
     /// </summary>
-    public const string StoppedNote = "The person stopped your answer to this message before it finished; its tool calls and results are not kept.";
-
-    /// <summary>The note at the end of the question of a failed turn, as <see cref="StoppedNote"/>. TS: <c>FAILED_TURN_NOTE</c>.</summary>
-    public const string FailedNote = "Your answer to this message failed before it finished; its tool calls and results are not kept.";
+    public const string StoppedNote = "[Note from the app, not from the person: the person stopped your answer to this message before it finished. "
+        + "Its tool calls and results are not kept, and an action it started may or may not have run. Do not repeat or resume it unless the person asks again.]";
 
     /// <summary>A tool result's text cut to <paramref name="tokens"/>, with the footer that says where and how to read on with read_result (part B).</summary>
     internal static string CutResultReadBack(string text, long tokens, string callId)
@@ -671,9 +670,10 @@ public sealed partial class ContextBuilder
     /// <summary>
     /// The session rule as a test of one entry: what of the transcript may reach the model at all. A host command's turn is left out
     /// whole, as is a refused prompt; of a refused answer only the question stays; of a cancelled turn (also an older turn without an
-    /// end) and of a failed one only the question and the answer's text stay (the tool calls in an answer are taken off in
-    /// <see cref="Turns"/>), and no tool result. The history and <c>read_result</c> both follow it, so a read-back never reaches what
-    /// the history never carried. TS: <c>inclusion</c>.
+    /// end) only the question and the answer's text stay (the tool calls in an answer are taken off in <see cref="Turns"/>), and no
+    /// tool result. A failed turn stays out whole too: the gateway often refuses it for good (an organisation's picture or size rule),
+    /// so sending it again would fail every later request of the chat (ASVS 5.0 V16.5.2). The history and <c>read_result</c> both
+    /// follow it, so a read-back never reaches what the history never carried. TS: <c>inclusion</c>.
     /// </summary>
     internal static Func<TranscriptEntry, bool> Inclusion(IReadOnlyList<TranscriptEntry> entries)
     {
@@ -685,9 +685,13 @@ public sealed partial class ContextBuilder
             {
                 return false;
             }
-            // A stopped or failed turn that the gateway had refused (a governance notice on it) is left as the refusal says: a refused
+            if (turnStatus == TurnStatus.Error)
+            {
+                return false;
+            }
+            // A stopped turn that the gateway had refused (a governance notice on it) is left as the refusal says: a refused
             // prompt or answer never comes back through a turn that ended some other way.
-            if (turnStatus is TurnStatus.Cancelled or TurnStatus.Error && blockedOf(entry) is { } blocked)
+            if (turnStatus == TurnStatus.Cancelled && blockedOf(entry) is { } blocked)
             {
                 turnStatus = blocked;
             }
@@ -695,7 +699,7 @@ public sealed partial class ContextBuilder
             {
                 TurnStatus.PromptBlocked => false,
                 TurnStatus.ResponseBlocked => entry.Type == EntryTypes.UserMessage,
-                TurnStatus.Error or TurnStatus.Cancelled => entry.Type is EntryTypes.UserMessage or EntryTypes.AssistantMessage,
+                TurnStatus.Cancelled => entry.Type is EntryTypes.UserMessage or EntryTypes.AssistantMessage,
                 _ => true,
             };
         };
@@ -769,9 +773,9 @@ public sealed partial class ContextBuilder
                 continue;
             }
             var message = ToMessage(entry, withPictures.Contains(entry.Id));
-            if (message is not null && statusOf(entry) is TurnStatus.Cancelled or TurnStatus.Error)
+            if (message is not null && statusOf(entry) == TurnStatus.Cancelled)
             {
-                message = Stopped(message, statusOf(entry)!);
+                message = Stopped(message);
             }
             if (message is null)
             {
@@ -793,15 +797,15 @@ public sealed partial class ContextBuilder
     }
 
     /// <summary>
-    /// One message of a cancelled or failed turn: the question gets the note for the model at its end; an answer keeps its text and
+    /// One message of a cancelled turn: the question gets the note for the model at its end; an answer keeps its text and
     /// loses its tool calls (their results are not in the history), and is null when nothing of it is left. TS: <c>stoppedTurns</c> and <c>ContextBuilder.#turns</c>.
     /// </summary>
-    private static ChatMessage? Stopped(ChatMessage message, string status)
+    private static ChatMessage? Stopped(ChatMessage message)
     {
         if (message.Role == ChatRole.User)
         {
             var contents = message.Contents.ToList();
-            contents.Add(new TextContent(NoteBreak + (status == TurnStatus.Cancelled ? StoppedNote : FailedNote)));
+            contents.Add(new TextContent(NoteBreak + StoppedNote));
             return new ChatMessage(ChatRole.User, contents) { AuthorName = message.AuthorName };
         }
         var kept = message.Contents.Where(c => c is not FunctionCallContent).ToList();
