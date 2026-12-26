@@ -849,11 +849,19 @@ public sealed class DelegationTests : IDisposable
         var id = await rpc.SendAsync("CancelTask", new { id = taskId });
         var cancelled = await rpc.ReadAsync();
 
-        Assert.Equal(id, cancelled.GetProperty("id").GetString());
-        Assert.Equal("TASK_STATE_CANCELED", cancelled.GetProperty("result").GetProperty("status").GetProperty("state").GetString());
+        // a failure shows the whole answer: full-suite runs failed here twice without saying why
+        var raw = cancelled.GetRawText();
+        Assert.True(cancelled.GetProperty("id").GetString() == id, raw);
+        Assert.True(cancelled.TryGetProperty("result", out var result) && result.TryGetProperty("status", out var status)
+            && status.GetProperty("state").GetString() == "TASK_STATE_CANCELED", raw);
         Assert.Empty(tools.Ran);
         await Eventually(() => host.Current is null);
-        Assert.Equal("canceled", events.Last(e => e.Change == DelegatedTaskChange.Finished).Task.State);
+        string?[] finished;
+        lock (events)
+        {
+            finished = events.Where(e => e.Change == DelegatedTaskChange.Finished).Select(e => e.Task.State).ToArray();
+        }
+        Assert.True(finished.LastOrDefault() == "canceled", "Finished: " + string.Join(", ", finished));
     }
 
     [Fact]
