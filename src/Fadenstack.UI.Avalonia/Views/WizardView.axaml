@@ -193,9 +193,9 @@
                         </StackPanel>
                     </DockPanel>
                 </Border>
-                <Button Classes="secondary hide-disabled" Command="{Binding TrustServerCommand}" Content="{v:Text WizardCertificateTrust}"
+                <Button Classes="secondary hide-disabled" b:Deliberate.IsEnabled="True" Command="{Binding TrustServerCommand}" Content="{v:Text WizardCertificateTrust}"
                         AutomationProperties.Name="{v:Text WizardCertificateTrust}" />
-                <Button Classes="secondary hide-disabled" Command="{Binding ToggleCertificateDetailsCommand}" Content="{Binding CertificateDetailsButtonText}"
+                <Button Classes="secondary hide-disabled" b:WizardFocus.IsFirst="True" Command="{Binding ToggleCertificateDetailsCommand}" Content="{Binding CertificateDetailsButtonText}"
                         AutomationProperties.Name="{Binding CertificateDetailsButtonText}" />
                 <Button Classes="primary hide-disabled" b:WizardFocus.IsPrimary="True" Command="{Binding RetryCommand}" Content="{v:Text WizardTryAgain}"
                         AutomationProperties.Name="{v:Text WizardTryAgain}" />

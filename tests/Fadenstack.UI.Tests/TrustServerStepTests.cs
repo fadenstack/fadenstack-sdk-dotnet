@@ -103,6 +103,21 @@ public class TrustServerStepTests
     }
 
     [Fact]
+    public void A_trust_that_fails_leaves_a_newer_one_alone()
+    {
+        using var rig = AtCertificateStep(Refused(ServerCertificateProblem.UnknownAuthority));
+        var check = rig.Sign.Check.Pending();
+        rig.Press(rig.Wizard.TrustServerCommand);
+        var newer = new byte[] { 0x30, 0x03 };
+        rig.Sign.Trust(Server, newer); // the app handed back another one while the check ran
+
+        check.Fail(Refused(ServerCertificateProblem.NameMismatch));
+
+        Assert.Equal(newer, rig.Sign.TrustedCertificateFor(Server));
+        Assert.Empty(rig.Store.Certificates);
+    }
+
+    [Fact]
     public void When_the_app_cannot_keep_it_the_step_stays_and_the_sign_in_forgets_it()
     {
         using var rig = AtCertificateStep(Refused(ServerCertificateProblem.UnknownAuthority));

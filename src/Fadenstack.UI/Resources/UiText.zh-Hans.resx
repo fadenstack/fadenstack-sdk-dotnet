@@ -1157,7 +1157,7 @@
     <value>无法连接到服务器。请检查地址和您的网络。</value>
   </data>
   <data name="WizardCertificateNotTrusted" xml:space="preserve">
-    <value>此计算机不信任该服务器的证书。请联系您的 IT 部门：您组织的证书在计算机上设置，绝不在此处设置。</value>
+    <value>此计算机不信任该服务器的证书。请咨询您的 IT 部门或服务器的管理员。</value>
   </data>
   <data name="WizardCertificateAsk" xml:space="preserve">
     <value>此计算机尚不认识该服务器的证书。您信任此服务器吗？</value>
@@ -1166,10 +1166,10 @@
     <value>此服务器的证书已更改。您信任新的证书吗？</value>
   </data>
   <data name="WizardCertificateWrongName" xml:space="preserve">
-    <value>服务器证书颁发给了另一个名称。请检查您输入的地址。</value>
+    <value>服务器证书颁发给了另一个名称。请检查地址，或咨询服务器的管理员。</value>
   </data>
   <data name="WizardCertificateExpired" xml:space="preserve">
-    <value>服务器证书已过期，或此计算机的日期和时间不正确。请检查时钟，然后重试。</value>
+    <value>服务器证书当前无效，或此计算机的日期和时间不正确。请检查时钟，然后重试。如果时钟正确，请咨询服务器的管理员。</value>
   </data>
   <data name="WizardCertificateCompare" xml:space="preserve">
     <value>如果不确定，请与服务器的管理员核对指纹。</value>

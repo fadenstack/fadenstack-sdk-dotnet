@@ -27,7 +27,7 @@ The options you are most likely to set for an agent:
 | Option | Meaning |
 |---|---|
 | `ApiUrl` | The backend that handles sign-in, when it is not at the server URL. |
-| `TrustedCaCertificate` | A CA certificate (PEM or DER) to trust for the server's certificate, in addition to the operating system's store. It applies to this client's connections only, sign-in included. |
+| `TrustedCaCertificate` | A CA certificate (PEM or DER) to trust for the server's certificate, in addition to the operating system's store. It may also be the server's own certificate (pinned), which is accepted while it is in date. It applies to this client's connections only, sign-in included. |
 | `AllowInsecureHttp` | Allows `http://`. Use it only for a development server. `ForAgent` passes it on to the token provider. |
 | `Timeout` | How long one request may take (default five minutes). Streamed requests, such as an agent's model calls, are not limited by it. |
 | `HttpClient` | Your own `HttpClient`, for proxies, extra handlers or tests. |

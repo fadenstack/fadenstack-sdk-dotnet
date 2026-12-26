@@ -1157,7 +1157,7 @@
     <value>No se puede acceder al servidor. Compruebe la dirección y su red.</value>
   </data>
   <data name="WizardCertificateNotTrusted" xml:space="preserve">
-    <value>Este equipo no confía en el certificado del servidor. Consulte con su departamento de TI: el certificado de su organización se configura en el equipo, nunca aquí.</value>
+    <value>Este equipo no confía en el certificado del servidor. Consulte con su departamento de TI o con la persona que administra el servidor.</value>
   </data>
   <data name="WizardCertificateAsk" xml:space="preserve">
     <value>Este equipo aún no conoce el certificado de este servidor. ¿Confía en este servidor?</value>
@@ -1166,13 +1166,13 @@
     <value>El certificado de este servidor ha cambiado. ¿Confía en el nuevo?</value>
   </data>
   <data name="WizardCertificateWrongName" xml:space="preserve">
-    <value>El certificado del servidor está emitido para otro nombre. Compruebe la dirección que escribió.</value>
+    <value>El certificado del servidor está emitido para otro nombre. Compruebe la dirección o consulte con la persona que administra el servidor.</value>
   </data>
   <data name="WizardCertificateExpired" xml:space="preserve">
-    <value>El certificado del servidor ha caducado, o la fecha y la hora de este equipo no son correctas. Compruebe el reloj y vuelva a intentarlo.</value>
+    <value>El certificado del servidor no es válido en este momento, o la fecha y la hora de este equipo no son correctas. Compruebe el reloj y vuelva a intentarlo. Si el reloj es correcto, consulte con la persona que administra el servidor.</value>
   </data>
   <data name="WizardCertificateCompare" xml:space="preserve">
-    <value>Si no está seguro, compare la huella digital con la persona que administra el servidor.</value>
+    <value>Si tiene dudas, compare la huella digital con la persona que administra el servidor.</value>
   </data>
   <data name="WizardCertificateServer" xml:space="preserve">
     <value>Servidor: {0}</value>

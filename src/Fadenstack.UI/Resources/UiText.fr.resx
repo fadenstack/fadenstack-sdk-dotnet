@@ -1157,7 +1157,7 @@
     <value>Le serveur est injoignable. Vérifiez l'adresse et votre réseau.</value>
   </data>
   <data name="WizardCertificateNotTrusted" xml:space="preserve">
-    <value>Le certificat du serveur n'est pas approuvé sur cet ordinateur. Contactez votre service informatique : le certificat de votre organisation se configure sur l'ordinateur, jamais ici.</value>
+    <value>Le certificat du serveur n'est pas approuvé sur cet ordinateur. Demandez à votre service informatique ou à la personne qui gère le serveur.</value>
   </data>
   <data name="WizardCertificateAsk" xml:space="preserve">
     <value>Cet ordinateur ne connaît pas encore le certificat de ce serveur. Faites-vous confiance à ce serveur ?</value>
@@ -1166,10 +1166,10 @@
     <value>Le certificat de ce serveur a changé. Faites-vous confiance au nouveau ?</value>
   </data>
   <data name="WizardCertificateWrongName" xml:space="preserve">
-    <value>Le certificat du serveur est établi pour un autre nom. Vérifiez l'adresse saisie.</value>
+    <value>Le certificat du serveur est établi pour un autre nom. Vérifiez l'adresse ou demandez à la personne qui gère le serveur.</value>
   </data>
   <data name="WizardCertificateExpired" xml:space="preserve">
-    <value>Le certificat du serveur a expiré, ou la date et l'heure de cet ordinateur sont incorrectes. Vérifiez l'horloge, puis réessayez.</value>
+    <value>Le certificat du serveur n'est pas valide actuellement, ou la date et l'heure de cet ordinateur sont incorrectes. Vérifiez l'horloge, puis réessayez. Si l'horloge est correcte, demandez à la personne qui gère le serveur.</value>
   </data>
   <data name="WizardCertificateCompare" xml:space="preserve">
     <value>En cas de doute, comparez l'empreinte avec la personne qui gère le serveur.</value>

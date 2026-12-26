@@ -1216,12 +1216,16 @@ public sealed class ConnectionWizardViewModel : ObservableObject, IDisposable
         /// <summary>The app kept it: it stays.</summary>
         public void Keep() => _settled = true;
 
-        /// <summary>The sign-in uses what it used before.</summary>
+        /// <summary>The sign-in uses what it used before, unless something newer took the place of this trust meanwhile.</summary>
         public void Undo()
         {
-            if (!_settled)
+            if (_settled)
             {
-                _settled = true;
+                return;
+            }
+            _settled = true;
+            if (_sign.TrustedCertificateFor(Server) is { } now && System.Linq.Enumerable.SequenceEqual(now, Authority))
+            {
                 _sign.Trust(Server, _before);
             }
         }

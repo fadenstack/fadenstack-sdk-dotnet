@@ -210,9 +210,9 @@
                         </StackPanel>
                     </DockPanel>
                 </Border>
-                <Button Style="{StaticResource Wizard.SecondaryHide}" Margin="{StaticResource Fadenstack.Space.Item}" Command="{Binding TrustServerCommand}"
+                <Button Style="{StaticResource Wizard.SecondaryHide}" KeyboardNavigation.AcceptsReturn="False" Margin="{StaticResource Fadenstack.Space.Item}" Command="{Binding TrustServerCommand}"
                         Content="{local:Text WizardCertificateTrust}" AutomationProperties.Name="{local:Text WizardCertificateTrust}" />
-                <Button Style="{StaticResource Wizard.SecondaryHide}" Margin="{StaticResource Fadenstack.Space.Item}" Command="{Binding ToggleCertificateDetailsCommand}"
+                <Button Style="{StaticResource Wizard.SecondaryHide}" b:WizardFocus.IsFirst="True" Margin="{StaticResource Fadenstack.Space.Item}" Command="{Binding ToggleCertificateDetailsCommand}"
                         Content="{Binding CertificateDetailsButtonText}" AutomationProperties.Name="{Binding CertificateDetailsButtonText}" />
                 <Button Style="{StaticResource Wizard.PrimaryHide}" b:WizardFocus.IsPrimary="True" Margin="{StaticResource Fadenstack.Space.Item}" Command="{Binding RetryCommand}"
                         Content="{local:Text WizardTryAgain}" AutomationProperties.Name="{local:Text WizardTryAgain}" />

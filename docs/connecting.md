@@ -35,7 +35,7 @@ approves it on the console's `/pair` page. One approval signs in all of the app'
 store. A server without pairing gets the e-mail and password sign-in when `PasswordFallback` is on. Every failure has
 its own step, and its own words in five languages:
 - the server cannot be reached;
-- its certificate is not trusted (a CA comes from the policy or the app's settings, never from a click);
+- its certificate is not trusted (see [A server's certificate](#a-servers-certificate));
 - it does not answer like Fadenstack;
 - the server is too old;
 - too many tries;
@@ -54,10 +54,47 @@ must meet that sentence, or replace the text with its own. Plain http goes only:
 - to the local network after the person confirms it, and never with a key.
 
 The app's trusted CA (`WizardOptions.TrustedCaCertificate`, from the policy or the app's settings) reaches the endpoints too, so an
-organisation's own model server behind its own CA connects; the wizard never offers to trust a certificate.
+organisation's own model server behind its own CA connects. The wizard offers no choice to trust an endpoint's
+certificate.
 
 The endpoint check (`EndpointCheck`) then says in plain words what works, what limits the connection (chat only, the
 context length, ...) and whether it watermarks text. Last, the person picks the model.
+
+## A server's certificate
+
+When the server's certificate fails the check, `ServerCheck` throws `ServerCertificateException`. Its `Problem` says why:
+
+- `UnknownAuthority`;
+- `NameMismatch`;
+- `Expired`: expired, not valid yet, or this computer's clock is wrong;
+- `Refused`: anything else;
+- `Unexamined`: not looked at (a later request, or a client the host gave the check).
+
+Its `Certificate` is a `ServerCertificate`. It carries `Subject`, `Issuer`, `NotBefore`, `NotAfter` and `Fingerprint`.
+For the authority, it carries `AuthoritySubject`, `AuthorityFingerprint` and `Authority` (DER bytes). The `Fingerprint` is the SHA-256 in lower-case
+hex, in groups of eight: the same digits as the server's `faden tls status`.
+
+Only `UnknownAuthority` offers **Trust this server**. The wizard offers it when the machine policy allows it
+(`acceptCertificates`, see [Machine policy](machine-policy.md)) and the app's connection store implements
+`IServerCertificateStore`. **Show details** lists who the certificate is issued to and by, its dates and its
+fingerprint. The person can compare the fingerprint with whoever runs the server. **Trust this server** is not the button Enter
+presses. A wrong name and a time problem get their own message, and a click never settles them. A time problem offers
+**Try again**, for after the clock is put right.
+
+### What the person trusts
+
+The person trusts the root of the chain the server showed, or the server's own certificate when it sends only that one.
+It counts for this one server, only while it is in date, and never goes into the system's store. Other servers keep the
+organisation's CA.
+
+The wizard first checks the server with that authority. Only then does `SaveServerCertificateAsync(server, authority, ct)`
+keep it. If the check or the keeping fails, the step stays, and nothing is kept or used. If the server later shows
+another authority than the one trusted before, the step says that the certificate changed.
+
+`ServerSignIn` implements `IServerCertificateTrust`: `TrustedCertificateFor(server)` and `Trust(server, authority)`
+(null forgets). It uses the authority for the check, pairing and password sign-in. After a restart, hand a kept authority
+back with `Trust(server, authority)`. The `trustedCaCertificate` argument stays for the organisation's CA.
+When `acceptCertificates` is `forbidden`, `ServerSignIn` does not use an authority trusted earlier, and the app must not pass it as `TrustedCaCertificate` either.
 
 ## What the app gives
 

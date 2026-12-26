@@ -1410,19 +1410,19 @@
     <value>The server cannot be reached. Check the address and your network.</value>
   </data>
   <data name="WizardCertificateNotTrusted" xml:space="preserve">
-    <value>The server's certificate is not trusted on this computer. Ask your IT: your organisation's certificate is set up on the computer, never here.</value>
+    <value>The server's certificate is not trusted on this computer. Ask your IT or the person who runs the server.</value>
   </data>
   <data name="WizardCertificateAsk" xml:space="preserve">
-    <value>This computer doesn't know this server's certificate yet. Do you trust this server?</value>
+    <value>This computer does not know this server's certificate yet. Do you trust this server?</value>
   </data>
   <data name="WizardCertificateChanged" xml:space="preserve">
     <value>This server's certificate has changed. Do you trust the new one?</value>
   </data>
   <data name="WizardCertificateWrongName" xml:space="preserve">
-    <value>The server's certificate is made out to a different name. Check the address you typed.</value>
+    <value>The server's certificate is made out to a different name. Check the address, or ask the person who runs the server.</value>
   </data>
   <data name="WizardCertificateExpired" xml:space="preserve">
-    <value>The server's certificate has expired, or this computer's date and time are wrong. Check the clock, then try again.</value>
+    <value>The server's certificate is not valid now, or this computer's date and time are wrong. Check the clock, then try again. If the clock is right, ask the person who runs the server.</value>
   </data>
   <data name="WizardCertificateCompare" xml:space="preserve">
     <value>If you are not sure, compare the fingerprint with the person who runs the server.</value>

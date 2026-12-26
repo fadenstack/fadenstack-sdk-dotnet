@@ -11,6 +11,14 @@ this file says where it does.
 - **Deletions that can be undone may run without asking.** With `AgentBuilder.KeepDestructiveApprovals()`, a person
   may let the app's own deleting tools run unasked, only for calls that `AgentTool.Undoable` says can be undone.
   Standalone only. See [Approvals](docs/approvals.md#deletions-that-can-be-undone).
+- **Trust this server.** For a certificate from an unknown authority, the connection wizard can offer to trust it, for
+  that server only and while it is in date. See [Connecting an agent](docs/connecting.md#a-servers-certificate).
+- The wizard offers it only where the app's connection store implements `IServerCertificateStore`.
+- `ServerCertificateException` now says why a certificate was refused (`Problem`) and carries it (`Certificate`).
+- **Machine policy `acceptCertificates`.** `forbidden` removes that offer, and an authority trusted earlier is not used.
+  Default `allowed`, but `forbidden` where the policy names a `server`. An unknown value or an unreadable policy forbids
+  it.
+- `TrustedCaCertificate` may now also be the server's own certificate (pinned). It is accepted while it is in date.
 
 ### Fixed
 

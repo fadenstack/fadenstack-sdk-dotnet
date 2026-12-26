@@ -1157,7 +1157,7 @@
     <value>Der Server ist nicht erreichbar. Prüfen Sie die Adresse und Ihr Netzwerk.</value>
   </data>
   <data name="WizardCertificateNotTrusted" xml:space="preserve">
-    <value>Das Zertifikat des Servers ist auf diesem Computer nicht vertrauenswürdig. Fragen Sie Ihre IT: Das Zertifikat Ihrer Organisation wird auf dem Computer eingerichtet, nie hier.</value>
+    <value>Das Zertifikat des Servers ist auf diesem Computer nicht vertrauenswürdig. Fragen Sie Ihre IT oder die Person, die den Server betreibt.</value>
   </data>
   <data name="WizardCertificateAsk" xml:space="preserve">
     <value>Dieser Computer kennt das Zertifikat dieses Servers noch nicht. Vertrauen Sie diesem Server?</value>
@@ -1166,10 +1166,10 @@
     <value>Das Zertifikat dieses Servers hat sich geändert. Vertrauen Sie dem neuen?</value>
   </data>
   <data name="WizardCertificateWrongName" xml:space="preserve">
-    <value>Das Zertifikat des Servers lautet auf einen anderen Namen. Prüfen Sie die eingegebene Adresse.</value>
+    <value>Das Zertifikat des Servers lautet auf einen anderen Namen. Prüfen Sie die Adresse, oder fragen Sie die Person, die den Server betreibt.</value>
   </data>
   <data name="WizardCertificateExpired" xml:space="preserve">
-    <value>Das Zertifikat des Servers ist abgelaufen, oder Datum und Uhrzeit dieses Computers stimmen nicht. Prüfen Sie die Uhr und versuchen Sie es dann erneut.</value>
+    <value>Das Zertifikat des Servers ist derzeit nicht gültig, oder Datum und Uhrzeit dieses Computers stimmen nicht. Prüfen Sie die Uhr und versuchen Sie es dann erneut. Stimmt die Uhr, fragen Sie die Person, die den Server betreibt.</value>
   </data>
   <data name="WizardCertificateCompare" xml:space="preserve">
     <value>Wenn Sie unsicher sind, vergleichen Sie den Fingerabdruck mit der Person, die den Server betreibt.</value>
