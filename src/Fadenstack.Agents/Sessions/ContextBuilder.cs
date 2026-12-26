@@ -570,11 +570,11 @@ public sealed partial class ContextBuilder
 
     /// <summary>
     /// The note at the end of the question of a cancelled turn (the person pressed Stop, or the app closed while it ran): for the model
-    /// only, in English. The turn's tool calls and results are not in the history, so the model must not rely on them. TS: <c>STOPPED_NOTE</c>.
+    /// only, in English. The turn's tool calls and results are not in the history, so the model must not rely on them. TS: <c>CANCELLED_TURN_NOTE</c>.
     /// </summary>
     public const string StoppedNote = "The person stopped your answer to this message before it finished; its tool calls and results are not kept.";
 
-    /// <summary>The note at the end of the question of a failed turn, as <see cref="StoppedNote"/>. TS: <c>FAILED_NOTE</c>.</summary>
+    /// <summary>The note at the end of the question of a failed turn, as <see cref="StoppedNote"/>. TS: <c>FAILED_TURN_NOTE</c>.</summary>
     public const string FailedNote = "Your answer to this message failed before it finished; its tool calls and results are not kept.";
 
     /// <summary>A tool result's text cut to <paramref name="tokens"/>, with the footer that says where and how to read on with read_result (part B).</summary>
@@ -703,7 +703,7 @@ public sealed partial class ContextBuilder
 
     /// <summary>
     /// The refusal a turn's governance notice records, whatever its end: <see cref="TurnStatus.PromptBlocked"/> or
-    /// <see cref="TurnStatus.ResponseBlocked"/> (a prompt refusal wins), else null. TS: <c>blockedTurns</c>.
+    /// <see cref="TurnStatus.ResponseBlocked"/> (a prompt refusal wins), else null. TS: <c>refusalsByTurn</c>.
     /// </summary>
     private static Func<TranscriptEntry, string?> BlockedTurns(IReadOnlyList<TranscriptEntry> entries)
     {
@@ -794,7 +794,7 @@ public sealed partial class ContextBuilder
 
     /// <summary>
     /// One message of a cancelled or failed turn: the question gets the note for the model at its end; an answer keeps its text and
-    /// loses its tool calls (their results are not in the history), and is null when nothing of it is left. TS: <c>stoppedMessage</c>.
+    /// loses its tool calls (their results are not in the history), and is null when nothing of it is left. TS: <c>stoppedTurns</c> and <c>ContextBuilder.#turns</c>.
     /// </summary>
     private static ChatMessage? Stopped(ChatMessage message, string status)
     {
