@@ -53,7 +53,7 @@ These ask, or are refused, at every level, Bypass included. Bypass skips questio
 
 ## Deletions that can be undone
 
-.NET only, from [[version]].
+.NET only, from 0.3.6.
 
 A person may let some of the app's own deleting tools run without asking. They choose it in the app's settings, never on an approval card. It covers only calls the tool says can be undone. Every other deletion still asks.
 

@@ -4,28 +4,31 @@ All notable changes to the Fadenstack .NET SDK. The format follows [Keep a Chang
 and the packages follow [Semantic Versioning](https://semver.org/): before 1.0, a minor version may break the API, and
 this file says where it does.
 
-## [Unreleased]
+## [0.3.6] - 2026-12-26
 
-### Added
+### New
 
+- **Trust this server.** For an unknown authority's certificate, the connection wizard can offer to trust it, for that
+  server only and while it is in date. It needs `IServerCertificateTrust` and `IServerCertificateStore`. See
+  [Connecting an agent](docs/connecting.md#a-servers-certificate).
+- **Machine policy `acceptCertificates`.** `forbidden` removes that offer, and an authority trusted earlier is not used.
+  Default `allowed`, but `forbidden` where the policy names a `server`.
 - **Deletions that can be undone may run without asking.** With `AgentBuilder.KeepDestructiveApprovals()`, a person
   may let the app's own deleting tools run unasked, only for calls that `AgentTool.Undoable` says can be undone.
   Standalone only. See [Approvals](docs/approvals.md#deletions-that-can-be-undone).
-- **Trust this server.** For a certificate from an unknown authority, the connection wizard can offer to trust it, for
-  that server only and while it is in date. See [Connecting an agent](docs/connecting.md#a-servers-certificate).
-- The wizard offers it only where the app's connection store implements `IServerCertificateStore`.
-- `ServerCertificateException` now says why a certificate was refused (`Problem`) and carries it (`Certificate`).
-- **Machine policy `acceptCertificates`.** `forbidden` removes that offer, and an authority trusted earlier is not used.
-  Default `allowed`, but `forbidden` where the policy names a `server`. An unknown value or an unreadable policy forbids
-  it.
-- `TrustedCaCertificate` may now also be the server's own certificate (pinned). It is accepted while it is in date.
+- A rate limit's notice (429) now has `NoticePart.Code`, the server's or the endpoint's own code, and
+  `NoticePart.Outcome`.
 
 ### Fixed
 
-- `McpHost` could leave an empty `servers.dat.lock` in a person's folder after their data was removed. A reading of
-  the server list could still run after `Dispose` returned and make it again.
-- Now `Dispose` waits up to 6 seconds for such a reading. Only a change to the list makes a folder or file. Apps
-  need no change. Still, dispose the host before removing a person's data.
+- A policy file in a folder this user may not open no longer counts as no policy. It now counts as unreadable, so the
+  policy forbids.
+- After Stop, the next request keeps the question and the text so far. The stopped turn's tool calls and results stay
+  out.
+- **On Linux and macOS, only root's policy file counts.** A file that root does not own, or whose folders are not
+  root's, is now ignored. `Load`'s `ignored` says why.
+- Low, Medium and High thinking on vLLM, SGLang and llama.cpp now also send `reasoning_effort`, for models that read it,
+  such as gpt-oss.
 
 ## [0.3.5] - 2026-12-24
 

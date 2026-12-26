@@ -72,9 +72,14 @@ lane off, files and Office included, until IT fixes the file.
   `%ProgramData%` are owned by SYSTEM, the Administrators or TrustedInstaller and nobody else may change, delete or
   re-permission them (`PolicyFileTrust`). Any other file is ignored, as if there were none, rather than read as a policy
   that forbids, which would let that user switch the person's own AI off. `Load(path, null, out var ignored)` says why,
-  for the app's log. A deployment by an administrator, Intune or a group policy passes. On macOS and Linux `Load` does
-  not check the file's owner. It takes the app's policy folder to be root's alone. Put the file where only root can
-  write, for example under `/etc`.
+  for the app's log. A deployment by an administrator, Intune or a group policy passes.
+- **Only root's file counts (Linux and macOS).** The file counts only when root owns it and each folder above it up to
+  `/`. Neither group nor others may write to any of them.
+  - The SDK walks the path one name at a time and judges each link as itself. A link a user controls anywhere refuses.
+  - The file must be a regular file. A path that is not absolute is not IT's.
+  - On macOS, an ACL entry that lets somebody write, add, delete or change permissions or owner refuses the object too.
+  - Any other file is ignored as not IT's. `Load(path, null, out var ignored)` says why, as on Windows.
+  - IT's file that this user cannot read forbids. A path through a user's folder to no file is no policy.
 - **Unknown keys and values.** An unknown key is ignored and reported in `policy.Warnings`. An unknown value of
   `standalone`, `plainHttp`, `mcp`, `skills`, `webSearch`, `builtinSkills`, `contentLogging` or `acceptCertificates`
   narrows to `forbidden`.

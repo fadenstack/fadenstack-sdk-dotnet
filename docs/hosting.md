@@ -54,6 +54,8 @@ public sealed class AssistantService(FadenstackAgent agent)
 
 `UseServer` takes any `ITokenProvider`. Register the `AgentTokenProvider` as a singleton, as above, so the part of your application that signs the user in and the agent share it. The provider is created with the backend's URL (usually the server URL), the agent's slug and a token store.
 
+A singleton token provider counts as one person. Every request through it is signed in as that person.
+
 An `AgentTokenProvider` created this way uses its own `HttpClient` for sign-in. If the server's certificate is issued by a CA the machine does not trust, pass an `HttpClient` that trusts it, for example one built on `FadenstackTransport.CreateHandler(options)` with `TrustedCaCertificate` set, and set the same certificate in `UseServer`'s `configure` callback.
 
 ```csharp
