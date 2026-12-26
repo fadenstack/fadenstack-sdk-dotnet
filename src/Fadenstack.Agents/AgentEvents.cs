@@ -78,6 +78,12 @@ public sealed record AgentResult
     /// </summary>
     public IReadOnlyList<ProvenanceReceiptContent> Receipts { get; init; } = Array.Empty<ProvenanceReceiptContent>();
 
+    /// <summary>
+    /// The turn ended after a step because the person sent a new message (<see cref="ChatSession.RequestYield"/>, sdk 0.3.7):
+    /// its calls ran and their results are kept, and the model was not asked again. The app sends the new message next.
+    /// </summary>
+    public bool Yielded { get; init; }
+
     /// <summary>The first notice that decided the outcome, if any.</summary>
     public GovernanceNotice? Notice => Notices.Count == 0 ? null : Notices[0];
 }

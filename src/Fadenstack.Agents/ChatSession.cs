@@ -244,12 +244,39 @@ public sealed class ChatSession
         }
     }
 
+    private volatile bool _yieldRequested;
+
+    /// <summary>Whether the running turn was asked to end after its current step (<see cref="RequestYield"/>).</summary>
+    public bool YieldRequested => _yieldRequested;
+
+    /// <summary>
+    /// Steering (sdk 0.3.7, after VS Code Copilot's "Steer with message"): asks the running turn to end after its current
+    /// step, so that the person's new message can follow at once as the next turn. The model's answer and every tool call it
+    /// made finish first. Nothing is cancelled, and an approval the turn waits for still needs its answer. Then the turn ends
+    /// instead of asking the model again (<see cref="AgentResult.Yielded"/>). It keeps its calls and results, so the model sees
+    /// what was done before the new message. A turn whose answer was already final ends as it would have. Returns false when no
+    /// turn runs: send the message now. The SDK's chat view model does this for its "Steer" choice and then sends the message.
+    /// </summary>
+    public bool RequestYield()
+    {
+        lock (_stopGate)
+        {
+            if (_running is null)
+            {
+                return false;
+            }
+            _yieldRequested = true;
+            return true;
+        }
+    }
+
     private void Running(CancellationTokenSource stop)
     {
         lock (_stopGate)
         {
             _stopRequested = false;
             _stoppedForOff = false;
+            _yieldRequested = false;
             _running = stop;
         }
     }
@@ -259,6 +286,7 @@ public sealed class ChatSession
         lock (_stopGate)
         {
             _running = null;
+            _yieldRequested = false; // a steer belongs to the turn it was asked for
         }
     }
 
@@ -929,6 +957,7 @@ public sealed class ChatSession
         private UsageDetails? _usage;
         private GovernanceNotice? _blocked;
         private bool _toolDenied;
+        private bool _yielded; // ended after a step for the person's new message (RequestYield)
         private ToolMode _mode;
         private ReasoningEffort? _effort;
         private IReadOnlyList<string> _skills = Array.Empty<string>();
@@ -1198,6 +1227,13 @@ public sealed class ChatSession
                 for (var round = 0; ; round++)
                 {
                     ThrowIfOff();
+                    if (round > 0 && _session.YieldRequested)
+                    {
+                        // Steering: the step before is complete (the model's answer and all its calls). The turn ends here,
+                        // before the model is asked again or for a closing account, and the person's new message goes next.
+                        _yielded = true;
+                        break;
+                    }
                     if (round == Agent.Settings.MaxRounds)
                     {
                         if (round > 0 && _blocked is null)
@@ -3046,17 +3082,18 @@ public sealed class ChatSession
             }
             AgentTelemetry.Turns.Add(1, new KeyValuePair<string, object?>("outcome", status));
             Log.TurnEnded(Agent.Logger, _session.Id, _id, _mode.ToWire(), _rounds, status, outcome?.ToString(), _watch.ElapsedMilliseconds);
-            await _session.AppendAsync(EntryTypes.TurnEnd, _id, new
+            var usage = _usage is null ? null : new
             {
-                status,
-                outcome = outcome?.ToString(),
-                usage = _usage is null ? null : new
-                {
-                    input_tokens = _usage.InputTokenCount,
-                    output_tokens = _usage.OutputTokenCount,
-                    total_tokens = _usage.TotalTokenCount,
-                },
-            }, status).ConfigureAwait(false);
+                input_tokens = _usage.InputTokenCount,
+                output_tokens = _usage.OutputTokenCount,
+                total_tokens = _usage.TotalTokenCount,
+            };
+            // A turn that ended for the person's new message says so (ended_by), still with its status: a reader that does not know
+            // the field treats it as the ended turn it is, and the history keeps its calls and results as for any finished turn.
+            object end = _yielded && status == TurnStatus.Ok
+                ? new { status, outcome = outcome?.ToString(), usage, ended_by = "yield" }
+                : new { status, outcome = outcome?.ToString(), usage };
+            await _session.AppendAsync(EntryTypes.TurnEnd, _id, end, status).ConfigureAwait(false);
             if (outcome is { } o)
             {
                 Emit(new TurnCompleted(new AgentResult
@@ -3067,6 +3104,7 @@ public sealed class ChatSession
                     Notices = _notices.ToList(),
                     Usage = _usage,
                     Receipts = _receipts.ToList(),
+                    Yielded = _yielded && status == TurnStatus.Ok,
                 }));
             }
         }
