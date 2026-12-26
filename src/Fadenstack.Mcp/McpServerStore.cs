@@ -333,7 +333,9 @@ public sealed class McpServerStore
                 Mode = mode,
                 Access = FileAccess.ReadWrite,
                 Share = FileShare.None,
-                UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
+                // Only a mode that may make the file takes a create mode: .NET refuses one with FileMode.Open (ArgumentException,
+                // sdk 0.3.6 on Linux and macOS). A reading opens the lock file that is there and keeps its mode.
+                UnixCreateMode = create ? UnixFileMode.UserRead | UnixFileMode.UserWrite : null,
             });
         }
 #endif

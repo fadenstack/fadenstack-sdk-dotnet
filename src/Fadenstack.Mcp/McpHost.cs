@@ -357,7 +357,15 @@ public sealed class McpHost : IDisposable
                     return;
             }
             // The store raises Changed when the list is different, and the host syncs from that.
-            store.Reload();
+            try
+            {
+                store.Reload();
+            }
+            catch (Exception)
+            {
+                // A timer's callback: an exception left here ends the app's process (sdk 0.3.6 on macOS). The list stays as it
+                // is; it is read again before every change, at the next change of the file, and by ReloadAsync.
+            }
         }
     }
 

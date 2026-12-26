@@ -135,6 +135,33 @@ public sealed class McpSharedListTests : IDisposable
     }
 
     [Fact]
+    public void Reading_again_with_the_lock_file_there_reads_the_list_and_leaves_the_file_as_it_was()
+    {
+        var word = App();
+        var excel = App();
+        word.Add(McpStoreTests.Program("alpha"));
+        var lockFile = Path.Combine(_root, "standalone", McpServerStore.LockFileName);
+        Assert.True(File.Exists(lockFile)); // a reading opens the one that is there: on Linux and macOS sdk 0.3.6 refused that open
+#if NET
+        UnixFileMode? made = null;
+        if (!OperatingSystem.IsWindows())
+        {
+            made = File.GetUnixFileMode(lockFile);
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, made);
+        }
+#endif
+
+        Assert.True(excel.Reload());
+
+        Assert.Equal(["alpha"], excel.Entries.Select(e => e.Label));
+        Assert.True(File.Exists(lockFile));
+#if NET
+        if (!OperatingSystem.IsWindows())
+            Assert.Equal(made, File.GetUnixFileMode(lockFile));
+#endif
+    }
+
+    [Fact]
     public async Task A_reading_the_host_began_ends_before_it_is_disposed()
     {
         var rig = new McpRig { Tools = { McpRig.Tool("add", "Adds.", (int a, int b) => a + b) } };
@@ -170,6 +197,29 @@ public sealed class McpSharedListTests : IDisposable
             release.Set();
             host.Dispose();
         }
+    }
+
+    [Fact]
+    public async Task A_reading_on_the_hosts_timer_that_throws_leaves_the_app_running_and_the_next_change_joins()
+    {
+        var rig = new McpRig { Tools = { McpRig.Tool("add", "Adds.", (int a, int b) => a + b) } };
+        var shared = App();
+        using var host = new McpHost(_ => shared, server: e => rig.Server(e.Label));
+        host.NewModule();
+        await host.UseStandaloneAsync();
+        var thrown = 0;
+        shared.Changed += (_, _) =>
+        {
+            // An app's handler that fails inside the timer's reading: left unhandled there, it ended the process (sdk 0.3.6, macOS).
+            if (Interlocked.Exchange(ref thrown, 1) == 0)
+                throw new InvalidOperationException("an app's handler fails");
+        };
+
+        App().Add(McpStoreTests.Program("alpha")); // another app's save: the host reads the list again on its timer
+        await McpRig.EventuallyAsync(() => Volatile.Read(ref thrown) == 1, "the host's timer read the list again");
+        App().Add(McpStoreTests.Program("beta"));
+
+        await McpRig.EventuallyAsync(() => host.Module!.GetStatus("beta") is not null, "the next change joins the running agent");
     }
 
     [Fact]
