@@ -866,13 +866,23 @@ public sealed partial class ContextBuilder
 
     /// <summary>
     /// Strict chat templates refuse roles that do not alternate: adjacent user messages become one. With pictures, their
-    /// parts are kept in order, the text between two messages apart as it was.
+    /// parts are kept in order, the text between two messages apart as it was. Adjacent answers with text only (a stopped
+    /// turn's, once its tool calls are taken off) become one too. TS: <c>ContextBuilder.#turns</c> joins them.
     /// </summary>
     private static IList<ChatMessage> Merge(IEnumerable<ChatMessage> messages)
     {
         var merged = new List<ChatMessage>();
         foreach (var message in messages)
         {
+            if (merged.Count > 0 && message.Role == ChatRole.Assistant && merged[merged.Count - 1].Role == ChatRole.Assistant
+                && TextOnly(message) && TextOnly(merged[merged.Count - 1]))
+            {
+                merged[merged.Count - 1] = new ChatMessage(ChatRole.Assistant, merged[merged.Count - 1].Text + "\n\n" + message.Text)
+                {
+                    AuthorName = merged[merged.Count - 1].AuthorName,
+                };
+                continue;
+            }
             if (merged.Count > 0 && message.Role == ChatRole.User && merged[merged.Count - 1].Role == ChatRole.User)
             {
                 var previous = merged[merged.Count - 1];

@@ -75,7 +75,9 @@ public class StoppedTurnHistoryTests
         Assert.DoesNotContain(history, m => m.Role == ChatRole.Tool);
         Assert.All(history, m => Assert.DoesNotContain(m.Contents, c => c is FunctionCallContent or FunctionResultContent));
         Assert.DoesNotContain(history, m => m.Text.Contains("SECRET PAGE"));
-        Assert.Equal(new[] { "Reading.", "Now I see" }, history.Where(m => m.Role == ChatRole.Assistant).Select(m => m.Text));
+        // The two answers of the turn are one message once their calls are off: strict chat templates need alternating roles.
+        Assert.Equal(new[] { ChatRole.User, ChatRole.Assistant, ChatRole.User }, history.Select(m => m.Role));
+        Assert.Equal("Reading.\n\nNow I see", history[1].Text);
     }
 
     [Fact]
