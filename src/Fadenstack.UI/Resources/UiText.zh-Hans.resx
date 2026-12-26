@@ -1159,6 +1159,48 @@
   <data name="WizardCertificateNotTrusted" xml:space="preserve">
     <value>此计算机不信任该服务器的证书。请联系您的 IT 部门：您组织的证书在计算机上设置，绝不在此处设置。</value>
   </data>
+  <data name="WizardCertificateAsk" xml:space="preserve">
+    <value>此计算机尚不认识该服务器的证书。您信任此服务器吗？</value>
+  </data>
+  <data name="WizardCertificateChanged" xml:space="preserve">
+    <value>此服务器的证书已更改。您信任新的证书吗？</value>
+  </data>
+  <data name="WizardCertificateWrongName" xml:space="preserve">
+    <value>服务器证书颁发给了另一个名称。请检查您输入的地址。</value>
+  </data>
+  <data name="WizardCertificateExpired" xml:space="preserve">
+    <value>服务器证书已过期，或此计算机的日期和时间不正确。请检查时钟，然后重试。</value>
+  </data>
+  <data name="WizardCertificateCompare" xml:space="preserve">
+    <value>如果不确定，请与服务器的管理员核对指纹。</value>
+  </data>
+  <data name="WizardCertificateServer" xml:space="preserve">
+    <value>服务器：{0}</value>
+  </data>
+  <data name="WizardCertificateTrusts" xml:space="preserve">
+    <value>这样您将信任：{0}</value>
+  </data>
+  <data name="WizardCertificateTrust" xml:space="preserve">
+    <value>信任此服务器</value>
+  </data>
+  <data name="WizardCertificateShowDetails" xml:space="preserve">
+    <value>显示详细信息</value>
+  </data>
+  <data name="WizardCertificateHideDetails" xml:space="preserve">
+    <value>隐藏详细信息</value>
+  </data>
+  <data name="WizardCertificateIssuedTo" xml:space="preserve">
+    <value>颁发给：{0}</value>
+  </data>
+  <data name="WizardCertificateIssuedBy" xml:space="preserve">
+    <value>颁发者：{0}</value>
+  </data>
+  <data name="WizardCertificateValid" xml:space="preserve">
+    <value>有效期：{0:d} 至 {1:d}</value>
+  </data>
+  <data name="WizardCertificateFingerprint" xml:space="preserve">
+    <value>指纹 (SHA-256)：{0}</value>
+  </data>
   <data name="WizardNotFadenstack" xml:space="preserve">
     <value>此地址的响应不像 Fadenstack 服务器。请检查地址。</value>
   </data>

@@ -143,6 +143,9 @@ public sealed class ConnectionWizardViewModel : ObservableObject, IDisposable
     private IReadOnlyList<string> _models = Array.Empty<string>();
     private string? _selectedModel;
     private bool _deleteLocalChats;
+    private ServerCertificateProblem _certificateProblem;
+    private ServerCertificate? _shownCertificate;
+    private bool _certificateDetailsShown;
 
     /// <param name="options">What the app declares and what the wizard runs with.</param>
     /// <param name="store">Where the app keeps the connection.</param>
@@ -193,6 +196,9 @@ public sealed class ConnectionWizardViewModel : ObservableObject, IDisposable
         BackCommand = new RelayCommand(Back, CanGoBack);
         SubmitServerCommand = new AsyncRelayCommand(Guarded(SubmitServerAsync), () => Is(WizardStep.ServerAddress));
         ChangeServerCommand = new RelayCommand(ChangeServer, CanChangeServer);
+        TrustServerCommand = new AsyncRelayCommand(Guarded(TrustServerAsync), () => Is(WizardStep.CertificateNotTrusted) && CanTrustCertificate);
+        ToggleCertificateDetailsCommand = new RelayCommand(() => CertificateDetailsShown = !CertificateDetailsShown,
+            () => Is(WizardStep.CertificateNotTrusted) && _shownCertificate is not null);
         RetryCommand = new AsyncRelayCommand(Guarded(RetryAsync), CanRetry);
         NewCodeCommand = new AsyncRelayCommand(Guarded(StartPairingAsync), () => Is(WizardStep.Denied, WizardStep.Expired));
         UsePasswordCommand = new RelayCommand(UsePassword,
@@ -298,6 +304,97 @@ public sealed class ConnectionWizardViewModel : ObservableObject, IDisposable
     }
 
     public AddressProblem AddressError { get => _addressError; private set => SetProperty(ref _addressError, value); }
+
+    // The server's certificate (sdk 0.3.6: "Trust this server").
+
+    /// <summary>Why the server's certificate was refused, at <see cref="WizardStep.CertificateNotTrusted"/>.</summary>
+    public ServerCertificateProblem CertificateProblem => _certificateProblem;
+
+    /// <summary>The certificate the server showed, where the SDK saw it: "Show details" draws it.</summary>
+    public ServerCertificate? ShownCertificate => _shownCertificate;
+
+    /// <summary>
+    /// "Trust this server" is offered: the certificate comes from an authority this computer does not know (never a wrong
+    /// name, a time problem or anything else), the machine policy allows it (<c>acceptCertificates</c>), and the app keeps the
+    /// authority (<see cref="IServerCertificateStore"/>) and its sign-in uses it (<see cref="IServerCertificateTrust"/>).
+    /// </summary>
+    public bool CanTrustCertificate => _certificateProblem == ServerCertificateProblem.UnknownAuthority && _shownCertificate is not null
+        && _options.Policy.AcceptCertificates == PolicyAccess.Allowed && _server is IServerCertificateTrust && _store is IServerCertificateStore;
+
+    /// <summary>
+    /// The person trusted an authority for this server before (here, or kept by the app and handed back), and the server now
+    /// shows another one: the certificate changed. The organisation's CA does not count.
+    /// </summary>
+    public bool CertificateChanged =>
+        _serverUrl is { } server && (_server as IServerCertificateTrust)?.TrustedCertificateFor(server) is not null;
+
+    /// <summary>What the certificate step says: the question when it may be trusted, else why not, in plain words.</summary>
+    public string CertificateText
+    {
+        get
+        {
+            var s = _strings();
+            if (CanTrustCertificate)
+            {
+                return (CertificateChanged ? s.WizardCertificateChanged : s.WizardCertificateAsk) + "\n" + s.WizardCertificateCompare;
+            }
+            return _certificateProblem switch
+            {
+                ServerCertificateProblem.NameMismatch => s.WizardCertificateWrongName,
+                ServerCertificateProblem.Expired => s.WizardCertificateExpired,
+                _ => s.WizardCertificateNotTrusted,
+            };
+        }
+    }
+
+    /// <summary>The person asked for the certificate's details.</summary>
+    public bool CertificateDetailsShown
+    {
+        get => _certificateDetailsShown;
+        private set
+        {
+            if (SetProperty(ref _certificateDetailsShown, value))
+            {
+                OnPropertyChanged(nameof(CertificateDetailsButtonText));
+                OnPropertyChanged(nameof(CertificateDetailsVisible));
+            }
+        }
+    }
+
+    /// <summary>The details are drawn: asked for, at the certificate step.</summary>
+    public bool CertificateDetailsVisible => _certificateDetailsShown && _step == WizardStep.CertificateNotTrusted;
+
+    public string CertificateDetailsButtonText =>
+        _certificateDetailsShown ? _strings().WizardCertificateHideDetails : _strings().WizardCertificateShowDetails;
+
+    /// <summary>Whom the certificate names, who issued it, its dates and its SHA-256 fingerprint, one per line.</summary>
+    public string CertificateDetailsText
+    {
+        get
+        {
+            if (_shownCertificate is not { } shown)
+            {
+                return "";
+            }
+            var s = _strings();
+            var lines = new List<string>();
+            if (_serverUrl is { } server)
+            {
+                lines.Add(s.WizardCertificateServer(server.Authority));
+            }
+            lines.Add(s.WizardCertificateIssuedTo(shown.Subject));
+            lines.Add(s.WizardCertificateIssuedBy(shown.Issuer));
+            lines.Add(s.WizardCertificateValid(shown.NotBefore.LocalDateTime, shown.NotAfter.LocalDateTime));
+            lines.Add(s.WizardCertificateFingerprint(shown.Fingerprint));
+            if (shown.AuthorityFingerprint != shown.Fingerprint)
+            {
+                // What the click trusts is the authority that issued it, which may issue other certificates for this server.
+                lines.Add(s.WizardCertificateTrusts(shown.AuthoritySubject));
+                lines.Add(s.WizardCertificateFingerprint(shown.AuthorityFingerprint));
+            }
+            return string.Join("\n", lines);
+        }
+    }
 
     /// <summary>The server being connected (the address as kept: no query, no fragment).</summary>
     public Uri? ServerUrl { get => _serverUrl; private set => SetProperty(ref _serverUrl, value); }
@@ -442,6 +539,9 @@ public sealed class ConnectionWizardViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(SignedInText));
         OnPropertyChanged(nameof(ResultLines));
         OnPropertyChanged(nameof(ConnectedText));
+        OnPropertyChanged(nameof(CertificateText));
+        OnPropertyChanged(nameof(CertificateDetailsButtonText));
+        OnPropertyChanged(nameof(CertificateDetailsText));
     }
 
     /// <summary>Why the typed address was not taken, for the step showing it; null when it was.</summary>
@@ -523,6 +623,7 @@ public sealed class ConnectionWizardViewModel : ObservableObject, IDisposable
             case nameof(Step):
                 base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(AddressErrorText)));
                 base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(WaitingText)));
+                base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(CertificateDetailsVisible)));
                 break;
             case nameof(AddressError):
                 base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(AddressErrorText)));
@@ -559,6 +660,12 @@ public sealed class ConnectionWizardViewModel : ObservableObject, IDisposable
     public IRelayCommand BackCommand { get; }
     public IAsyncRelayCommand SubmitServerCommand { get; }
     public IRelayCommand ChangeServerCommand { get; }
+
+    /// <summary>"Trust this server" (<see cref="CanTrustCertificate"/>).</summary>
+    public IAsyncRelayCommand TrustServerCommand { get; }
+
+    /// <summary>"Show details" / "Hide details" at the certificate step.</summary>
+    public IRelayCommand ToggleCertificateDetailsCommand { get; }
     public IAsyncRelayCommand RetryCommand { get; }
     public IAsyncRelayCommand NewCodeCommand { get; }
     public IRelayCommand UsePasswordCommand { get; }
@@ -741,7 +848,7 @@ public sealed class ConnectionWizardViewModel : ObservableObject, IDisposable
         _options.Policy.Server is { } named && string.Equals(named.GetLeftPart(UriPartial.Path).TrimEnd('/'),
             server.GetLeftPart(UriPartial.Path).TrimEnd('/'), StringComparison.OrdinalIgnoreCase);
 
-    private async Task CheckServerAsync(CancellationTokenSource run)
+    private async Task CheckServerAsync(CancellationTokenSource run, Trusting? trusting = null)
     {
         Go(WizardStep.Checking);
         try
@@ -755,6 +862,7 @@ public sealed class ConnectionWizardViewModel : ObservableObject, IDisposable
         }
         catch (Exception e) when (e is not OperationCanceledException || !run.IsCancellationRequested)
         {
+            trusting?.Undo(); // before the step's texts are read
             await ToUi();
             if (!IsCurrent(run))
             {
@@ -762,7 +870,8 @@ public sealed class ConnectionWizardViewModel : ObservableObject, IDisposable
             }
             switch (e)
             {
-                case ServerCertificateException:
+                case ServerCertificateException certificate:
+                    ShowCertificate(certificate);
                     Go(WizardStep.CertificateNotTrusted);
                     break;
                 case FadenstackUnreachableException:
@@ -782,6 +891,20 @@ public sealed class ConnectionWizardViewModel : ObservableObject, IDisposable
         catch (OperationCanceledException)
         {
             return;
+        }
+        if (trusting is not null)
+        {
+            // The check passed with the authority: the app keeps it now, before the server and the pairing.
+            if (!await StoreAsync(ct => ((IServerCertificateStore)_store).SaveServerCertificateAsync(trusting.Server, trusting.Authority, ct), run))
+            {
+                trusting.Undo();
+                if (IsCurrent(run))
+                {
+                    Go(WizardStep.CertificateNotTrusted);
+                }
+                return;
+            }
+            trusting.Keep();
         }
         Go(WizardStep.ServerAccepted);
         if (!await StoreAsync(ct => _store.SaveServerAsync(_serverUrl!, ct), run))
@@ -1029,6 +1152,79 @@ public sealed class ConnectionWizardViewModel : ObservableObject, IDisposable
         _passwordBusy = busy;
         OnPropertyChanged(nameof(IsBusy));
         Refresh();
+    }
+
+    /// <summary>Keeps what the check said about the certificate, for the certificate step.</summary>
+    private void ShowCertificate(ServerCertificateException refusal)
+    {
+        _certificateProblem = refusal.Problem;
+        _shownCertificate = refusal.Certificate;
+        CertificateDetailsShown = false;
+        OnPropertyChanged(nameof(CertificateProblem));
+        OnPropertyChanged(nameof(ShownCertificate));
+        OnPropertyChanged(nameof(CanTrustCertificate));
+        OnPropertyChanged(nameof(CertificateChanged));
+        OnPropertyChanged(nameof(CertificateText));
+        OnPropertyChanged(nameof(CertificateDetailsText));
+    }
+
+    /// <summary>
+    /// "Trust this server": the app keeps the authority for this server first (when it cannot, the step stays, to try again),
+    /// then the sign-in uses it and the check runs again. Nothing goes into the system's certificate store.
+    /// </summary>
+    private async Task TrustServerAsync()
+    {
+        if (!CanTrustCertificate || _shownCertificate is not { } shown || _serverUrl is not { } server)
+        {
+            return;
+        }
+        var run = NewRun();
+        var trusting = new Trusting((IServerCertificateTrust)_server!, server, shown.Authority);
+        try
+        {
+            await CheckServerAsync(run, trusting);
+        }
+        finally
+        {
+            trusting.Undo(); // nothing once the app kept it
+        }
+    }
+
+    /// <summary>
+    /// An authority being tried for a server: the check runs with it first, the app keeps it after, and the sign-in forgets it
+    /// again if either fails or the run ends.
+    /// </summary>
+    private sealed class Trusting
+    {
+        private readonly IServerCertificateTrust _sign;
+        private readonly byte[]? _before;
+        private bool _settled;
+
+        public Trusting(IServerCertificateTrust sign, Uri server, byte[] authority)
+        {
+            _sign = sign;
+            Server = server;
+            Authority = authority;
+            _before = sign.TrustedCertificateFor(server);
+            sign.Trust(server, authority);
+        }
+
+        public Uri Server { get; }
+
+        public byte[] Authority { get; }
+
+        /// <summary>The app kept it: it stays.</summary>
+        public void Keep() => _settled = true;
+
+        /// <summary>The sign-in uses what it used before.</summary>
+        public void Undo()
+        {
+            if (!_settled)
+            {
+                _settled = true;
+                _sign.Trust(Server, _before);
+            }
+        }
     }
 
     private void ChangeServer()
@@ -1465,6 +1661,7 @@ public sealed class ConnectionWizardViewModel : ObservableObject, IDisposable
         switch (_step)
         {
             case WizardStep.Unreachable:
+            case WizardStep.CertificateNotTrusted:
                 await CheckServerAsync(NewRun());
                 break;
             case WizardStep.StartFailed:
@@ -1486,6 +1683,7 @@ public sealed class ConnectionWizardViewModel : ObservableObject, IDisposable
     {
         WizardStep.Unreachable or WizardStep.PairFailed or WizardStep.OwnFailed or WizardStep.OwnHelp or WizardStep.PasswordError => true,
         WizardStep.StartFailed => _retryAt is null || _clock.Now >= _retryAt,
+        WizardStep.CertificateNotTrusted => _certificateProblem == ServerCertificateProblem.Expired, // a clock put right
         _ => false,
     };
 
@@ -1651,7 +1849,7 @@ public sealed class ConnectionWizardViewModel : ObservableObject, IDisposable
 
     private void Refresh() => Notify(
         ChooseServerCommand, ChooseOwnAiCommand, ChooseDemoCommand, CloseCommand, CancelCommand, BackCommand, SubmitServerCommand,
-        ChangeServerCommand, RetryCommand, NewCodeCommand, UsePasswordCommand, BackToCodeCommand, SignInWithPasswordCommand,
+        ChangeServerCommand, TrustServerCommand, ToggleCertificateDetailsCommand, RetryCommand, NewCodeCommand, UsePasswordCommand, BackToCodeCommand, SignInWithPasswordCommand,
         OpenPairingPageCommand, CopyCodeCommand, AcceptCommand, ServerModeInsteadCommand, SelectPresetCommand, SelectFoundCommand,
         UseEndpointCommand, ConfirmPlainHttpCommand, SubmitKeyCommand, EnterKeyCommand, ShowHelpCommand, ContinueCommand,
         ConnectOrganisationCommand, ChangeEndpointCommand, SignOutCommand, ConfirmSignOutCommand);

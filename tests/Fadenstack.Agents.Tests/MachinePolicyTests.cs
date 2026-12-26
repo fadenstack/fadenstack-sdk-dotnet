@@ -29,10 +29,11 @@ public class MachinePolicyTests
             {"server":"https://ai.example.test","standalone":"allowed","endpoints":["http://localhost:11434","https://llm.example.test/v1"],
              "plainHttp":"forbidden","mcp":["notes-db"],"skills":"allowed","webSearch":"forbidden","timestamping":"off",
              "chatRetention":{"autoDelete":false,"maxAgeDays":30,"maxSessions":100},"contentLogging":"forbidden","auditRetentionDays":90,"supportEmail":"it-help@example.org",
-             "app":{"lanes.browser":"forbidden"},"builtinSkills":"forbidden"}
+             "app":{"lanes.browser":"forbidden"},"builtinSkills":"forbidden","acceptCertificates":"forbidden"}
             """);
 
         Assert.Equal(PolicyAccess.Forbidden, policy.ContentLogging);
+        Assert.Equal(PolicyAccess.Forbidden, policy.AcceptCertificates);
         Assert.Equal(new Uri("https://ai.example.test"), policy.Server);
         Assert.Equal(90, policy.AuditRetentionDays);
         Assert.Equal("it-help@example.org", policy.SupportEmail);
@@ -49,6 +50,20 @@ public class MachinePolicyTests
         Assert.Equal(new ChatRetentionChoice(false, 30, 100), policy.ChatRetention);
         Assert.Equal(MachinePolicy.Keys.OrderBy(k => k), policy.Locked.OrderBy(k => k));
         Assert.Empty(policy.Warnings);
+    }
+
+    [Theory]
+    [InlineData("{}", PolicyAccess.Allowed, 0)]
+    [InlineData("{\"server\":\"https://ai.example.test\"}", PolicyAccess.Allowed, 0)] // IT's server: still the person's choice unless forbidden
+    [InlineData("{\"acceptCertificates\":\"allowed\"}", PolicyAccess.Allowed, 0)]
+    [InlineData("{\"acceptCertificates\":\"forbidden\"}", PolicyAccess.Forbidden, 0)]
+    [InlineData("{\"acceptCertificates\":\"sometimes\"}", PolicyAccess.Forbidden, 1)]
+    public void Trusting_a_server_certificate_in_the_wizard_is_allowed_unless_the_policy_forbids_it(string json, PolicyAccess access, int warnings)
+    {
+        var policy = MachinePolicy.FromJson(json);
+
+        Assert.Equal(access, policy.AcceptCertificates);
+        Assert.Equal(warnings, policy.Warnings.Count);
     }
 
     [Fact]
@@ -311,12 +326,13 @@ public class MachinePolicyTests
         Assert.Equal((PolicyAccess.Forbidden, PolicyAccess.Forbidden, PolicyAccess.Forbidden), (policy.Standalone, policy.PlainHttp, policy.WebSearch));
         Assert.Equal((PolicyRule.Forbidden, PolicyRule.Forbidden), (policy.Mcp, policy.Skills));
         Assert.Equal(PolicyAccess.Forbidden, policy.BuiltinSkills);
+        Assert.Equal(PolicyAccess.Forbidden, policy.AcceptCertificates);
         Assert.Equal(TimestampingPolicy.Off, policy.Timestamping);
         Assert.Equal(ChatRetentionChoice.Default, policy.ChatRetention); // old chats go as by default; the person cannot turn it off
         Assert.False(policy.AllowsEndpoint(new Uri("http://localhost:11434/v1")));
         Assert.Null(policy.Server);
         Assert.Equal(MachinePolicy.Keys.Where(k => k != "server").OrderBy(k => k, StringComparer.Ordinal), policy.Locked.OrderBy(k => k, StringComparer.Ordinal));
-        Assert.Equal(new[] { "The machine policy could not be read: standalone, local MCP, local skills, built-in skills, web search and plain http are forbidden; time-stamps are off." },
+        Assert.Equal(new[] { "The machine policy could not be read: standalone, local MCP, local skills, built-in skills, web search, plain http and trusting a server certificate in the wizard are forbidden; time-stamps are off." },
             policy.Warnings);
     }
 

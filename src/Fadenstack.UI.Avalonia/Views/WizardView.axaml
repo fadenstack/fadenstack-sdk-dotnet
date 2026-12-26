@@ -161,8 +161,9 @@
                         <StackPanel Spacing="8" AutomationProperties.LiveSetting="Assertive">
                             <TextBlock TextWrapping="Wrap" Text="{v:Text WizardUnreachable}"
                                        IsVisible="{Binding Step, Converter={x:Static b:WizardIs.In}, ConverterParameter='Unreachable'}" />
-                            <TextBlock TextWrapping="Wrap" Text="{v:Text WizardCertificateNotTrusted}"
+                            <TextBlock TextWrapping="Wrap" Text="{Binding CertificateText}"
                                        IsVisible="{Binding Step, Converter={x:Static b:WizardIs.In}, ConverterParameter='CertificateNotTrusted'}" />
+                            <SelectableTextBlock TextWrapping="Wrap" Text="{Binding CertificateDetailsText}" IsVisible="{Binding CertificateDetailsVisible}" />
                             <TextBlock TextWrapping="Wrap" Text="{v:Text WizardNotFadenstack}"
                                        IsVisible="{Binding Step, Converter={x:Static b:WizardIs.In}, ConverterParameter='NotFadenstack'}" />
                             <TextBlock TextWrapping="Wrap" Text="{Binding StartFailureText}"
@@ -192,6 +193,10 @@
                         </StackPanel>
                     </DockPanel>
                 </Border>
+                <Button Classes="secondary hide-disabled" Command="{Binding TrustServerCommand}" Content="{v:Text WizardCertificateTrust}"
+                        AutomationProperties.Name="{v:Text WizardCertificateTrust}" />
+                <Button Classes="secondary hide-disabled" Command="{Binding ToggleCertificateDetailsCommand}" Content="{Binding CertificateDetailsButtonText}"
+                        AutomationProperties.Name="{Binding CertificateDetailsButtonText}" />
                 <Button Classes="primary hide-disabled" b:WizardFocus.IsPrimary="True" Command="{Binding RetryCommand}" Content="{v:Text WizardTryAgain}"
                         AutomationProperties.Name="{v:Text WizardTryAgain}" />
                 <Button Classes="primary hide-disabled" b:WizardFocus.IsPrimary="True" Command="{Binding NewCodeCommand}" Content="{v:Text WizardNewCode}"

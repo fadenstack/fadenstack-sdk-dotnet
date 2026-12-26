@@ -1159,6 +1159,48 @@
   <data name="WizardCertificateNotTrusted" xml:space="preserve">
     <value>Este equipo no confía en el certificado del servidor. Consulte con su departamento de TI: el certificado de su organización se configura en el equipo, nunca aquí.</value>
   </data>
+  <data name="WizardCertificateAsk" xml:space="preserve">
+    <value>Este equipo aún no conoce el certificado de este servidor. ¿Confía en este servidor?</value>
+  </data>
+  <data name="WizardCertificateChanged" xml:space="preserve">
+    <value>El certificado de este servidor ha cambiado. ¿Confía en el nuevo?</value>
+  </data>
+  <data name="WizardCertificateWrongName" xml:space="preserve">
+    <value>El certificado del servidor está emitido para otro nombre. Compruebe la dirección que escribió.</value>
+  </data>
+  <data name="WizardCertificateExpired" xml:space="preserve">
+    <value>El certificado del servidor ha caducado, o la fecha y la hora de este equipo no son correctas. Compruebe el reloj y vuelva a intentarlo.</value>
+  </data>
+  <data name="WizardCertificateCompare" xml:space="preserve">
+    <value>Si no está seguro, compare la huella digital con la persona que administra el servidor.</value>
+  </data>
+  <data name="WizardCertificateServer" xml:space="preserve">
+    <value>Servidor: {0}</value>
+  </data>
+  <data name="WizardCertificateTrusts" xml:space="preserve">
+    <value>Así confiará en: {0}</value>
+  </data>
+  <data name="WizardCertificateTrust" xml:space="preserve">
+    <value>Confiar en este servidor</value>
+  </data>
+  <data name="WizardCertificateShowDetails" xml:space="preserve">
+    <value>Mostrar detalles</value>
+  </data>
+  <data name="WizardCertificateHideDetails" xml:space="preserve">
+    <value>Ocultar detalles</value>
+  </data>
+  <data name="WizardCertificateIssuedTo" xml:space="preserve">
+    <value>Emitido para: {0}</value>
+  </data>
+  <data name="WizardCertificateIssuedBy" xml:space="preserve">
+    <value>Emitido por: {0}</value>
+  </data>
+  <data name="WizardCertificateValid" xml:space="preserve">
+    <value>Válido del {0:d} al {1:d}</value>
+  </data>
+  <data name="WizardCertificateFingerprint" xml:space="preserve">
+    <value>Huella digital (SHA-256): {0}</value>
+  </data>
   <data name="WizardNotFadenstack" xml:space="preserve">
     <value>Esta dirección no responde como un servidor de Fadenstack. Compruebe la dirección.</value>
   </data>

@@ -1412,6 +1412,48 @@
   <data name="WizardCertificateNotTrusted" xml:space="preserve">
     <value>The server's certificate is not trusted on this computer. Ask your IT: your organisation's certificate is set up on the computer, never here.</value>
   </data>
+  <data name="WizardCertificateAsk" xml:space="preserve">
+    <value>This computer doesn't know this server's certificate yet. Do you trust this server?</value>
+  </data>
+  <data name="WizardCertificateChanged" xml:space="preserve">
+    <value>This server's certificate has changed. Do you trust the new one?</value>
+  </data>
+  <data name="WizardCertificateWrongName" xml:space="preserve">
+    <value>The server's certificate is made out to a different name. Check the address you typed.</value>
+  </data>
+  <data name="WizardCertificateExpired" xml:space="preserve">
+    <value>The server's certificate has expired, or this computer's date and time are wrong. Check the clock, then try again.</value>
+  </data>
+  <data name="WizardCertificateCompare" xml:space="preserve">
+    <value>If you are not sure, compare the fingerprint with the person who runs the server.</value>
+  </data>
+  <data name="WizardCertificateServer" xml:space="preserve">
+    <value>Server: {0}</value>
+  </data>
+  <data name="WizardCertificateTrusts" xml:space="preserve">
+    <value>Trusting it means trusting: {0}</value>
+  </data>
+  <data name="WizardCertificateTrust" xml:space="preserve">
+    <value>Trust this server</value>
+  </data>
+  <data name="WizardCertificateShowDetails" xml:space="preserve">
+    <value>Show details</value>
+  </data>
+  <data name="WizardCertificateHideDetails" xml:space="preserve">
+    <value>Hide details</value>
+  </data>
+  <data name="WizardCertificateIssuedTo" xml:space="preserve">
+    <value>Issued to: {0}</value>
+  </data>
+  <data name="WizardCertificateIssuedBy" xml:space="preserve">
+    <value>Issued by: {0}</value>
+  </data>
+  <data name="WizardCertificateValid" xml:space="preserve">
+    <value>Valid from {0:d} to {1:d}</value>
+  </data>
+  <data name="WizardCertificateFingerprint" xml:space="preserve">
+    <value>Fingerprint (SHA-256): {0}</value>
+  </data>
   <data name="WizardNotFadenstack" xml:space="preserve">
     <value>This address does not answer like a Fadenstack server. Check the address.</value>
   </data>

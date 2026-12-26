@@ -351,6 +351,42 @@ public interface IServerSignIn
     Task<PairingApproval> SignInWithPasswordAsync(Uri server, string email, string password, CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// A server sign-in that can use an authority the person trusted in the wizard (<see cref="ServerSignIn"/> does; sdk 0.3.6).
+/// Optional: without it the wizard offers no "Trust this server".
+/// </summary>
+public interface IServerCertificateTrust
+{
+    /// <summary>
+    /// The authority the person trusted for <paramref name="server"/> (in the wizard, or kept by the app and handed back with
+    /// <see cref="Trust"/>), or null. Never the organisation's CA.
+    /// </summary>
+    byte[]? TrustedCertificateFor(Uri server);
+
+    /// <summary>
+    /// Uses <paramref name="authority"/> (DER) for <paramref name="server"/> only, from now on: the check, the pairing, the
+    /// password sign-in. Other servers keep the organisation's CA. Null forgets it. Not used while the machine policy forbids
+    /// <c>acceptCertificates</c>.
+    /// </summary>
+    void Trust(Uri server, byte[]? authority);
+}
+
+/// <summary>
+/// The app keeps an authority the person trusted for its server in the wizard (sdk 0.3.6). Optional on
+/// <see cref="IConnectionStore"/>: without it the wizard offers no "Trust this server", as the app would not use it.
+/// </summary>
+public interface IServerCertificateStore
+{
+    /// <summary>
+    /// Keeps <paramref name="authority"/> (DER) as the trusted CA for <paramref name="server"/>, replacing one kept before.
+    /// After a restart the app hands it back with <see cref="IServerCertificateTrust.Trust"/> and passes it as
+    /// <see cref="FadenstackClientOptions.TrustedCaCertificate"/> for that server's connection only: never into the system's
+    /// store, never for another connection (other servers, endpoints, update checks). While the machine policy forbids
+    /// <c>acceptCertificates</c>, the app does not use it. Called once the server check passed with it, before the wizard goes on.
+    /// </summary>
+    Task SaveServerCertificateAsync(Uri server, byte[] authority, CancellationToken cancellationToken);
+}
+
 /// <summary>The endpoint side of path B (<see cref="EndpointChecker"/> over <see cref="EndpointCheck"/>; tests pass a fake).</summary>
 public interface IEndpointChecker
 {
@@ -382,9 +418,10 @@ public sealed record WizardOptions
     public string AppName { get; init; } = "";
 
     /// <summary>
-    /// The app's trusted CA (DER bytes), from the machine policy or the app's settings; never from a click in the wizard. It goes
-    /// to every endpoint the wizard checks and builds (<see cref="ModelEndpoint.TrustedCaCertificate"/>), as the app passes it to
-    /// <see cref="ServerSignIn"/> for the server (F15). The wizard offers no CA trust in its UI.
+    /// The app's trusted CA (DER bytes), from the machine policy or the app's settings. It goes to every endpoint the wizard
+    /// checks and builds (<see cref="ModelEndpoint.TrustedCaCertificate"/>), as the app passes it to <see cref="ServerSignIn"/>
+    /// for the server (F15). The wizard offers no CA choice for an endpoint; for the server it offers "Trust this server"
+    /// when the certificate's authority is unknown (sdk 0.3.6, <see cref="IServerCertificateStore"/>).
     /// </summary>
     public byte[]? TrustedCaCertificate { get; init; }
 

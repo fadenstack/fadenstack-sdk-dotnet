@@ -299,7 +299,13 @@ public sealed class FadenstackTransport : IDisposable
     /// <see cref="FadenstackApiException"/> with the code <c>redirect</c>. A host that passes its own
     /// <see cref="FadenstackClientOptions.HttpClient"/> decides that for itself.
     /// </summary>
-    public static HttpMessageHandler CreateHandler(FadenstackClientOptions options)
+    public static HttpMessageHandler CreateHandler(FadenstackClientOptions options) => CreateHandlerSeeing(options, null);
+
+    /// <summary>
+    /// <see cref="CreateHandler"/>, and <paramref name="refused"/> hears what a refused handshake
+    /// showed (the server check, for the wizard's "Trust this server"). The decision is the same with or without it.
+    /// </summary>
+    internal static HttpClientHandler CreateHandlerSeeing(FadenstackClientOptions options, Action<RefusedCertificate>? refused)
     {
         // No redirect is followed: a 307 or 308 would send the request's body again, to wherever it points (see Redirected).
         var handler = new HttpClientHandler { AllowAutoRedirect = false };
@@ -315,12 +321,19 @@ public sealed class FadenstackTransport : IDisposable
             // (measured). Raised on this handler, for this server: the process default stays the host's.
             handler.MaxConnectionsPerServer = NetFrameworkConnectionsPerServer;
         }
-        if (options.TrustedCaCertificate is { } ca)
+        var authority = options.TrustedCaCertificate is { } ca ? new X509Certificate2(ca) : null;
+        if (authority is not null || refused is not null)
         {
-            var authority = new X509Certificate2(ca);
             // Per connection, never process-wide: the SDK runs inside other people's processes.
             handler.ServerCertificateCustomValidationCallback = (_, certificate, chain, errors) =>
-                errors == System.Net.Security.SslPolicyErrors.None || ChainsTo(certificate, authority, errors);
+            {
+                if (errors == System.Net.Security.SslPolicyErrors.None || (authority is not null && ChainsTo(certificate, authority, errors)))
+                {
+                    return true;
+                }
+                refused?.Invoke(RefusedCertificate.Of(certificate, chain, errors));
+                return false;
+            };
         }
         return handler;
     }
@@ -347,16 +360,65 @@ public sealed class FadenstackTransport : IDisposable
         {
             return false; // a name mismatch is never excused
         }
+        if (!ForServers(certificate))
+        {
+            return false; // a certificate made for something else than a TLS server, as the system's own check refuses it
+        }
+        if (SameBytes(certificate, authority))
+        {
+            // The very certificate that was trusted (a server that sends only its own certificate): pinned, while in date.
+            var now = DateTime.Now;
+            return now >= certificate.NotBefore && now <= certificate.NotAfter;
+        }
         using var chain = new X509Chain();
         chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
         chain.ChainPolicy.VerificationFlags = X509VerificationFlags.AllowUnknownCertificateAuthority;
         chain.ChainPolicy.ExtraStore.Add(authority);
+        chain.ChainPolicy.ApplicationPolicy.Add(new System.Security.Cryptography.Oid("1.3.6.1.5.5.7.3.1")); // every certificate on the way may serve a TLS server
         if (!chain.Build(certificate))
         {
             return false;
         }
         var root = chain.ChainElements[chain.ChainElements.Count - 1].Certificate;
-        return root.Thumbprint == authority.Thumbprint;
+        return SameBytes(root, authority);
+    }
+
+    private static bool SameBytes(X509Certificate2 a, X509Certificate2 b)
+    {
+        var x = a.RawData;
+        var y = b.RawData;
+        if (x.Length != y.Length)
+        {
+            return false;
+        }
+        for (var i = 0; i < x.Length; i++)
+        {
+            if (x[i] != y[i])
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>The certificate may serve TLS: no extended key usage at all, or one that names server authentication or any use.</summary>
+    internal static bool ForServers(X509Certificate2 certificate)
+    {
+        foreach (var extension in certificate.Extensions)
+        {
+            if (extension is X509EnhancedKeyUsageExtension usage)
+            {
+                foreach (var oid in usage.EnhancedKeyUsages)
+                {
+                    if (oid.Value is "1.3.6.1.5.5.7.3.1" or "2.5.29.37.0")
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+        }
+        return true;
     }
 
     private static Uri WithSlash(Uri url) =>

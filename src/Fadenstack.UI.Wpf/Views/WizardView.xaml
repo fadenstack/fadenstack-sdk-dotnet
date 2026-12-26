@@ -176,8 +176,11 @@
                         <StackPanel AutomationProperties.LiveSetting="Assertive">
                             <TextBlock TextWrapping="Wrap" Text="{local:Text WizardUnreachable}"
                                        Visibility="{Binding Step, Converter={x:Static b:WizardIn.Shown}, ConverterParameter='Unreachable'}" />
-                            <TextBlock TextWrapping="Wrap" Text="{local:Text WizardCertificateNotTrusted}"
+                            <TextBlock TextWrapping="Wrap" Text="{Binding CertificateText}"
                                        Visibility="{Binding Step, Converter={x:Static b:WizardIn.Shown}, ConverterParameter='CertificateNotTrusted'}" />
+                            <TextBox Text="{Binding CertificateDetailsText, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent"
+                                     Margin="{StaticResource Fadenstack.Space.Bar}" AutomationProperties.Name="{Binding CertificateDetailsButtonText}"
+                                     Visibility="{Binding CertificateDetailsVisible, Converter={StaticResource Fadenstack.BoolToVisibility}}" />
                             <TextBlock TextWrapping="Wrap" Text="{local:Text WizardNotFadenstack}"
                                        Visibility="{Binding Step, Converter={x:Static b:WizardIn.Shown}, ConverterParameter='NotFadenstack'}" />
                             <TextBlock TextWrapping="Wrap" Text="{Binding StartFailureText}"
@@ -207,6 +210,10 @@
                         </StackPanel>
                     </DockPanel>
                 </Border>
+                <Button Style="{StaticResource Wizard.SecondaryHide}" Margin="{StaticResource Fadenstack.Space.Item}" Command="{Binding TrustServerCommand}"
+                        Content="{local:Text WizardCertificateTrust}" AutomationProperties.Name="{local:Text WizardCertificateTrust}" />
+                <Button Style="{StaticResource Wizard.SecondaryHide}" Margin="{StaticResource Fadenstack.Space.Item}" Command="{Binding ToggleCertificateDetailsCommand}"
+                        Content="{Binding CertificateDetailsButtonText}" AutomationProperties.Name="{Binding CertificateDetailsButtonText}" />
                 <Button Style="{StaticResource Wizard.PrimaryHide}" b:WizardFocus.IsPrimary="True" Margin="{StaticResource Fadenstack.Space.Item}" Command="{Binding RetryCommand}"
                         Content="{local:Text WizardTryAgain}" AutomationProperties.Name="{local:Text WizardTryAgain}" />
                 <Button Style="{StaticResource Wizard.PrimaryHide}" b:WizardFocus.IsPrimary="True" Margin="{StaticResource Fadenstack.Space.Item}" Command="{Binding NewCodeCommand}"

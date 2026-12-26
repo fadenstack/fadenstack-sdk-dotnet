@@ -141,7 +141,7 @@ public sealed record WaitCall(PairingTicket Ticket, IProgress<bool> Progress, Ca
 public sealed record PasswordCall(Uri Server, string Email, string Password);
 
 /// <summary>The server side of path A, scripted. Without a script: the health check passes, a ticket is given, the wait never ends.</summary>
-public sealed class FakeServerSignIn : IServerSignIn
+public sealed class FakeServerSignIn : IServerSignIn, IServerCertificateTrust
 {
     public FakeServerSignIn(Func<DateTimeOffset> now)
     {
@@ -169,9 +169,36 @@ public sealed class FakeServerSignIn : IServerSignIn
 
     public List<PasswordCall> PasswordsTried { get; } = new();
 
+    /// <summary>The authority the person trusted, per server (<see cref="Trust"/>).</summary>
+    public Dictionary<string, byte[]> TrustedAuthorities { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Every call to <see cref="Trust"/>, in order (null: forget).</summary>
+    public List<(Uri Server, byte[]? Authority)> Trusted { get; } = new();
+
+    /// <summary>The authority the person trusted that each check used, in order.</summary>
+    public List<byte[]?> CheckedWith { get; } = new();
+
+    public byte[]? TrustedCertificateFor(Uri server) => TrustedAuthorities.TryGetValue(Key(server), out var authority) ? authority : null;
+
+    public void Trust(Uri server, byte[]? authority)
+    {
+        Trusted.Add((server, authority));
+        if (authority is null)
+        {
+            TrustedAuthorities.Remove(Key(server));
+        }
+        else
+        {
+            TrustedAuthorities[Key(server)] = authority;
+        }
+    }
+
+    private static string Key(Uri server) => server.GetLeftPart(UriPartial.Path).TrimEnd('/');
+
     public Task CheckAsync(Uri server, CancellationToken cancellationToken)
     {
         Checked.Add(server);
+        CheckedWith.Add(TrustedCertificateFor(server));
         return Check.Next(cancellationToken);
     }
 
@@ -256,9 +283,15 @@ public sealed class FakeEndpointChecker : IEndpointChecker
     }
 }
 
-public sealed class FakeConnectionStore : IConnectionStore
+public sealed class FakeConnectionStore : IConnectionStore, IServerCertificateStore
 {
     public List<Uri> Servers { get; } = new();
+
+    /// <summary>Every authority kept for a server ("Trust this server"), in order.</summary>
+    public List<(Uri Server, byte[] Authority)> Certificates { get; } = new();
+
+    public Task SaveServerCertificateAsync(Uri server, byte[] authority, CancellationToken cancellationToken) =>
+        Keep(() => Certificates.Add((server, authority)));
 
     public List<ConnectionResult> Saved { get; } = new();
 

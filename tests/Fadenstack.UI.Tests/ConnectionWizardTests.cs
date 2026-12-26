@@ -1442,6 +1442,13 @@ public class ConnectionWizardTests
     [InlineData("https://ai.example.test/faden/#section", "https://ai.example.test/faden/")]
     [InlineData("https://ai.example.test:8443/?token=abc#frag", "https://ai.example.test:8443/")]
     [InlineData("ai.example.test", "https://ai.example.test/")]
+    [InlineData("10.88.10.242", "https://10.88.10.242/")]
+    [InlineData("10.88.10.242:8443", "https://10.88.10.242:8443/")]
+    [InlineData("https://10.88.10.242", "https://10.88.10.242/")]
+    [InlineData("https://10.88.10.242/", "https://10.88.10.242/")]
+    [InlineData("fadenlab", "https://fadenlab/")]
+    [InlineData("fadenlab.local", "https://fadenlab.local/")]
+    [InlineData("[fd00::242]", "https://[fd00::242]/")]
     [InlineData("ai.example.test:8443/faden", "https://ai.example.test:8443/faden")]
     [InlineData("  https://ai.example.test  ", "https://ai.example.test/")]
     [InlineData("http://localhost:8000", "http://localhost:8000/")]
@@ -2122,7 +2129,7 @@ public class ConnectionWizardTests
     }
 
     [Fact]
-    public void The_checked_endpoint_and_the_result_carry_the_apps_CA_and_the_wizard_offers_no_CA_choice()
+    public void The_checked_endpoint_and_the_result_carry_the_apps_CA_and_the_wizard_offers_no_CA_choice_for_it()
     {
         var ca = new byte[] { 0x30, 0x82, 0x01, 0x0A, 0x42 };
         using var rig = OwnPick(o => o with { TrustedCaCertificate = ca });
@@ -2134,9 +2141,10 @@ public class ConnectionWizardTests
         Assert.All(rig.Checker.Checked, e => Assert.Same(ca, e.TrustedCaCertificate));
         Assert.NotEmpty(rig.Checker.Checked);
         Assert.Same(ca, Assert.Single(rig.Store.Saved).Endpoint!.TrustedCaCertificate);
-        // No property of the view model takes or shows a certificate: the CA comes from the app only.
-        Assert.DoesNotContain(typeof(ConnectionWizardViewModel).GetProperties(),
-            p => p.Name.Contains("Certificate", StringComparison.OrdinalIgnoreCase) || p.Name.Contains("Trust", StringComparison.OrdinalIgnoreCase));
+        // An endpoint's CA comes from the app only: "Trust this server" belongs to the server's check, never to path B.
+        Assert.False(rig.Wizard.CanTrustCertificate);
+        WizardRig.Unavailable(rig.Wizard.TrustServerCommand);
+        Assert.Empty(rig.Store.Certificates);
     }
 
     [Fact]

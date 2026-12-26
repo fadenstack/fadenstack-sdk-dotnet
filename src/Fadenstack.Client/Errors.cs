@@ -201,16 +201,16 @@ public class FadenstackUnreachableException : FadenstackException
 
     /// <summary>
     /// The typed error for a request that got no answer: <see cref="ServerCertificateException"/> when TLS refused the
-    /// server's certificate, else unreachable with <paramref name="message"/>.
+    /// server's certificate (with what the handshake showed, when <paramref name="seen"/> has it), else unreachable with
+    /// <paramref name="message"/>.
     /// </summary>
-    internal static FadenstackException Of(Exception error, string message)
+    internal static FadenstackException Of(Exception error, string message, RefusedCertificate? seen = null)
     {
         for (var inner = error; inner is not null; inner = inner.InnerException)
         {
             if (inner is System.Security.Authentication.AuthenticationException)
             {
-                return new ServerCertificateException(
-                    "The server's certificate is not trusted (an unknown CA, a name that does not match, or expired). Ask IT: a CA of your own comes from the machine policy or the app's settings.", error);
+                return ServerCertificateException.Of(seen, error);
             }
         }
         return new FadenstackUnreachableException(message, error);
@@ -219,13 +219,44 @@ public class FadenstackUnreachableException : FadenstackException
 
 /// <summary>
 /// The server's certificate is not trusted (an unknown CA, a name that does not match, expired). A CA of one's own is
-/// trusted through the connection's settings or the machine policy, never by a click (ASVS 5.0 V12).
+/// trusted through the connection's settings or the machine policy. Since sdk 0.3.6 the person may also trust an unknown
+/// authority for one server in the wizard (<see cref="Problem"/> <see cref="ServerCertificateProblem.UnknownAuthority"/>, the
+/// machine policy's <c>acceptCertificates</c>); a wrong name, a time problem or anything else is never settled by a click.
 /// </summary>
 public sealed class ServerCertificateException : FadenstackException
 {
+    private const string Generic =
+        "The server's certificate is not trusted (an unknown CA, a name that does not match, or expired). Ask IT: a CA of your own comes from the machine policy or the app's settings.";
+
     public ServerCertificateException(string message, Exception? inner = null) : base(message, inner)
     {
     }
+
+    public ServerCertificateException(string message, ServerCertificateProblem problem, ServerCertificate? certificate,
+        Exception? inner = null) : base(message, inner)
+    {
+        Problem = problem;
+        Certificate = certificate;
+    }
+
+    /// <summary>Why the certificate was refused; <see cref="ServerCertificateProblem.Unexamined"/> where the SDK did not look.</summary>
+    public ServerCertificateProblem Problem { get; }
+
+    /// <summary>The certificate the server showed, where the SDK saw it (the server check with its own client).</summary>
+    public ServerCertificate? Certificate { get; }
+
+    internal static ServerCertificateException Of(RefusedCertificate? seen, Exception inner) => seen?.Problem switch
+    {
+        ServerCertificateProblem.UnknownAuthority => new ServerCertificateException(
+            "The server's certificate comes from an authority this computer does not know. A connection wizard may offer to trust it for this server where the machine policy allows it; otherwise IT gives the organisation's CA.",
+            seen.Problem, seen.Certificate, inner),
+        ServerCertificateProblem.NameMismatch => new ServerCertificateException(
+            "The server's certificate is for another name than this address.", seen.Problem, seen.Certificate, inner),
+        ServerCertificateProblem.Expired => new ServerCertificateException(
+            "The server's certificate has expired or is not valid yet, or this computer's clock is wrong.", seen.Problem, seen.Certificate, inner),
+        ServerCertificateProblem.Refused => new ServerCertificateException(Generic, seen.Problem, seen.Certificate, inner),
+        _ => new ServerCertificateException(Generic, inner),
+    };
 }
 
 /// <summary>

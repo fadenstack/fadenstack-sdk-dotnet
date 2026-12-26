@@ -13,14 +13,15 @@ namespace Fadenstack.UI.Wizard;
 /// (<see cref="PasswordLogin"/>, then <see cref="AgentTokenProvider.SignInAsync"/> per agent). Tokens go to the token store;
 /// the pairing code stays inside the SDK's start object; the password is passed once and kept nowhere.
 /// </summary>
-public sealed class ServerSignIn : IServerSignIn
+public sealed class ServerSignIn : IServerSignIn, IServerCertificateTrust
 {
     private readonly ITokenStore _store;
     private readonly IReadOnlyList<string> _agents;
     private readonly string _deviceLabel;
     private readonly PairingClient _client;
     private readonly MachinePolicy _policy;
-    private readonly byte[]? _trustedCa;
+    private readonly byte[]? _ca;
+    private volatile TrustedServer? _trusted;
     private readonly Func<Uri, HttpClient>? _http;
 
     /// <param name="store">The token store the app's <see cref="AgentTokenProvider"/>s use.</param>
@@ -28,7 +29,10 @@ public sealed class ServerSignIn : IServerSignIn
     /// <param name="deviceLabel">Names the sign-in in the person's list, e.g. "Word assistant on WORKSTATION-01".</param>
     /// <param name="client">What the app says about itself on the approval page.</param>
     /// <param name="policy">The machine policy: plain http goes only to its own http server (or this machine).</param>
-    /// <param name="trustedCaCertificate">The organisation's CA, from the policy or the app's settings; never from the wizard.</param>
+    /// <param name="trustedCaCertificate">
+    /// The organisation's CA (the policy, the app's settings). An authority the person trusted for one server goes to
+    /// <see cref="Trust"/> instead.
+    /// </param>
     /// <param name="http">A client per server (tests, a host's proxy); the SDK's transport, which follows no redirect, when null.</param>
     public ServerSignIn(ITokenStore store, IReadOnlyList<string> agents, string deviceLabel, PairingClient client,
         MachinePolicy? policy = null, byte[]? trustedCaCertificate = null, Func<Uri, HttpClient>? http = null)
@@ -42,8 +46,56 @@ public sealed class ServerSignIn : IServerSignIn
         _deviceLabel = deviceLabel ?? "";
         _client = client ?? throw new ArgumentNullException(nameof(client));
         _policy = policy ?? MachinePolicy.None;
-        _trustedCa = trustedCaCertificate;
+        _ca = trustedCaCertificate;
         _http = http;
+    }
+
+    /// <inheritdoc />
+    public byte[]? TrustedCertificateFor(Uri server)
+    {
+        if (server is null)
+        {
+            throw new ArgumentNullException(nameof(server));
+        }
+        return _trusted is { } trusted && Same(trusted.Server, server) ? (byte[])trusted.Authority.Clone() : null;
+    }
+
+    /// <inheritdoc />
+    public void Trust(Uri server, byte[]? authority)
+    {
+        if (server is null)
+        {
+            throw new ArgumentNullException(nameof(server));
+        }
+        if (authority is not null)
+        {
+            _trusted = new TrustedServer(server, (byte[])authority.Clone());
+        }
+        else if (_trusted is { } trusted && Same(trusted.Server, server))
+        {
+            _trusted = null;
+        }
+    }
+
+    /// <summary>
+    /// The CA for <paramref name="server"/>: the authority the person trusted for that server while the machine policy allows
+    /// it, else the organisation's.
+    /// </summary>
+    internal byte[]? CaFor(Uri server) =>
+        _trusted is { } trusted && Same(trusted.Server, server) && _policy.AcceptCertificates == PolicyAccess.Allowed
+            ? trusted.Authority : _ca;
+
+    private sealed class TrustedServer
+    {
+        public TrustedServer(Uri server, byte[] authority)
+        {
+            Server = server;
+            Authority = authority;
+        }
+
+        public Uri Server { get; }
+
+        public byte[] Authority { get; }
     }
 
     /// <summary>Plain http only to the server the machine policy names (or this machine, which the SDK allows anyway).</summary>
@@ -56,11 +108,11 @@ public sealed class ServerSignIn : IServerSignIn
     private HttpClient Http(Uri server) =>
         _http?.Invoke(server) ?? new HttpClient(FadenstackTransport.CreateHandler(new FadenstackClientOptions
         {
-            ServerUrl = server, AllowInsecureHttp = true, TrustedCaCertificate = _trustedCa,
+            ServerUrl = server, AllowInsecureHttp = true, TrustedCaCertificate = CaFor(server),
         }));
 
     public Task CheckAsync(Uri server, CancellationToken cancellationToken) =>
-        ServerCheck.CheckAsync(server, _http?.Invoke(server), AllowsHttp(server), _trustedCa, cancellationToken);
+        ServerCheck.CheckAsync(server, _http?.Invoke(server), AllowsHttp(server), CaFor(server), cancellationToken);
 
     public async Task<PairingTicket> StartAsync(Uri server, CancellationToken cancellationToken)
     {
@@ -120,7 +172,7 @@ public sealed class ServerSignIn : IServerSignIn
         foreach (var agent in _agents)
         {
             var provider = new AgentTokenProvider(server, agent, _store, http, allowInsecureHttp: AllowsHttp(server),
-                trustedCaCertificate: _trustedCa);
+                trustedCaCertificate: CaFor(server));
             try
             {
                 var tokens = await provider.SignInAsync(loginToken, _deviceLabel, cancellationToken).ConfigureAwait(false);

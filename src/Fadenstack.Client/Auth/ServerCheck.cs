@@ -17,14 +17,18 @@ public static class ServerCheck
 
     /// <summary>
     /// Checks <paramref name="server"/>. Typed failures: plain http to another machine (<see cref="FadenstackHttpsRequiredException"/>),
-    /// no answer (<see cref="FadenstackUnreachableException"/>), a certificate that is not trusted (<see cref="ServerCertificateException"/>),
+    /// no answer (<see cref="FadenstackUnreachableException"/>), a certificate that is not trusted (<see cref="ServerCertificateException"/>,
+    /// with its <see cref="ServerCertificateException.Problem"/> and the certificate when the check uses its own client),
     /// and an answer that is not the platform's, a redirect too (<see cref="FadenstackApiException"/> with code
     /// <c>not_fadenstack</c> or <c>redirect</c>).
     /// </summary>
     /// <param name="server">The server's address (where <c>/api</c> is).</param>
     /// <param name="http">The client to use (tests, a host's proxy); one that follows no redirect when not given.</param>
     /// <param name="allowInsecureHttp">Allow plain http to another machine (a machine policy's http server, a development server).</param>
-    /// <param name="trustedCaCertificate">A CA of the organisation's own, from the machine policy or the app's settings; never from a click.</param>
+    /// <param name="trustedCaCertificate">
+    /// A CA of the organisation's own (the machine policy, the app's settings), or the authority the person trusted for this
+    /// server in the wizard (sdk 0.3.6).
+    /// </param>
     /// <param name="cancellationToken">Cancels the check.</param>
     public static async Task CheckAsync(Uri server, HttpClient? http = null, bool allowInsecureHttp = false,
         byte[]? trustedCaCertificate = null, CancellationToken cancellationToken = default)
@@ -39,10 +43,11 @@ public static class ServerCheck
         }
         var url = new Uri(new Uri(server.AbsoluteUri.TrimEnd('/') + "/"), "api/health");
         var own = http is null;
-        http ??= new HttpClient(FadenstackTransport.CreateHandler(new FadenstackClientOptions
+        RefusedCertificate? seen = null;
+        http ??= new HttpClient(FadenstackTransport.CreateHandlerSeeing(new FadenstackClientOptions
         {
             ServerUrl = server, AllowInsecureHttp = true, TrustedCaCertificate = trustedCaCertificate,
-        }));
+        }, r => Volatile.Write(ref seen, r)));
         try
         {
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -62,7 +67,7 @@ public static class ServerCheck
             }
             catch (HttpRequestException e)
             {
-                throw FadenstackUnreachableException.Of(e, $"The server could not be reached: {e.Message}");
+                throw FadenstackUnreachableException.Of(e, $"The server could not be reached: {e.Message}", Volatile.Read(ref seen));
             }
             using (response)
             {

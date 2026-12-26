@@ -1322,6 +1322,48 @@ public sealed class UiStrings
     /// <summary>WizardCertificateNotTrusted</summary>
     public string WizardCertificateNotTrusted => Text();
 
+    /// <summary>"This computer doesn't know this server's certificate yet. Do you trust this server?"</summary>
+    public string WizardCertificateAsk => Text();
+
+    /// <summary>"This server's certificate has changed. Do you trust the new one?"</summary>
+    public string WizardCertificateChanged => Text();
+
+    /// <summary>"The server's certificate is made out to a different name. Check the address you typed."</summary>
+    public string WizardCertificateWrongName => Text();
+
+    /// <summary>"The server's certificate has expired, or this computer's date and time are wrong. Check the clock, then try again."</summary>
+    public string WizardCertificateExpired => Text();
+
+    /// <summary>"If you are not sure, compare the fingerprint with the person who runs the server."</summary>
+    public string WizardCertificateCompare => Text();
+
+    /// <summary>"Server: {0}"</summary>
+    public string WizardCertificateServer(string server) => Fill(server);
+
+    /// <summary>"Trusting it means trusting: {0}" (the authority that issued it)</summary>
+    public string WizardCertificateTrusts(string authority) => Fill(authority);
+
+    /// <summary>"Trust this server"</summary>
+    public string WizardCertificateTrust => Text();
+
+    /// <summary>"Show details"</summary>
+    public string WizardCertificateShowDetails => Text();
+
+    /// <summary>"Hide details"</summary>
+    public string WizardCertificateHideDetails => Text();
+
+    /// <summary>"Issued to: {0}"</summary>
+    public string WizardCertificateIssuedTo(string subject) => Fill(subject);
+
+    /// <summary>"Issued by: {0}"</summary>
+    public string WizardCertificateIssuedBy(string issuer) => Fill(issuer);
+
+    /// <summary>"Valid from {0:d} to {1:d}"</summary>
+    public string WizardCertificateValid(DateTime from, DateTime to) => Fill2(from, to);
+
+    /// <summary>"Fingerprint (SHA-256): {0}"</summary>
+    public string WizardCertificateFingerprint(string fingerprint) => Fill(fingerprint);
+
     /// <summary>"This address does not answer like a Fadenstack server. Check the address."</summary>
     public string WizardNotFadenstack => Text();
 

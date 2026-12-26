@@ -65,7 +65,7 @@ public sealed record MachinePolicy
 {
     /// <summary>The known keys, as a policy file names them (declared first: the policies below read it).</summary>
     public static IReadOnlyList<string> Keys { get; } =
-        ["server", "standalone", "endpoints", "plainHttp", "mcp", "skills", "webSearch", "timestamping", "chatRetention", "contentLogging", "auditRetentionDays", "supportEmail", "app", "builtinSkills"];
+        ["server", "standalone", "endpoints", "plainHttp", "mcp", "skills", "webSearch", "timestamping", "chatRetention", "contentLogging", "auditRetentionDays", "supportEmail", "app", "builtinSkills", "acceptCertificates"];
 
     /// <summary>No policy at all: everything the person may choose stays theirs.</summary>
     public static MachinePolicy None { get; } = new();
@@ -89,6 +89,16 @@ public sealed record MachinePolicy
 
     /// <summary>Plain http in the local network (D3's opt-in): forbidden here removes the opt-in. Loopback stays.</summary>
     public PolicyAccess PlainHttp { get; init; } = PolicyAccess.Allowed;
+
+    /// <summary>
+    /// The wizard's "Trust this server" (<c>acceptCertificates</c>, sdk 0.3.6): the person may trust a server certificate from
+    /// an authority this computer does not know, for that one server. Allowed when the policy does not say; <c>"forbidden"</c>
+    /// leaves only the CA IT sets up, and so does a value the SDK does not know or a policy that cannot be read.
+    /// Allowed also where the policy names a server, unlike what a person adds on their own (R3-8): the owner's decision of
+    /// 26 Dec 2026 puts the person's way in first, and IT that wants only its CA says so here. While forbidden, an authority
+    /// trusted earlier is not used either (<c>ServerSignIn</c> ignores it; the app does not pass it on).
+    /// </summary>
+    public PolicyAccess AcceptCertificates { get; init; } = PolicyAccess.Allowed;
 
     /// <summary>Local MCP servers: allowed, forbidden, or the listed sources only.</summary>
     public PolicyRule Mcp { get; init; } = PolicyRule.Allowed;
@@ -365,14 +375,14 @@ public sealed record MachinePolicy
     /// <summary>An administrator's policy the SDK cannot read: fail closed, as for an unknown value.</summary>
     private static MachinePolicy Closed(string why) => new()
     {
-        Standalone = PolicyAccess.Forbidden, PlainHttp = PolicyAccess.Forbidden, Mcp = PolicyRule.Forbidden,
+        Standalone = PolicyAccess.Forbidden, PlainHttp = PolicyAccess.Forbidden, AcceptCertificates = PolicyAccess.Forbidden, Mcp = PolicyRule.Forbidden,
         Skills = PolicyRule.Forbidden, WebSearch = PolicyAccess.Forbidden, BuiltinSkills = PolicyAccess.Forbidden, Timestamping = TimestampingPolicy.Off,
         ContentLogging = PolicyAccess.Forbidden,
         ChatRetention = ChatRetentionChoice.Default, // old chats are deleted as by default; the person cannot turn it off
         AuditRetentionDays = Audit.AuditRetention.DefaultDays,
         AppClosed = true, // the app's own keys read as forbidden: its browser lane and screen reading stay off
         Locked = Keys.Where(k => k != "server").ToList(),
-        Warnings = [why + ": standalone, local MCP, local skills, built-in skills, web search and plain http are forbidden; time-stamps are off."],
+        Warnings = [why + ": standalone, local MCP, local skills, built-in skills, web search, plain http and trusting a server certificate in the wizard are forbidden; time-stamps are off."],
     };
 
     public static MachinePolicy From(JsonElement root)
@@ -421,6 +431,7 @@ public sealed record MachinePolicy
             Standalone = Access(values, "standalone", byDefault, warnings),
             Endpoints = values.TryGetValue("endpoints", out var e) ? Strings(e, "endpoints", warnings) : null,
             PlainHttp = Access(values, "plainHttp", PolicyAccess.Allowed, warnings),
+            AcceptCertificates = Access(values, "acceptCertificates", PolicyAccess.Allowed, warnings),
             Mcp = Rule(values, "mcp", byDefaultRule, warnings),
             Skills = Rule(values, "skills", byDefaultRule, warnings),
             WebSearch = Access(values, "webSearch", byDefault, warnings),
