@@ -92,11 +92,11 @@ public sealed record MachinePolicy
 
     /// <summary>
     /// The wizard's "Trust this server" (<c>acceptCertificates</c>, sdk 0.3.6): the person may trust a server certificate from
-    /// an authority this computer does not know, for that one server. Allowed when the policy does not say; <c>"forbidden"</c>
-    /// leaves only the CA IT sets up, and so does a value the SDK does not know or a policy that cannot be read.
-    /// Allowed also where the policy names a server, unlike what a person adds on their own (R3-8): the owner's decision of
-    /// 26 Dec 2026 puts the person's way in first, and IT that wants only its CA says so here. While forbidden, an authority
-    /// trusted earlier is not used either (<c>ServerSignIn</c> ignores it; the app does not pass it on).
+    /// an authority this computer does not know, for that one server. Allowed when the policy does not say; forbidden by
+    /// default where it names a server, like what a person adds on their own (R3-8; the owner's decision of 26 Dec 2026), so
+    /// IT's CA counts there unless IT allows the step. <c>"forbidden"</c> leaves only the CA IT sets up, and so does a value
+    /// the SDK does not know or a policy that cannot be read. While forbidden, an authority trusted earlier is not used either
+    /// (<c>ServerSignIn</c> ignores it; the app does not pass it on).
     /// </summary>
     public PolicyAccess AcceptCertificates { get; init; } = PolicyAccess.Allowed;
 
@@ -431,7 +431,7 @@ public sealed record MachinePolicy
             Standalone = Access(values, "standalone", byDefault, warnings),
             Endpoints = values.TryGetValue("endpoints", out var e) ? Strings(e, "endpoints", warnings) : null,
             PlainHttp = Access(values, "plainHttp", PolicyAccess.Allowed, warnings),
-            AcceptCertificates = Access(values, "acceptCertificates", PolicyAccess.Allowed, warnings),
+            AcceptCertificates = Access(values, "acceptCertificates", byDefault, warnings),
             Mcp = Rule(values, "mcp", byDefaultRule, warnings),
             Skills = Rule(values, "skills", byDefaultRule, warnings),
             WebSearch = Access(values, "webSearch", byDefault, warnings),

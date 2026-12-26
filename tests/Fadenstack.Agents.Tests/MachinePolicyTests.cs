@@ -54,7 +54,8 @@ public class MachinePolicyTests
 
     [Theory]
     [InlineData("{}", PolicyAccess.Allowed, 0)]
-    [InlineData("{\"server\":\"https://ai.example.test\"}", PolicyAccess.Allowed, 0)] // IT's server: still the person's choice unless forbidden
+    [InlineData("{\"server\":\"https://ai.example.test\"}", PolicyAccess.Forbidden, 0)] // IT's server: its CA counts unless IT allows the step
+    [InlineData("{\"server\":\"https://ai.example.test\",\"acceptCertificates\":\"allowed\"}", PolicyAccess.Allowed, 0)]
     [InlineData("{\"acceptCertificates\":\"allowed\"}", PolicyAccess.Allowed, 0)]
     [InlineData("{\"acceptCertificates\":\"forbidden\"}", PolicyAccess.Forbidden, 0)]
     [InlineData("{\"acceptCertificates\":\"sometimes\"}", PolicyAccess.Forbidden, 1)]
