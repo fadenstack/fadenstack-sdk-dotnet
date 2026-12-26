@@ -290,6 +290,13 @@ public sealed class FadenstackTransport : IDisposable
             var json = body is JsonElement element ? element.GetRawText() : JsonSerializer.Serialize(body, FadenstackJson.Options);
             request.Content = new StringContent(json, Encoding.UTF8, "application/json");
         }
+        else if (method != HttpMethod.Get && method != HttpMethod.Head)
+        {
+            // A write gets content even with no body: an empty one (Content-Length: 0, no Content-Type). Without any,
+            // SocketsHttpHandler sends a DELETE or POST again when the server closes a reused connection before it
+            // answers: a write without a body went out up to four times on .NET 10.
+            request.Content = new ByteArrayContent(Array.Empty<byte>());
+        }
         return request;
     }
 
