@@ -12,7 +12,7 @@ namespace Fadenstack.Agents.Sessions;
 /// model reads back an earlier tool result of this conversation, or a part of it, that the history now carries only as a preview or
 /// cut, and with <c>find</c> and no id it searches the whole conversation, the turns left out of the history included. It reads only
 /// the transcript of the session the call belongs to, and only what the history itself may carry (<see cref="ContextBuilder.Inclusion"/>):
-/// never another conversation, a host command's result or a refused turn (OWASP ASVS 5.0 V8, authorization at the object level). A read
+/// never another conversation, a host command's result, a refused turn or the tool results of a stopped or failed turn (OWASP ASVS 5.0 V8, authorization at the object level). A read
 /// on the device, with no approval; a Fadenstack gateway takes the name as the SDK's own read tool (core 0.7.2).
 /// </summary>
 internal static class ReadResult

@@ -100,7 +100,7 @@ public class HistoryPictureTests
     }
 
     [Fact]
-    public void Are_left_out_with_a_turn_the_app_closed_on_unless_it_is_the_one_running()
+    public void Stay_with_a_turn_the_app_closed_on_but_its_tool_call_goes_unless_it_is_the_one_running()
     {
         var cut = new[]
         {
@@ -110,20 +110,24 @@ public class HistoryPictureTests
         var running = new ContextBuilder().Build(cut);
         Assert.Equal(new[] { ChatRole.User, ChatRole.Assistant }, running.Select(m => m.Role));
 
-        // The app closed before the tool's result: the next request carries no call without its result.
+        // The app closed before the tool's result: the next request carries no call without its result, and the question stays with its note.
         var later = new ContextBuilder().Build(cut.Append(Entry(EntryTypes.UserMessage, "t2", new { text = "again" })).ToList());
-        Assert.Equal(new[] { "text:again" }, Parts(Assert.Single(later)));
+        var user = Assert.Single(later);
+        Assert.Equal(new[] { Picture(1) }, SentPictures(later));
+        Assert.Equal("text:\n\n" + ContextBuilder.StoppedNote + "\n\nagain", Parts(user).Last());
     }
 
     [Fact]
-    public void Are_left_out_of_a_message_whose_turn_failed_with_the_rest_of_it()
+    public void Stay_with_a_message_whose_turn_was_stopped_and_the_note_comes_after_them()
     {
         var entries = new[]
         {
             Entry(EntryTypes.UserMessage, "t1", new { text = "broken", attachments = new[] { new { title = "P", content = Picture(1), media_type = "image/png" } } }),
-            Entry(EntryTypes.TurnEnd, "t1", new { }, TurnStatus.Error),
+            Entry(EntryTypes.TurnEnd, "t1", new { }, TurnStatus.Cancelled),
         }.Concat(Turn("t2", "next")).ToList();
-        Assert.All(new ContextBuilder().Build(entries), m => Assert.All(m.Contents, c => Assert.IsType<TextContent>(c)));
+        var history = new ContextBuilder().Build(entries);
+        Assert.Equal(new[] { Picture(1) }, SentPictures(history));
+        Assert.Contains("text:\n\n" + ContextBuilder.StoppedNote + "\n\nnext", Parts(history[0]));
     }
 
     [Fact]

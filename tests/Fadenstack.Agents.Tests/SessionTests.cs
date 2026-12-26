@@ -97,7 +97,12 @@ public class SessionTests : IDisposable
 
         var history = new ContextBuilder().Build(entries);
 
-        Assert.Equal(new[] { ("user", "q1"), ("assistant", "a1"), ("user", "q3\n\nq6") },
+        Assert.Equal(new[]
+            {
+                ("user", "q1"), ("assistant", "a1"),
+                ("user", "q3\n\nstopped\n\n" + ContextBuilder.StoppedNote), ("assistant", "partial"),
+                ("user", "q6"),
+            },
             history.Select(m => (m.Role.Value, m.Text)));
     }
 
