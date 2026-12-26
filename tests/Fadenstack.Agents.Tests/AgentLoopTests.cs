@@ -537,7 +537,8 @@ public class AgentLoopTests
         }
         Assert.Equal(TurnStatus.Cancelled, session.Transcript.Last(e => e.Type == EntryTypes.TurnEnd).Status);
         await session.SendAsync("Hi");
-        Assert.Equal("Hi", Messages(gateway.ChatRequests[1]).Single().GetProperty("content").GetString());
+        // The stopped turn's question stays, with the note for the model; its tool call (no result) goes, so the two questions are one message.
+        Assert.Equal("Comment.\n\n" + ContextBuilder.StoppedNote + "\n\nHi", Messages(gateway.ChatRequests[1]).Single().GetProperty("content").GetString());
     }
 
     [Fact]

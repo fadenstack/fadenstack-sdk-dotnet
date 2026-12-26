@@ -49,8 +49,9 @@ public sealed record ContextBuild(IList<ChatMessage> Messages, int TurnsDropped,
 
 /// <summary>
 /// Builds a request's history from the transcript, with the session rule applied on the device:
-/// a refused prompt, a failed or cancelled turn is left out whole, as is an older turn without an end (the app closed
-/// while it ran); of a refused answer only the question stays; consecutive user messages are merged; and the oldest
+/// a refused prompt is left out whole; of a refused answer only the question stays; of a cancelled turn (also an older turn
+/// without an end: the app closed while it ran) and of a failed one the question and the answer's text stay, with a note on the
+/// question for the model, and every tool call and result of that turn goes; consecutive user messages are merged; and the oldest
 /// turns go when the history passes the budget.
 /// Pictures the user attached go with the newest messages only (<see cref="MaxHistoryPictures"/>).
 /// </summary>
@@ -567,6 +568,15 @@ public sealed partial class ContextBuilder
         : $"[Note from the app, not from the person: the first {turns.ToString(CultureInfo.InvariantCulture)} turns of this conversation are not included here.")
         + " If this question needs them, read the source again or tell the person that you no longer have that part. Do not guess, and do not say that something was never given.]";
 
+    /// <summary>
+    /// The note at the end of the question of a cancelled turn (the person pressed Stop, or the app closed while it ran): for the model
+    /// only, in English. The turn's tool calls and results are not in the history, so the model must not rely on them. TS: <c>STOPPED_NOTE</c>.
+    /// </summary>
+    public const string StoppedNote = "The person stopped your answer to this message before it finished; its tool calls and results are not kept.";
+
+    /// <summary>The note at the end of the question of a failed turn, as <see cref="StoppedNote"/>. TS: <c>FAILED_NOTE</c>.</summary>
+    public const string FailedNote = "Your answer to this message failed before it finished; its tool calls and results are not kept.";
+
     /// <summary>A tool result's text cut to <paramref name="tokens"/>, with the footer that says where and how to read on with read_result (part B).</summary>
     internal static string CutResultReadBack(string text, long tokens, string callId)
     {
@@ -660,10 +670,68 @@ public sealed partial class ContextBuilder
 
     /// <summary>
     /// The session rule as a test of one entry: what of the transcript may reach the model at all. A host command's turn is left out
-    /// whole, as are a refused prompt, a failed or cancelled turn and an older turn without an end; of a refused answer only the question
-    /// stays. The history and <c>read_result</c> both follow it, so a read-back never reaches what the history never carried.
+    /// whole, as is a refused prompt; of a refused answer only the question stays; of a cancelled turn (also an older turn without an
+    /// end) and of a failed one only the question and the answer's text stay (the tool calls in an answer are taken off in
+    /// <see cref="Turns"/>), and no tool result. The history and <c>read_result</c> both follow it, so a read-back never reaches what
+    /// the history never carried. TS: <c>inclusion</c>.
     /// </summary>
     internal static Func<TranscriptEntry, bool> Inclusion(IReadOnlyList<TranscriptEntry> entries)
+    {
+        var statusOf = TurnStates(entries);
+        var blockedOf = BlockedTurns(entries);
+        return entry =>
+        {
+            if (statusOf(entry) is not { } turnStatus)
+            {
+                return false;
+            }
+            // A stopped or failed turn that the gateway had refused (a governance notice on it) is left as the refusal says: a refused
+            // prompt or answer never comes back through a turn that ended some other way.
+            if (turnStatus is TurnStatus.Cancelled or TurnStatus.Error && blockedOf(entry) is { } blocked)
+            {
+                turnStatus = blocked;
+            }
+            return turnStatus switch
+            {
+                TurnStatus.PromptBlocked => false,
+                TurnStatus.ResponseBlocked => entry.Type == EntryTypes.UserMessage,
+                TurnStatus.Error or TurnStatus.Cancelled => entry.Type is EntryTypes.UserMessage or EntryTypes.AssistantMessage,
+                _ => true,
+            };
+        };
+    }
+
+    /// <summary>
+    /// The refusal a turn's governance notice records, whatever its end: <see cref="TurnStatus.PromptBlocked"/> or
+    /// <see cref="TurnStatus.ResponseBlocked"/> (a prompt refusal wins), else null. TS: <c>blockedTurns</c>.
+    /// </summary>
+    private static Func<TranscriptEntry, string?> BlockedTurns(IReadOnlyList<TranscriptEntry> entries)
+    {
+        var blocked = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var e in entries)
+        {
+            if (e.Type != EntryTypes.GovernanceNotice || e.TurnId is null)
+            {
+                continue;
+            }
+            var outcome = Str(e.Data, "outcome");
+            if (outcome == "prompt_blocked")
+            {
+                blocked[e.TurnId] = TurnStatus.PromptBlocked;
+            }
+            else if (outcome == "response_blocked" && !blocked.ContainsKey(e.TurnId))
+            {
+                blocked[e.TurnId] = TurnStatus.ResponseBlocked;
+            }
+        }
+        return entry => entry.TurnId is not null && blocked.TryGetValue(entry.TurnId, out var b) ? b : null;
+    }
+
+    /// <summary>
+    /// A turn's status for the session rule, or null for an entry with no turn and for a host command's turn. The newest turn without an
+    /// end is in progress (<see cref="TurnStatus.Ok"/>); an older one was cut off (the app closed while it ran) and counts as cancelled.
+    /// </summary>
+    private static Func<TranscriptEntry, string?> TurnStates(IReadOnlyList<TranscriptEntry> entries)
     {
         var status = entries.Where(e => e.Type == EntryTypes.TurnEnd && e.TurnId is not null)
             .GroupBy(e => e.TurnId!).ToDictionary(g => g.Key, g => g.Last().Status ?? TurnStatus.Ok);
@@ -676,17 +744,10 @@ public sealed partial class ContextBuilder
         {
             if (entry.TurnId is null || commands.Contains(entry.TurnId))
             {
-                return false;
+                return null;
             }
-            // The newest turn without an end is in progress: all of it. An older one was cut off (the app closed while it
-            // ran): left out as a cancelled one is, so no tool call goes without its result.
-            var turnStatus = status.TryGetValue(entry.TurnId, out var s) ? s
+            return status.TryGetValue(entry.TurnId, out var s) ? s
                 : entry.TurnId == newest ? TurnStatus.Ok : TurnStatus.Cancelled;
-            if (turnStatus is TurnStatus.PromptBlocked or TurnStatus.Error or TurnStatus.Cancelled)
-            {
-                return false;
-            }
-            return turnStatus != TurnStatus.ResponseBlocked || entry.Type == EntryTypes.UserMessage;
         };
     }
 
@@ -694,6 +755,7 @@ public sealed partial class ContextBuilder
     private static (List<List<ChatMessage>> Turns, Dictionary<string, string> Tools, List<bool> Ended) Turns(IReadOnlyList<TranscriptEntry> entries)
     {
         var Included = Inclusion(entries);
+        var statusOf = TurnStates(entries);
         var ended = new HashSet<string>(entries.Where(e => e.Type == EntryTypes.TurnEnd && e.TurnId is not null).Select(e => e.TurnId!), StringComparer.Ordinal);
         var withPictures = NewestPictures(entries.Where(e => e.TurnId is not null && Included(e)).ToList());
         var turns = new List<List<ChatMessage>>();
@@ -707,6 +769,10 @@ public sealed partial class ContextBuilder
                 continue;
             }
             var message = ToMessage(entry, withPictures.Contains(entry.Id));
+            if (message is not null && statusOf(entry) is TurnStatus.Cancelled or TurnStatus.Error)
+            {
+                message = Stopped(message, statusOf(entry)!);
+            }
             if (message is null)
             {
                 continue;
@@ -724,6 +790,22 @@ public sealed partial class ContextBuilder
             turns[turns.Count - 1].Add(message);
         }
         return (turns, tools, endedTurns);
+    }
+
+    /// <summary>
+    /// One message of a cancelled or failed turn: the question gets the note for the model at its end; an answer keeps its text and
+    /// loses its tool calls (their results are not in the history), and is null when nothing of it is left. TS: <c>stoppedMessage</c>.
+    /// </summary>
+    private static ChatMessage? Stopped(ChatMessage message, string status)
+    {
+        if (message.Role == ChatRole.User)
+        {
+            var contents = message.Contents.ToList();
+            contents.Add(new TextContent(NoteBreak + (status == TurnStatus.Cancelled ? StoppedNote : FailedNote)));
+            return new ChatMessage(ChatRole.User, contents) { AuthorName = message.AuthorName };
+        }
+        var kept = message.Contents.Where(c => c is not FunctionCallContent).ToList();
+        return kept.Count == 0 ? null : new ChatMessage(message.Role, kept) { AuthorName = message.AuthorName };
     }
 
     /// <summary>
