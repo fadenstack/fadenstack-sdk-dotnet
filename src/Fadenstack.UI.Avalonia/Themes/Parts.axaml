@@ -136,7 +136,10 @@
         <Setter Property="Data" Value="{DynamicResource Icon.Stop}" />
         <Setter Property="Foreground" Value="{DynamicResource Fadenstack.ForegroundMuted}" />
     </Style>
-    <!-- The answer of the approval card folded into a tool line: allowed in SuccessText, refused in DangerText. -->
+    <!-- The answer of the approval card folded into a tool line, under the tool's name: allowed in SuccessText, refused in DangerText. -->
+    <Style Selector="StackPanel.tool-name">
+        <Setter Property="Spacing" Value="2" />
+    </Style>
     <Style Selector="TextBlock.decision">
         <Setter Property="Foreground" Value="{DynamicResource Fadenstack.SuccessText}" />
     </Style>

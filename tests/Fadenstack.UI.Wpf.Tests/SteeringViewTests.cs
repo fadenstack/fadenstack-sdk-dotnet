@@ -28,6 +28,19 @@ public class SteeringViewTests
 {
     public static TheoryData<string> Each() => new("en", "de", "fr", "es", "zh-Hans");
 
+    public static TheoryData<string, double> EachAndWidth()
+    {
+        var data = new TheoryData<string, double>();
+        foreach (var language in new[] { "en", "de", "fr", "es", "zh-Hans" })
+        {
+            foreach (var width in new[] { 320d, 380d, 480d })
+            {
+                data.Add(language, width);
+            }
+        }
+        return data;
+    }
+
     /// <summary>The profile, and a model request that stays open until the turn is stopped: the chat stays busy.</summary>
     private sealed class HeldServer : HttpMessageHandler
     {
@@ -45,7 +58,7 @@ public class SteeringViewTests
         }
     }
 
-    private sealed record Pane(ChatView View, AgentChatViewModel Chat, FadenstackAgent Agent, Window Window, SynchronizationContext? Previous) : IDisposable
+    internal sealed record Pane(ChatView View, AgentChatViewModel Chat, FadenstackAgent Agent, Window Window, SynchronizationContext? Previous) : IDisposable
     {
         public void Dispose()
         {
@@ -57,7 +70,7 @@ public class SteeringViewTests
         }
     }
 
-    private static Pane OpenBusy(string language)
+    internal static Pane OpenBusy(string language, double width = 420)
     {
         var broker = new ApprovalBroker();
         var agent = FadenstackAgent.CreateBuilder()
@@ -74,7 +87,7 @@ public class SteeringViewTests
         var window = new Window
         {
             Content = view, SizeToContent = SizeToContent.Manual, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize,
-            ShowInTaskbar = false, ShowActivated = false, Left = -20000, Top = -20000, Width = 420, Height = 640,
+            ShowInTaskbar = false, ShowActivated = false, Left = -20000, Top = -20000, Width = width, Height = 640,
         };
         window.Show();
         chat.Input = "Sum up this mail.";
@@ -83,7 +96,7 @@ public class SteeringViewTests
         return new Pane(view, chat, agent, window, previous);
     }
 
-    private static void Settle(Func<bool> done)
+    internal static void Settle(Func<bool> done)
     {
         for (var i = 0; i < 300; i++)
         {
@@ -165,5 +178,48 @@ public class SteeringViewTests
         ByName<Button>(pane.View, s.Stop).Command.Execute(null);
         Settle(() => !pane.Chat.IsBusy && !list.IsVisible);
         Assert.Equal("Shorter, please.", composer.Text);
+    });
+
+    [Theory]
+    [MemberData(nameof(EachAndWidth))]
+    public void Waiting_messages_fit_the_pane_whole_with_the_container_radius(string language, double width) => Sta.Run(() =>
+    {
+        using var pane = OpenBusy(language, width);
+        var s = pane.Chat.Strings;
+        pane.Chat.Input = "Please make the answer shorter, and put the three most important points first, each with its page number.";
+        Settle(() => pane.Chat.QueueCommand.CanExecute(null));
+        pane.Chat.QueueCommand.Execute(null);
+        pane.Chat.Input = "Then a summary.";
+        Settle(() => pane.Chat.SteerCommand.CanExecute(null));
+        pane.Chat.SteerCommand.Execute(null);
+        var list = Descendants(pane.View).OfType<ItemsControl>().First(c => AutomationProperties.GetName(c) == s.PendingMessages);
+        Settle(() => Descendants(list).OfType<Border>().Count(b => b.Name == "PendingMessage") == 2);
+        pane.View.UpdateLayout();
+
+        var radius = (CornerRadius)pane.View.FindResource("Fadenstack.Radius.Container");
+        Assert.Equal(12, radius.TopLeft);
+        var blocks = Descendants(list).OfType<Border>().Where(b => b.Name == "PendingMessage").ToList();
+        foreach (var block in blocks)
+        {
+            var what = $"{language} {width}: waiting message '{((PendingMessageViewModel)block.DataContext).Text}'";
+            Assert.Equal(radius, block.CornerRadius);
+            Assert.True(block.TranslatePoint(new Point(block.ActualWidth, 0), pane.View).X <= pane.View.ActualWidth + 0.5, $"{what} runs out of the pane");
+            var remove = Descendants(block).OfType<Button>().Single();
+            foreach (var text in Descendants(block).OfType<TextBlock>().Where(t => t.IsVisible && !string.IsNullOrEmpty(t.Text)).Except(Descendants(remove).OfType<TextBlock>()))
+            {
+                Assert.True(text.RenderSize.Width + 0.5 >= text.DesiredSize.Width && text.RenderSize.Height + 0.5 >= text.DesiredSize.Height,
+                    $"{what}: '{text.Text}' is cut ({text.RenderSize} < {text.DesiredSize})");
+                var corner = text.TranslatePoint(new Point(text.ActualWidth, text.ActualHeight), block);
+                Assert.True(corner.Y <= block.ActualHeight + 0.5, $"{what}: '{text.Text}' is cut at the bottom ({corner.Y:0.#} > {block.ActualHeight:0.#})");
+                Assert.True(corner.X <= block.ActualWidth + 0.5, $"{what}: '{text.Text}' runs out at the side");
+            }
+            var removeCorner = remove.TranslatePoint(new Point(remove.ActualWidth, remove.ActualHeight), block);
+            Assert.True(removeCorner.X <= block.ActualWidth + 0.5 && removeCorner.Y <= block.ActualHeight + 0.5, $"{what}: its remove button is outside");
+        }
+        var hints = blocks.SelectMany(b => Descendants(b).OfType<TextBlock>()).Select(t => t.Text).ToList();
+        Assert.Contains(s.PendingWhenFinished, hints);
+        Assert.Contains(s.PendingAfterStep, hints);
+        ByName<Button>(pane.View, s.Stop).Command.Execute(null);
+        Settle(() => !pane.Chat.IsBusy);
     });
 }

@@ -280,6 +280,18 @@
     <Style Selector="Border.chip c|FsIcon.accent, Border.chip c|FsIcon.muted">
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
+    <!-- A message waiting to go (steering): a full-width block in the chip's tint, as tall as its two lines and its hint, with the
+         12 radius of every rectangular surface and the remove button top right (sdk 0.3.7: as a 28 px chip it cut the hint off). -->
+    <Style Selector="Border.pending-message">
+        <Setter Property="CornerRadius" Value="{DynamicResource Fadenstack.Radius}" />
+        <Setter Property="Background" Value="{DynamicResource Fadenstack.Tint}" />
+        <Setter Property="Padding" Value="10,6,4,6" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource Fadenstack.Foreground}" />
+        <Setter Property="TextElement.FontSize" Value="{DynamicResource Fadenstack.FontSize.Caption}" />
+    </Style>
+    <Style Selector="Border.pending-message TextBlock.pending-title">
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
     <Style Selector="Border.thumb">
         <Setter Property="Width" Value="{DynamicResource Fadenstack.Icon.Size.Small}" />
         <Setter Property="Height" Value="{DynamicResource Fadenstack.Icon.Size.Small}" />

@@ -666,11 +666,14 @@
                     <Border DockPanel.Dock="Right" Style="{StaticResource Fadenstack.Badge}">
                         <TextBlock Style="{StaticResource Fadenstack.Muted}" FontSize="11" Text="{Binding ClassLabel}" />
                     </Border>
-                    <!-- The folded approval card's answer, in its words: "Allowed for this chat", "Denied" (sdk 0.3.7). -->
-                    <TextBlock x:Name="Decision" DockPanel.Dock="Right" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" Text="{Binding Decision}"
-                               Foreground="{DynamicResource Fadenstack.Success}"
-                               Visibility="{Binding HasDecision, Converter={StaticResource Fadenstack.BoolToVisibility}}" />
-                    <TextBlock Text="{Binding Title}" Margin="8,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <!-- The title, and under it the folded approval card's answer in its words: "Allowed for this chat", "Denied"
+                         (sdk 0.3.7, as option A: beside the title it squeezed the title in a narrow pane). -->
+                    <StackPanel Margin="8,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
+                        <TextBlock x:Name="Decision" FontSize="12" Margin="0,2,0,0" Text="{Binding Decision}" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource Fadenstack.Success}"
+                                   Visibility="{Binding HasDecision, Converter={StaticResource Fadenstack.BoolToVisibility}}" />
+                    </StackPanel>
                 </DockPanel>
             </Button>
             <!-- What the tool showed the agent (a rendered slide): small, under its line. -->

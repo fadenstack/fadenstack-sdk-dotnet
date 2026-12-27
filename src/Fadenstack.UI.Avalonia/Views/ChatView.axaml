@@ -78,10 +78,13 @@
                                 Classes.danger="{Binding Class, Converter={x:Static v:ToolClasses.IsRisky}}">
                             <TextBlock Text="{Binding ClassLabel}" />
                         </Border>
-                        <!-- The folded card's answer, in its words: "Allowed for this chat", "Denied" (sdk 0.3.7). -->
-                        <TextBlock DockPanel.Dock="Right" Classes="caption decision" Classes.refused="{Binding IsDecisionRefused}" Margin="8,0,0,0"
-                                   VerticalAlignment="Center" Text="{Binding Decision}" IsVisible="{Binding HasDecision}" />
-                        <TextBlock Classes="mono caption" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <!-- The tool's name, and under it the folded card's answer in its words: "Allowed for this chat", "Denied" (sdk 0.3.7,
+                             as option A: beside the name it squeezed the name to a few pixels in a 320 px pane). -->
+                        <StackPanel Classes="tool-name" VerticalAlignment="Center">
+                            <TextBlock Classes="mono caption" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Classes="caption decision" Classes.refused="{Binding IsDecisionRefused}" Text="{Binding Decision}" TextWrapping="Wrap"
+                                       IsVisible="{Binding HasDecision}" />
+                        </StackPanel>
                     </DockPanel>
                 </Button>
                 <!-- What the tool showed the agent (a rendered slide): small, under its line, decoded at that size. -->
@@ -1040,7 +1043,7 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate DataType="vm:PendingMessageViewModel">
-                            <Border Classes="chip removable" HorizontalAlignment="Stretch">
+                            <Border Classes="pending-message" HorizontalAlignment="Stretch">
                                 <DockPanel>
                                     <Button DockPanel.Dock="Right" Classes="icon small" VerticalAlignment="Top"
                                             ToolTip.Tip="{v:Text RemovePending}" AutomationProperties.Name="{v:Text RemovePending}"
@@ -1048,8 +1051,8 @@
                                             CommandParameter="{Binding}">
                                         <c:FsIcon Data="{DynamicResource Icon.Close}" />
                                     </Button>
-                                    <StackPanel Spacing="2" Margin="0,0,6,0">
-                                        <TextBlock Classes="chip-title" Text="{Binding Text}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
+                                    <StackPanel Spacing="2" Margin="0,0,6,0" VerticalAlignment="Center">
+                                        <TextBlock Classes="pending-title" Text="{Binding Text}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
                                                    ToolTip.Tip="{Binding Text}" />
                                         <TextBlock Classes="caption muted" Text="{Binding Hint}" />
                                     </StackPanel>
