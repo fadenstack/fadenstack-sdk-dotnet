@@ -16,6 +16,11 @@ this file says where it does.
   turn end. In `AgentChatViewModel`: `SubmitCommand`, `SteerCommand`, `QueueCommand`, `StopAndSendCommand`,
   `RemovePendingCommand`, `CanSteer`, `Pending`, `HasPending`. New types `PendingMessageViewModel` and `PendingKind`.
   Also `ServerCertificate.SharesNameWithStoredAuthority`.
+- **In the Avalonia and WPF skins, answered approval cards fold into their tool's line.** It shows the answer in the
+  card's own words, such as "Allowed" or "Denied". Cards that still wait stay full.
+- For hosts: a folded card stays in the turn's parts, marked `IsFolded`. `ToolCallPart` gains `Approval`, `Decision`,
+  `HasDecision`, `IsDecisionRefused`, `WhyAsked`, `Target`, `DeclinedReasonText` and `AccessibleName`. The Avalonia
+  skin adds `FoldedCards.Hide` on the parts list.
 
 ### Fixed
 
