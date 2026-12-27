@@ -26,6 +26,11 @@ this file says where it does.
   `AgentChatViewModel.PinAttachmentAsync(chip)`.
 - `AttachmentViewModel.Id` is the item's key. Keeping an item twice adds nothing, and the live chip is not sent beside
   its kept copy. New: `Update(title, subtitle, id)`, `PinAttachmentCommand`, `IsPinning`, `IsPinned`, `OffersPin`.
+- **Sources card (Avalonia, WPF).** Sources with web addresses show as one card. Each row opens its page, under the same
+  rule as links in answers. Hosts: `Citation.Address`, `Citation.Chunk`, `CitationsPart.Rows`, `HasSites`, `SiteCount`.
+- The skill `chat-sources` in `Fadenstack.Skills` teaches a model to cite so the answer and the Sources card agree.
+  `skills.AddChatCardSkills()` adds it. A message asking for sources (English, German, French, Spanish) brings it into
+  that turn.
 
 ### Fixed
 
