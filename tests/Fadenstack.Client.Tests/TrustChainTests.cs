@@ -154,17 +154,19 @@ public class TrustChainTests
 
 #if NET
     [LinuxFact]
-    public async Task A_server_that_sends_its_intermediate_and_root_is_unknown_first_and_passes_once_its_root_is_trusted()
+    public async Task A_server_that_sends_its_intermediate_is_unknown_first_and_passes_once_that_intermediate_is_trusted()
     {
         using var root = Root("CN=Faden T1 root " + Guid.NewGuid().ToString("N"), out var rootKey);
         using var intermediate = Intermediate(root, "CN=Faden T1 intermediate " + Guid.NewGuid().ToString("N"));
         using var key = RSA.Create(2048);
+        // Given the root too, .NET's server context sends only the intermediate: it leaves a self-signed root out of the handshake
+        // (seen on Linux, 27 Dec: one certificate sent). The chain the client sees ends there, so the intermediate is what the person trusts.
         using var server = new HealthTlsServer(ServerWithKey(intermediate, key), new X509Certificate2Collection { Public(intermediate), Public(root) });
 
         var e = await Assert.ThrowsAsync<ServerCertificateException>(() => ServerCheck.CheckAsync(server.Address));
 
         Assert.Equal(ServerCertificateProblem.UnknownAuthority, e.Problem);
-        Assert.Equal(root.RawData, e.Certificate!.Authority); // the root it sent is what the person would trust
+        Assert.Equal(intermediate.RawData, e.Certificate!.Authority);
         await ServerCheck.CheckAsync(server.Address, trustedCaCertificate: e.Certificate.Authority);
         rootKey.Dispose();
     }
