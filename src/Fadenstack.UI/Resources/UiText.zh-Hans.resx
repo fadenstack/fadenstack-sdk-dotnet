@@ -1202,7 +1202,7 @@
     <value>如果不确定，请与服务器的管理员核对指纹。</value>
   </data>
   <data name="WizardCertificateNameClash" xml:space="preserve">
-    <value>此计算机上有另一个同名的证书颁发机构，可能来自该服务器之前的安装。只会信任此服务器自己的证书，而不是该颁发机构。</value>
+    <value>此计算机上有另一个同名的证书颁发机构。只会信任此服务器自己的证书，而不是该颁发机构。</value>
   </data>
   <data name="WizardCertificateServer" xml:space="preserve">
     <value>服务器：{0}</value>

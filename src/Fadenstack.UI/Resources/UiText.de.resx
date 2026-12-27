@@ -1202,7 +1202,7 @@
     <value>Wenn Sie unsicher sind, vergleichen Sie den Fingerabdruck mit der Person, die den Server betreibt.</value>
   </data>
   <data name="WizardCertificateNameClash" xml:space="preserve">
-    <value>Dieser Computer kennt eine andere Zertifizierungsstelle mit demselben Namen. Sie stammt vielleicht von einer früheren Installation des Servers. Vertraut wird nur dem eigenen Zertifikat dieses Servers, nicht dieser Stelle.</value>
+    <value>Dieser Computer kennt eine andere Zertifizierungsstelle mit demselben Namen. Vertraut wird nur dem eigenen Zertifikat dieses Servers, nicht dieser Stelle.</value>
   </data>
   <data name="WizardCertificateServer" xml:space="preserve">
     <value>Serveradresse: {0}</value>

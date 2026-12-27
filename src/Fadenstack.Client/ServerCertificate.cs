@@ -11,8 +11,10 @@ public enum ServerCertificateProblem
     Unexamined,
 
     /// <summary>
-    /// The certificate comes from an authority this computer does not know: a server's own CA, a self-signed certificate.
-    /// The only problem the person may settle with a click (<see cref="ServerCertificateException.Certificate"/>).
+    /// The certificate comes from an authority this computer does not know: a server's own CA, a self-signed certificate. Also when
+    /// an authority stored here only has the issuer's name, with another key (sdk 0.3.7): then only the server's own certificate may
+    /// be trusted (<see cref="ServerCertificate.SharesNameWithStoredAuthority"/>). The only problem the person may settle with a click
+    /// (<see cref="ServerCertificateException.Certificate"/>).
     /// </summary>
     UnknownAuthority,
 
@@ -22,7 +24,10 @@ public enum ServerCertificateProblem
     /// <summary>The certificate has expired or is not valid yet, or this computer's clock is wrong.</summary>
     Expired,
 
-    /// <summary>Anything else: no certificate, a bad signature, a revoked one, one not made for servers.</summary>
+    /// <summary>
+    /// Anything else: no certificate, a bad signature (apart from the stored authority that only has the issuer's name, see
+    /// <see cref="UnknownAuthority"/>), a revoked one, one not made for servers.
+    /// </summary>
     Refused,
 }
 
@@ -137,15 +142,15 @@ internal sealed class RefusedCertificate
         {
             flags |= status.Status;
         }
-        return Of(certificate, Statuses(chain), flags, errors);
+        return Of(certificate, Statuses(chain), flags, errors, chain.ChainPolicy.ExtraStore.Cast<X509Certificate2>().ToList());
     }
 
     /// <summary>
     /// <see cref="Of(X509Certificate2?, X509Chain?, SslPolicyErrors)"/> on the chain's elements, each with its own flags, and the chain's
-    /// flags (null elements: no chain was seen).
+    /// flags (null elements: no chain was seen), and the certificates the server sent with its own.
     /// </summary>
     internal static RefusedCertificate Of(X509Certificate2? certificate, IReadOnlyList<(X509Certificate2 Certificate, X509ChainStatusFlags Status)>? elements,
-        X509ChainStatusFlags chainStatus, SslPolicyErrors errors)
+        X509ChainStatusFlags chainStatus, SslPolicyErrors errors, IReadOnlyCollection<X509Certificate2>? sent = null)
     {
         if (certificate is null || (errors & SslPolicyErrors.RemoteCertificateNotAvailable) != 0)
         {
@@ -171,7 +176,7 @@ internal sealed class RefusedCertificate
         {
             return new RefusedCertificate(ServerCertificateProblem.UnknownAuthority, shown);
         }
-        if (elements is not null && StoredNameClash(elements, server, flags))
+        if (elements is not null && StoredNameClash(elements, server, flags, sent))
         {
             // The authority that signed it is unknown here, as above; only its name is taken by a stored one. The server's own
             // certificate is what may be trusted (a pin, FadenstackTransport.ChainsTo), never the stored authority.
@@ -184,10 +189,11 @@ internal sealed class RefusedCertificate
     /// The system's check ended at a stored authority that has the name of the server's issuer but another key (T4, sdk 0.3.7): the bad
     /// signature sits on the server's certificate only, the chain says nothing else than that and an unknown authority, and the
     /// server's certificate does not name that stored authority's key as its issuer's (its authority key identifier). A certificate that
-    /// names the stored authority's key and still fails its signature is forged or broken: it stays refused.
+    /// names the stored authority's key and still fails its signature is forged or broken: it stays refused. So does a chain that ends
+    /// at a certificate the server sent itself: that authority is not stored here, the server's own chain is broken.
     /// </summary>
     internal static bool StoredNameClash(IReadOnlyList<(X509Certificate2 Certificate, X509ChainStatusFlags Status)> elements, X509Certificate2 server,
-        X509ChainStatusFlags flags)
+        X509ChainStatusFlags flags, IReadOnlyCollection<X509Certificate2>? sent = null)
     {
         if ((flags & X509ChainStatusFlags.NotSignatureValid) == 0
             || (flags & ~(X509ChainStatusFlags.NotSignatureValid | UnknownAuthorityOnly)) != 0
@@ -199,7 +205,8 @@ internal sealed class RefusedCertificate
             return false;
         }
         var stored = elements[1].Certificate;
-        if (!Http.FadenstackTransport.SameBytes(stored.SubjectName.RawData, server.IssuerName.RawData))
+        if (!Http.FadenstackTransport.SameBytes(stored.SubjectName.RawData, server.IssuerName.RawData)
+            || (sent ?? Array.Empty<X509Certificate2>()).Any(c => Http.FadenstackTransport.SameBytes(c.RawData, stored.RawData)))
         {
             return false;
         }

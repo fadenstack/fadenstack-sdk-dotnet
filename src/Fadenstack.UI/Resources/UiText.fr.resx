@@ -1202,7 +1202,7 @@
     <value>En cas de doute, comparez l'empreinte avec la personne qui gère le serveur.</value>
   </data>
   <data name="WizardCertificateNameClash" xml:space="preserve">
-    <value>Cet ordinateur connaît une autre autorité de certification portant le même nom. Elle provient peut-être d'une installation antérieure du serveur. Seul le certificat propre à ce serveur sera approuvé, pas cette autorité.</value>
+    <value>Cet ordinateur connaît une autre autorité de certification portant le même nom. Seul le certificat propre à ce serveur sera approuvé, pas cette autorité.</value>
   </data>
   <data name="WizardCertificateServer" xml:space="preserve">
     <value>Serveur : {0}</value>

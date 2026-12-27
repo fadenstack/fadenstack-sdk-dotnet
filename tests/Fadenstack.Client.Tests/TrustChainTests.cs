@@ -241,6 +241,22 @@ public class TrustChainTests
         forgerKey.Dispose();
     }
 
+    [Fact]
+    public void A_same_name_authority_the_server_sent_itself_is_no_stored_one_and_the_certificate_stays_refused()
+    {
+        var name = "CN=Faden install CA " + Guid.NewGuid().ToString("N");
+        using var current = Root(name, out var currentKey);
+        using var other = Root(name, out var otherKey);
+        using var leaf = Leaf(current);
+        var elements = new List<(X509Certificate2, X509ChainStatusFlags)> { (leaf, X509ChainStatusFlags.NotSignatureValid), (Public(other), X509ChainStatusFlags.NoError) };
+
+        var sorted = RefusedCertificate.Of(leaf, elements, X509ChainStatusFlags.NotSignatureValid, ChainErrors, new[] { Public(other) });
+
+        Assert.Equal((ServerCertificateProblem.Refused, false), (sorted.Problem, sorted.Certificate!.SharesNameWithStoredAuthority));
+        currentKey.Dispose();
+        otherKey.Dispose();
+    }
+
     [Theory]
     [InlineData(X509ChainStatusFlags.Revoked)]
     [InlineData(X509ChainStatusFlags.NotValidForUsage)]
