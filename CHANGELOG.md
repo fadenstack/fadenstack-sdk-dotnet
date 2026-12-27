@@ -21,6 +21,11 @@ this file says where it does.
 - For hosts: a folded card stays in the turn's parts, marked `IsFolded`. `ToolCallPart` gains `Approval`, `Decision`,
   `HasDecision`, `IsDecisionRefused`, `WhyAsked`, `Target`, `DeclinedReasonText` and `AccessibleName`. The Avalonia
   skin adds `FoldedCards.Hide` on the parts list.
+- **Keep attached (Avalonia, WPF).** A person can now keep chips, to collect several items for one message. Set
+  `IsPinnable = true` on an implicit chip. While it is included, a "+" calls
+  `AgentChatViewModel.PinAttachmentAsync(chip)`.
+- `AttachmentViewModel.Id` is the item's key. Keeping an item twice adds nothing, and the live chip is not sent beside
+  its kept copy. New: `Update(title, subtitle, id)`, `PinAttachmentCommand`, `IsPinning`, `IsPinned`, `OffersPin`.
 
 ### Fixed
 
