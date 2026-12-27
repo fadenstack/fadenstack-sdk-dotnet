@@ -154,4 +154,21 @@ public class SteeringTests
         Assert.Single(gateway.ChatRequests);
         Assert.False(session.YieldRequested);
     }
+
+    [Fact]
+    public async Task A_stop_during_the_step_asks_the_model_nothing_more()
+    {
+        var tools = new SheetTools();
+        var gateway = new Gateway(contract: SheetContract).Calls(("call-1", "read_sheet", """{"sheet":1}""")).Says("Never asked.");
+        using var agent = gateway.Builder().AddTools(tools).Build();
+        var session = await agent.StartSessionAsync();
+        using var stop = new CancellationTokenSource();
+        tools.WhileRunning = () => stop.Cancel(); // "Stop" while the step runs; the tool itself does not watch the token
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => session.SendAsync("Sum up every sheet.", stop.Token));
+
+        Assert.Equal(TurnStatus.Cancelled, LastEnd(session).GetProperty("status").GetString());
+        Assert.Equal(new[] { 1 }, tools.Ran);
+        Assert.Single(gateway.ChatRequests);
+    }
 }
