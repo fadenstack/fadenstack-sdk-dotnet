@@ -483,9 +483,9 @@ internal sealed class EndpointTransport : IDisposable
         if (endpoint.TrustedCaCertificate is { } ca)
         {
             var authority = new X509Certificate2(ca);
-            handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, _, errors) =>
+            handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, chain, errors) =>
                 errors == System.Net.Security.SslPolicyErrors.None
-                || FadenstackTransport.ChainsTo(certificate as X509Certificate2 ?? (certificate is null ? null : new X509Certificate2(certificate)), authority, errors);
+                || FadenstackTransport.ChainsTo(certificate as X509Certificate2 ?? (certificate is null ? null : new X509Certificate2(certificate)), authority, errors, chain);
         }
         return handler;
 #else

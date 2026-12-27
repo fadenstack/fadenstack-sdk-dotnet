@@ -334,7 +334,7 @@ public sealed class FadenstackTransport : IDisposable
             // Per connection, never process-wide: the SDK runs inside other people's processes.
             handler.ServerCertificateCustomValidationCallback = (_, certificate, chain, errors) =>
             {
-                if (errors == System.Net.Security.SslPolicyErrors.None || (authority is not null && ChainsTo(certificate, authority, errors)))
+                if (errors == System.Net.Security.SslPolicyErrors.None || (authority is not null && ChainsTo(certificate, authority, errors, chain)))
                 {
                     return true;
                 }
@@ -360,8 +360,15 @@ public sealed class FadenstackTransport : IDisposable
             : System.Security.Authentication.SslProtocols.Tls12;
     }
 
+    /// <summary>
+    /// Whether <paramref name="certificate"/> is the trusted <paramref name="authority"/> itself (pinned, while in date) or chains to it.
+    /// <paramref name="shown"/> is the handshake's chain: the certificates the server sent and the intermediates in it help the chain
+    /// reach the authority (a root, an intermediate, the server: T1, sdk 0.3.7). They never make a certificate trusted: the chain's root
+    /// must still be the authority, byte for byte, and a wrong name or a certificate not made for servers is never excused
+    /// (ASVS 5.0 V12.3.2).
+    /// </summary>
     internal static bool ChainsTo(X509Certificate2? certificate, X509Certificate2 authority,
-        System.Net.Security.SslPolicyErrors errors)
+        System.Net.Security.SslPolicyErrors errors, X509Chain? shown = null)
     {
         if (certificate is null || (errors & ~System.Net.Security.SslPolicyErrors.RemoteCertificateChainErrors) != 0)
         {
@@ -381,6 +388,10 @@ public sealed class FadenstackTransport : IDisposable
         chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
         chain.ChainPolicy.VerificationFlags = X509VerificationFlags.AllowUnknownCertificateAuthority;
         chain.ChainPolicy.ExtraStore.Add(authority);
+        foreach (var between in Intermediates(certificate, shown))
+        {
+            chain.ChainPolicy.ExtraStore.Add(between);
+        }
         chain.ChainPolicy.ApplicationPolicy.Add(new System.Security.Cryptography.Oid("1.3.6.1.5.5.7.3.1")); // every certificate on the way may serve a TLS server
         if (!chain.Build(certificate))
         {
@@ -390,10 +401,37 @@ public sealed class FadenstackTransport : IDisposable
         return SameBytes(root, authority);
     }
 
-    private static bool SameBytes(X509Certificate2 a, X509Certificate2 b)
+    // What the server sent (the handshake chain's extra store, on .NET 8 and later) and the intermediates the system put in that chain
+    // (.NET Framework fills only the elements): never the server's own certificate, never a self-issued one (a root comes only as the
+    // authority).
+    private static IEnumerable<X509Certificate2> Intermediates(X509Certificate2 certificate, X509Chain? shown)
     {
-        var x = a.RawData;
-        var y = b.RawData;
+        if (shown is null)
+        {
+            yield break;
+        }
+        foreach (var sent in shown.ChainPolicy.ExtraStore)
+        {
+            if (!SameBytes(sent, certificate) && !SelfIssued(sent))
+            {
+                yield return sent;
+            }
+        }
+        foreach (X509ChainElement element in shown.ChainElements)
+        {
+            if (!SameBytes(element.Certificate, certificate) && !SelfIssued(element.Certificate))
+            {
+                yield return element.Certificate;
+            }
+        }
+    }
+
+    internal static bool SelfIssued(X509Certificate2 certificate) => SameBytes(certificate.SubjectName.RawData, certificate.IssuerName.RawData);
+
+    private static bool SameBytes(X509Certificate2 a, X509Certificate2 b) => SameBytes(a.RawData, b.RawData);
+
+    internal static bool SameBytes(byte[] x, byte[] y)
+    {
         if (x.Length != y.Length)
         {
             return false;

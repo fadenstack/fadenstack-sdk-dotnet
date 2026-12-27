@@ -89,6 +89,14 @@ public sealed class ServerCertificate
     /// <summary>The authority's DER bytes, a copy: what the app keeps as the trusted CA for this server.</summary>
     public byte[] Authority => (byte[])_authority.Clone();
 
+    /// <summary>
+    /// This computer has another authority under the name of the one that issued the server's certificate, with another key (an
+    /// older CA, for example from the server's earlier installation): the system's check ended at it with a bad signature (T4,
+    /// sdk 0.3.7). <see cref="Authority"/> is then the server's own certificate, kept as a pin, never the stored authority; the
+    /// step says why the name it shows is known here.
+    /// </summary>
+    public bool SharesNameWithStoredAuthority { get; init; }
+
     private static string Sha256(byte[] data)
     {
         using var sha = SHA256.Create();
@@ -115,45 +123,138 @@ internal sealed class RefusedCertificate
 
     /// <summary>
     /// Sorts a refused handshake. A wrong name comes first (a click never settles it), then a time problem, then an unknown
-    /// authority when that is all the chain says; anything else is <see cref="ServerCertificateProblem.Refused"/>.
+    /// authority when that is all the chain says, or when a stored authority only shares the issuer's name (T4, the server's own
+    /// certificate is then shown as what may be trusted); anything else is <see cref="ServerCertificateProblem.Refused"/>.
     /// </summary>
     internal static RefusedCertificate Of(X509Certificate2? certificate, X509Chain? chain, SslPolicyErrors errors)
+    {
+        if (chain is null)
+        {
+            return Of(certificate, null, X509ChainStatusFlags.NoError, errors);
+        }
+        var flags = X509ChainStatusFlags.NoError;
+        foreach (var status in chain.ChainStatus)
+        {
+            flags |= status.Status;
+        }
+        return Of(certificate, Statuses(chain), flags, errors);
+    }
+
+    /// <summary>
+    /// <see cref="Of(X509Certificate2?, X509Chain?, SslPolicyErrors)"/> on the chain's elements, each with its own flags, and the chain's
+    /// flags (null elements: no chain was seen).
+    /// </summary>
+    internal static RefusedCertificate Of(X509Certificate2? certificate, IReadOnlyList<(X509Certificate2 Certificate, X509ChainStatusFlags Status)>? elements,
+        X509ChainStatusFlags chainStatus, SslPolicyErrors errors)
     {
         if (certificate is null || (errors & SslPolicyErrors.RemoteCertificateNotAvailable) != 0)
         {
             return new RefusedCertificate(ServerCertificateProblem.Refused, null);
         }
-        var elements = chain?.ChainElements.Cast<X509ChainElement>().Select(e => new X509Certificate2(e.Certificate.RawData)).ToList()
-            ?? new List<X509Certificate2>();
         var server = new X509Certificate2(certificate.RawData);
-        var shown = new ServerCertificate(server, elements.Count > 0 ? elements[elements.Count - 1] : server);
+        var last = elements is { Count: > 0 } ? new X509Certificate2(elements[elements.Count - 1].Certificate.RawData) : server;
+        var shown = new ServerCertificate(server, last);
         if ((errors & SslPolicyErrors.RemoteCertificateNameMismatch) != 0)
         {
             return new RefusedCertificate(ServerCertificateProblem.NameMismatch, shown);
         }
-        var flags = X509ChainStatusFlags.NoError;
-        if (chain is not null)
+        var flags = chainStatus;
+        foreach (var element in elements ?? Array.Empty<(X509Certificate2, X509ChainStatusFlags)>())
         {
-            foreach (var status in chain.ChainStatus)
-            {
-                flags |= status.Status;
-            }
-            foreach (X509ChainElement element in chain.ChainElements)
-            {
-                foreach (var status in element.ChainElementStatus)
-                {
-                    flags |= status.Status;
-                }
-            }
+            flags |= element.Status;
         }
         if ((flags & X509ChainStatusFlags.NotTimeValid) != 0)
         {
             return new RefusedCertificate(ServerCertificateProblem.Expired, shown);
         }
-        if (chain is not null && flags != X509ChainStatusFlags.NoError && (flags & ~UnknownAuthorityOnly) == 0)
+        if (elements is not null && flags != X509ChainStatusFlags.NoError && (flags & ~UnknownAuthorityOnly) == 0)
         {
             return new RefusedCertificate(ServerCertificateProblem.UnknownAuthority, shown);
         }
+        if (elements is not null && StoredNameClash(elements, server, flags))
+        {
+            // The authority that signed it is unknown here, as above; only its name is taken by a stored one. The server's own
+            // certificate is what may be trusted (a pin, FadenstackTransport.ChainsTo), never the stored authority.
+            return new RefusedCertificate(ServerCertificateProblem.UnknownAuthority, new ServerCertificate(server, server) { SharesNameWithStoredAuthority = true });
+        }
         return new RefusedCertificate(ServerCertificateProblem.Refused, shown);
+    }
+
+    /// <summary>
+    /// The system's check ended at a stored authority that has the name of the server's issuer but another key (T4, sdk 0.3.7): the bad
+    /// signature sits on the server's certificate only, the chain says nothing else than that and an unknown authority, and the
+    /// server's certificate does not name that stored authority's key as its issuer's (its authority key identifier). A certificate that
+    /// names the stored authority's key and still fails its signature is forged or broken: it stays refused.
+    /// </summary>
+    internal static bool StoredNameClash(IReadOnlyList<(X509Certificate2 Certificate, X509ChainStatusFlags Status)> elements, X509Certificate2 server,
+        X509ChainStatusFlags flags)
+    {
+        if ((flags & X509ChainStatusFlags.NotSignatureValid) == 0
+            || (flags & ~(X509ChainStatusFlags.NotSignatureValid | UnknownAuthorityOnly)) != 0
+            || elements.Count < 2
+            || !Http.FadenstackTransport.SameBytes(elements[0].Certificate.RawData, server.RawData)
+            || (elements[0].Status & X509ChainStatusFlags.NotSignatureValid) == 0
+            || elements.Skip(1).Any(e => (e.Status & X509ChainStatusFlags.NotSignatureValid) != 0))
+        {
+            return false;
+        }
+        var stored = elements[1].Certificate;
+        if (!Http.FadenstackTransport.SameBytes(stored.SubjectName.RawData, server.IssuerName.RawData))
+        {
+            return false;
+        }
+        var claimed = AuthorityKeyId(server);
+        var storedKey = stored.Extensions.OfType<X509SubjectKeyIdentifierExtension>().FirstOrDefault()?.SubjectKeyIdentifier;
+        return claimed is null || storedKey is null || !string.Equals(claimed, storedKey, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static List<(X509Certificate2 Certificate, X509ChainStatusFlags Status)> Statuses(X509Chain chain) =>
+        chain.ChainElements.Cast<X509ChainElement>()
+            .Select(e => (e.Certificate, e.ChainElementStatus.Aggregate(X509ChainStatusFlags.NoError, (all, one) => all | one.Status)))
+            .ToList();
+
+    /// <summary>The key identifier in the certificate's authority key identifier (2.5.29.35), in hex; null when it has none.</summary>
+    internal static string? AuthorityKeyId(X509Certificate2 certificate)
+    {
+        var extension = certificate.Extensions.Cast<X509Extension>().FirstOrDefault(e => e.Oid?.Value == "2.5.29.35");
+        if (extension is null)
+        {
+            return null;
+        }
+        // AuthorityKeyIdentifier ::= SEQUENCE { keyIdentifier [0] IMPLICIT OCTET STRING OPTIONAL, ... }
+        var der = extension.RawData;
+        var at = 0;
+        if (!Header(der, ref at, 0x30, out _) || at >= der.Length || der[at] != 0x80 || !Header(der, ref at, 0x80, out var length))
+        {
+            return null;
+        }
+        return at + length <= der.Length ? string.Concat(der.Skip(at).Take(length).Select(b => b.ToString("X2"))) : null;
+    }
+
+    // One DER tag and length (short or long form, up to four length bytes); at moves to the content.
+    private static bool Header(byte[] der, ref int at, byte tag, out int length)
+    {
+        length = 0;
+        if (at + 2 > der.Length || der[at] != tag)
+        {
+            return false;
+        }
+        at++;
+        var first = der[at++];
+        if (first < 0x80)
+        {
+            length = first;
+            return true;
+        }
+        var count = first & 0x7F;
+        if (count is 0 or > 4 || at + count > der.Length)
+        {
+            return false;
+        }
+        for (var i = 0; i < count; i++)
+        {
+            length = (length << 8) | der[at++];
+        }
+        return length >= 0;
     }
 }

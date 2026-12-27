@@ -336,7 +336,9 @@ public sealed class ConnectionWizardViewModel : ObservableObject, IDisposable
             var s = _strings();
             if (CanTrustCertificate)
             {
-                return (CertificateChanged ? s.WizardCertificateChanged : s.WizardCertificateAsk) + "\n" + s.WizardCertificateCompare;
+                // T4 (sdk 0.3.7): a stored authority has the issuer's name; the line says so, and that only this server's certificate is kept.
+                var clash = _shownCertificate is { SharesNameWithStoredAuthority: true } ? "\n" + s.WizardCertificateNameClash : "";
+                return (CertificateChanged ? s.WizardCertificateChanged : s.WizardCertificateAsk) + clash + "\n" + s.WizardCertificateCompare;
             }
             return _certificateProblem switch
             {

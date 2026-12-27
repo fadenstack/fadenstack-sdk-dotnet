@@ -1201,6 +1201,9 @@
   <data name="WizardCertificateCompare" xml:space="preserve">
     <value>Si tiene dudas, compare la huella digital con la persona que administra el servidor.</value>
   </data>
+  <data name="WizardCertificateNameClash" xml:space="preserve">
+    <value>Este equipo conoce otra autoridad de certificación con el mismo nombre. Puede proceder de una instalación anterior del servidor. Solo se confiará en el certificado propio de este servidor, no en esa autoridad.</value>
+  </data>
   <data name="WizardCertificateServer" xml:space="preserve">
     <value>Servidor: {0}</value>
   </data>

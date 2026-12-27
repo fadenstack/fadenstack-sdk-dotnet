@@ -200,10 +200,13 @@ internal sealed class HealthTlsServer : IDisposable
 {
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
     private readonly X509Certificate2 _certificate;
+    private readonly X509Certificate2Collection? _sent;
 
-    public HealthTlsServer(X509Certificate2 certificate)
+    /// <param name="sent">Certificates the server sends with its own (an intermediate, a root): .NET 8 and later only.</param>
+    public HealthTlsServer(X509Certificate2 certificate, X509Certificate2Collection? sent = null)
     {
         _certificate = certificate;
+        _sent = sent;
         _listener.Start();
         _ = AcceptAsync();
     }
@@ -234,7 +237,20 @@ internal sealed class HealthTlsServer : IDisposable
             try
             {
                 using var tls = new SslStream(client.GetStream(), false);
-                await tls.AuthenticateAsServerAsync(_certificate, false, SslProtocols.Tls12, false);
+#if NET
+                if (_sent is not null)
+                {
+                    await tls.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
+                    {
+                        ServerCertificateContext = SslStreamCertificateContext.Create(_certificate, _sent, offline: true),
+                        EnabledSslProtocols = SslProtocols.Tls12,
+                    });
+                }
+                else
+#endif
+                {
+                    await tls.AuthenticateAsServerAsync(_certificate, false, SslProtocols.Tls12, false);
+                }
                 var head = new StringBuilder();
                 var one = new byte[1];
                 while (!head.ToString().EndsWith("\r\n\r\n", StringComparison.Ordinal))

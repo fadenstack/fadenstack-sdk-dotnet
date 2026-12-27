@@ -1358,6 +1358,12 @@ public sealed class UiStrings
     /// <summary>"If you are not sure, compare the fingerprint with the person who runs the server."</summary>
     public string WizardCertificateCompare => Text();
 
+    /// <summary>
+    /// "This computer knows another certificate authority with the same name. It may be left over from an earlier installation of the
+    /// server. Only this server's own certificate will be trusted, not that authority." (<see cref="ServerCertificate.SharesNameWithStoredAuthority"/>)
+    /// </summary>
+    public string WizardCertificateNameClash => Text();
+
     /// <summary>"Server: {0}"</summary>
     public string WizardCertificateServer(string server) => Fill(server);
 

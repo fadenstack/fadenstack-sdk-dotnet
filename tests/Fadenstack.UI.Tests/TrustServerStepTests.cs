@@ -88,6 +88,37 @@ public class TrustServerStepTests
     }
 
     [Fact]
+    public void A_stored_authority_with_the_issuers_name_adds_a_line_and_trusting_keeps_the_servers_own_certificate()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var now = DateTimeOffset.UtcNow;
+        using var certificate = new CertificateRequest("CN=ai.example.test", key, HashAlgorithmName.SHA256).CreateSelfSigned(now.AddDays(-1), now.AddDays(30));
+        var pinned = new ServerCertificate(certificate, certificate) { SharesNameWithStoredAuthority = true }; // as the SDK sorts it (T4)
+        using var rig = AtCertificateStep(Refused(ServerCertificateProblem.UnknownAuthority, pinned));
+
+        Assert.True(rig.Wizard.CanTrustCertificate);
+        Assert.Equal(rig.Strings.WizardCertificateAsk + "\n" + rig.Strings.WizardCertificateNameClash + "\n" + rig.Strings.WizardCertificateCompare,
+            rig.Wizard.CertificateText);
+        rig.Press(rig.Wizard.TrustServerCommand);
+
+        Assert.Equal(certificate.RawData, Assert.Single(rig.Store.Certificates).Authority); // the server's own certificate, a pin
+    }
+
+    [Fact]
+    public void The_line_is_left_out_when_the_policy_does_not_let_the_person_trust_it()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var now = DateTimeOffset.UtcNow;
+        using var certificate = new CertificateRequest("CN=ai.example.test", key, HashAlgorithmName.SHA256).CreateSelfSigned(now.AddDays(-1), now.AddDays(30));
+        var pinned = new ServerCertificate(certificate, certificate) { SharesNameWithStoredAuthority = true };
+        using var rig = AtCertificateStep(Refused(ServerCertificateProblem.UnknownAuthority, pinned),
+            o => o with { Policy = new MachinePolicy { AcceptCertificates = PolicyAccess.Forbidden } });
+
+        Assert.False(rig.Wizard.CanTrustCertificate);
+        Assert.DoesNotContain(rig.Strings.WizardCertificateNameClash, rig.Wizard.CertificateText);
+    }
+
+    [Fact]
     public void When_the_check_fails_with_the_authority_it_is_neither_kept_nor_used()
     {
         using var rig = AtCertificateStep(Refused(ServerCertificateProblem.UnknownAuthority));
