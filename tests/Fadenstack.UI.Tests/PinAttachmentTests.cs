@@ -528,7 +528,7 @@ public class PinAttachmentTests
     [InlineData("de", "Angehängt lassen")]
     [InlineData("fr", "Garder en pièce jointe")]
     [InlineData("es", "Mantener adjunto")]
-    [InlineData("zh-Hans", "保留为附件")]
+    [InlineData("zh-Hans", "保留附件")]
     public void Keep_attached_is_in_every_language_and_differs_from_English(string language, string text)
     {
         var english = UiStrings.For(CultureInfo.GetCultureInfo("en")).PinAttachment;

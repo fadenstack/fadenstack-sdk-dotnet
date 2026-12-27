@@ -599,7 +599,7 @@
     <value>随下一条消息发送</value>
   </data>
   <data name="PinAttachment" xml:space="preserve">
-    <value>保留为附件</value>
+    <value>保留附件</value>
   </data>
   <data name="Skills" xml:space="preserve">
     <value>技能</value>
