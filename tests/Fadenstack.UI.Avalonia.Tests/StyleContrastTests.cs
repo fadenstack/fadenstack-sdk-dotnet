@@ -576,6 +576,63 @@ public class StyleContrastTests
         Assert.True(failures.Count == 0, failures.Count + " failures:\n" + string.Join("\n", failures.Distinct().Take(80)));
     }
 
+    // ---- the chat's states of sdk 0.3.7: answered tool lines (one opened) and messages waiting while a turn runs --------
+
+    private static IEnumerable<Control> Visible(ChatHost host) => host.View.GetVisualDescendants().OfType<Control>().Where(c => c.IsEffectivelyVisible);
+
+    [AvaloniaFact]
+    public async Task The_chat_with_answered_lines_and_waiting_messages_meets_AA_in_every_palette()
+    {
+        var failures = new List<string>();
+        var checkedStates = 0;
+        try
+        {
+            using (var host = await ChatLookTests.AnsweredAsync(380))
+            {
+                var denied = host.Chat.Turns[^1].Parts.OfType<Fadenstack.UI.Parts.ToolCallPart>().Single(t => t.IsDecisionRefused);
+                denied.ToggleCommand.Execute(null);
+                await host.PumpAsync();
+                foreach (var palette in StyleCases.Palettes)
+                {
+                    await Use(palette);
+                    await host.PumpAsync();
+                    failures.AddRange(Failures(Visible(host), $"chat/answered/{palette}", Page()));
+                    checkedStates++;
+                }
+            }
+            using (var host = await ChatHost.OpenAsync(1, width: 380))
+            {
+                host.Harness.Gateway.WordDelay = TimeSpan.FromMilliseconds(400); // busy for the whole test
+                host.Chat.Input = Fadenstack.UI.Avalonia.Sample.HarnessGateway.StreamLong;
+                host.Chat.SendCommand.Execute(null);
+                await host.UntilAsync(() => host.Chat.IsBusy);
+                host.Chat.Input = "Please make the answer shorter.";
+                await host.PumpAsync();
+                host.Chat.QueueCommand.Execute(null);
+                host.Chat.Input = "Then a summary.";
+                await host.PumpAsync();
+                host.Chat.SteerCommand.Execute(null);
+                await host.PumpAsync();
+                Assert.Equal(2, host.Chat.Pending.Count);
+                foreach (var palette in StyleCases.Palettes)
+                {
+                    await Use(palette);
+                    await host.PumpAsync();
+                    failures.AddRange(Failures(Visible(host), $"chat/waiting/{palette}", Page()));
+                    checkedStates++;
+                }
+                host.Chat.StopCommand.Execute(null);
+                await host.UntilAsync(() => !host.Chat.IsBusy);
+            }
+        }
+        finally
+        {
+            await StyleCases.ResetAsync();
+        }
+        Assert.Equal(6, checkedStates);
+        Assert.True(failures.Count == 0, failures.Count + " failures:\n" + string.Join("\n", failures.Distinct().Take(80)));
+    }
+
     // ---- no control is left with a Fluent default ---------------------------------------------------------------------
 
     /// <summary>The brushes a visual draws with: its text, fill, background and border.</summary>

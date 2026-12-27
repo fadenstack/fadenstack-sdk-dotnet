@@ -77,7 +77,8 @@
         <!-- WCAG 2.2 AA in each variant (sdk/51 F15; StyleContrastTests): text 4.5:1 on the grounds it is drawn on (the status
              texts on their own tinted banner over the page or a card), icons, edges and the scroll thumb 3:1. Where doc 22's value
              fell short it moved the least along its own hue: light DangerText, WarningText, SuccessText and the thumb; dark
-             DangerText, Success and the thumb. -->
+             DangerText, Success and the thumb. Dark DangerText moved again in sdk 0.3.7 (#F05A57 to #F16A67) for a danger badge on
+             its blocked tint: 4.16:1 before, 4.62:1 now. -->
         <ResourceDictionary x:Key="Light">
             <SolidColorBrush x:Key="Fadenstack.Background" Color="#F5F7FB" />
             <SolidColorBrush x:Key="Fadenstack.Surface" Color="#FFFFFF" />
@@ -156,7 +157,7 @@
             <SolidColorBrush x:Key="Fadenstack.Link" Color="#A9C0D8" />
             <SolidColorBrush x:Key="Fadenstack.Focus" Color="#A9C0D8" />
             <SolidColorBrush x:Key="Fadenstack.Danger" Color="#E53935" />
-            <SolidColorBrush x:Key="Fadenstack.DangerText" Color="#F05A57" />
+            <SolidColorBrush x:Key="Fadenstack.DangerText" Color="#F16A67" />
             <SolidColorBrush x:Key="Fadenstack.Warning" Color="#FB8C00" />
             <SolidColorBrush x:Key="Fadenstack.WarningText" Color="#FB8C00" />
             <SolidColorBrush x:Key="Fadenstack.Success" Color="#2F8133" />

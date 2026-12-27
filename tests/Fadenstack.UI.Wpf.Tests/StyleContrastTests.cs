@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using Fadenstack.UI.Wpf.Views;
@@ -167,7 +168,9 @@ public class StyleContrastTests
                     if (Solid(text.Foreground) is { } fore)
                     {
                         var large = text.FontSize >= 24 || (text.FontSize >= 18.67 && text.FontWeight.ToOpenTypeWeight() >= 700);
-                        var need = large ? LargeText : Text;
+                        // A glyph of the icon font is a graphic, not text (1.4.11: 3:1; the palettes' AccentIcon is made for it).
+                        var icon = text.TryFindResource("Fadenstack.IconFont") is FontFamily iconFont && text.FontFamily.Source == iconFont.Source;
+                        var need = icon ? Graphics : large ? LargeText : Text;
                         var got = Ratio(Over(fore, back), back);
                         _noting?.Note(large ? "large text" : "text", got, $"'{Trim(text.Text)}' ({Where(text)})");
                         if (got < need)
@@ -400,6 +403,65 @@ public class StyleContrastTests
             Need(bar, "Background", Graphics);
         }
         Assert.True(failures.Count == 0, string.Join("\n", failures));
+    });
+
+    // ---- the chat's states of sdk 0.3.7: answered tool lines (one opened) and messages waiting while a turn runs --------
+
+    /// <summary>The elements drawn now (a collapsed card's children keep their last size, so the check needs IsVisible too).</summary>
+    private static IEnumerable<FrameworkElement> Below(DependencyObject root) =>
+        Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(root)).Select(i => VisualTreeHelper.GetChild(root, i))
+            .SelectMany(c => (c is FrameworkElement { IsVisible: true } f ? new[] { f } : Array.Empty<FrameworkElement>()).Concat(Below(c)));
+
+    [Fact]
+    public void The_chat_with_answered_lines_and_waiting_messages_meets_AA_in_every_palette() => Sta.Run(() =>
+    {
+        var failures = new List<string>();
+        var checkedStates = 0;
+        foreach (var palette in StyleCases.Palettes)
+        {
+            var (turn, card, tool) = ApprovalFoldTests.Turn();
+            var list = new ItemsControl { ItemsSource = (System.Collections.IEnumerable)turn.Parts };
+            var page = new Border { Child = list, Width = 380, Padding = new Thickness(12) };
+            page.SetResourceReference(Border.BackgroundProperty, "Fadenstack.Background");
+            page.SetResourceReference(TextElement.ForegroundProperty, "Fadenstack.Foreground");
+            page.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = ChatView.PaletteUri(palette) });
+            page.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Fadenstack.UI.Wpf;component/Themes/Chat.xaml") });
+            var window = new Window
+            {
+                Content = page, SizeToContent = SizeToContent.Manual, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize,
+                ShowInTaskbar = false, ShowActivated = false, Left = -20000, Top = -20000, Width = 400, Height = 900,
+            };
+            window.Show();
+            using (new ApprovalFoldTests.Closing(window))
+            {
+                page.UpdateLayout();
+                failures.AddRange(Failures(Below(page), $"chat/asking/{palette}"));
+                checkedStates++;
+                card.DenyReason = "Wrong page.";
+                card.DenyCommand.Execute(null);
+                tool.ToggleCommand.Execute(null);
+                page.UpdateLayout();
+                failures.AddRange(Failures(Below(page), $"chat/answered/{palette}"));
+                checkedStates++;
+            }
+
+            using var pane = SteeringViewTests.OpenBusy("en", 380);
+            pane.View.Theme = palette;
+            pane.Chat.Input = "Please make the answer shorter.";
+            SteeringViewTests.Settle(() => pane.Chat.QueueCommand.CanExecute(null));
+            pane.Chat.QueueCommand.Execute(null);
+            pane.Chat.Input = "Then a summary.";
+            SteeringViewTests.Settle(() => pane.Chat.SteerCommand.CanExecute(null));
+            pane.Chat.SteerCommand.Execute(null);
+            SteeringViewTests.Settle(() => pane.Chat.Pending.Count == 2);
+            pane.View.UpdateLayout();
+            failures.AddRange(Failures(Below(pane.View), $"chat/waiting/{palette}"));
+            checkedStates++;
+            pane.Chat.StopCommand.Execute(null);
+            SteeringViewTests.Settle(() => !pane.Chat.IsBusy);
+        }
+        Assert.Equal(9, checkedStates);
+        Assert.True(failures.Count == 0, failures.Count + " failures:\n" + string.Join("\n", failures.Distinct().Take(60)));
     });
 
     // ---- every view in every state -----------------------------------------------------------------------------------
