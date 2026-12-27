@@ -385,6 +385,56 @@ public class SteeringChatTests
     }
 
     [Fact]
+    public async Task A_waiting_message_takes_a_kept_item_once_and_a_stop_gives_it_back_once()
+    {
+        using var rig = await Fixture(ReadsASheetFirst().Says("Sheet 3 then."));
+        var running = await StartAndHold(rig, "Sum up every sheet.");
+        var selected = new AttachmentViewModel("Selection", "range", _ =>
+            Task.FromResult<MessageAttachment?>(new MessageAttachment { Title = "A1:B2", Content = "cells A1:B2", Kind = "selection" }), isImplicit: true)
+        { Id = "A1:B2", IsPinnable = true };
+        rig.Chat.Attachments.Add(selected);
+        var kept = await rig.Chat.PinAttachmentAsync(selected);
+        Assert.NotNull(kept);
+
+        rig.Chat.Input = "Only sheet 3, please.";
+        rig.Chat.SubmitCommand.Execute(null);
+        Assert.Single(rig.Chat.Pending);
+        Assert.Same(selected, Assert.Single(rig.Chat.Attachments)); // the kept chip went with the waiting message
+        Assert.False(selected.IsPinned);
+        rig.Tools.Release();
+        await running;
+        await Settled(rig.Chat, 2);
+
+        var sent = Content(rig.Gateway.ChatRequests[1]);
+        Assert.Equal(1, sent.Split("cells A1:B2").Length - 1); // the kept item, not the implicit chip as well
+        Assert.Equal(new[] { "Selection" }, rig.Chat.Turns[1].Attachments.Select(a => a.Title));
+    }
+
+    [Fact]
+    public async Task A_stop_puts_a_kept_chip_back_unless_the_item_was_kept_again_meanwhile()
+    {
+        using var rig = await Fixture(ReadsASheetFirst());
+        var running = await StartAndHold(rig, "Sum up every sheet.");
+        var selected = new AttachmentViewModel("Selection", "range", _ =>
+            Task.FromResult<MessageAttachment?>(new MessageAttachment { Title = "A1:B2", Content = "cells A1:B2", Kind = "selection" }), isImplicit: true)
+        { Id = "A1:B2", IsPinnable = true };
+        rig.Chat.Attachments.Add(selected);
+        var kept = await rig.Chat.PinAttachmentAsync(selected);
+        rig.Chat.Input = "Then save the workbook.";
+        rig.Chat.QueueCommand.Execute(null);
+        Assert.Same(selected, Assert.Single(rig.Chat.Attachments));
+        var again = await rig.Chat.PinAttachmentAsync(selected); // the same item, kept again while the message waits
+        Assert.NotSame(kept, again);
+
+        rig.Chat.StopCommand.Execute(null);
+        Assert.Equal(new[] { again!, selected }, rig.Chat.Attachments); // not the item twice
+        Assert.True(selected.IsPinned);
+        rig.Tools.Release();
+        await running;
+        await Settled(rig.Chat, 1);
+    }
+
+    [Fact]
     public async Task A_plain_stop_gives_the_waiting_messages_chips_and_skills_back_to_the_composer_at_once()
     {
         using var rig = await Fixture(ReadsASheetFirst());

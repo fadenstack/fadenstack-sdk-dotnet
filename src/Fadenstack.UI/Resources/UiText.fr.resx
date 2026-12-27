@@ -598,6 +598,9 @@
   <data name="IncludeAttachment" xml:space="preserve">
     <value>Joindre au prochain message</value>
   </data>
+  <data name="PinAttachment" xml:space="preserve">
+    <value>Garder en pièce jointe</value>
+  </data>
   <data name="Skills" xml:space="preserve">
     <value>Compétences</value>
   </data>

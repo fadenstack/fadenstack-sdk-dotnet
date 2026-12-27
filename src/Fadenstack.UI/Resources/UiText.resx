@@ -734,6 +734,10 @@
     <value>Include with the next message</value>
     <comment>Switches an offered chip on and off</comment>
   </data>
+  <data name="PinAttachment" xml:space="preserve">
+    <value>Keep attached</value>
+    <comment>The + on an offered chip (the current selection): keeps what it holds now as a chip of its own, so the selection can move on</comment>
+  </data>
   <data name="Skills" xml:space="preserve">
     <value>Skills</value>
     <comment>The skill picker's name ($ in the composer)</comment>

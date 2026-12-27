@@ -161,6 +161,12 @@ internal sealed class AsyncItemCommand<T> : IAsyncRelayCommand<T>
     {
     }
 
+    /// <summary>With options: <see cref="AsyncRelayCommandOptions.AllowConcurrentExecutions"/> keeps the command enabled for another row while one runs.</summary>
+    public AsyncItemCommand(Func<T?, Task> execute, Predicate<T?>? canExecute, AsyncRelayCommandOptions options)
+        : this(canExecute is null ? new AsyncRelayCommand<T>(execute, options) : new AsyncRelayCommand<T>(execute, canExecute, options))
+    {
+    }
+
     private AsyncItemCommand(AsyncRelayCommand<T> inner)
     {
         _handlers = new CanExecuteChangedHandlers(this);

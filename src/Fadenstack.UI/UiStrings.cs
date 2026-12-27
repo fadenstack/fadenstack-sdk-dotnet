@@ -713,6 +713,9 @@ public sealed class UiStrings
 
     public string IncludeAttachment => Text();
 
+    /// <summary>The "+" on an implicit chip: keeps what it holds now as a chip of its own, so the selection can move on.</summary>
+    public string PinAttachment => Text();
+
     // -- skills ($ or / in the composer) ---------------------------------------------------------------
 
     /// <summary>The skill picker's name.</summary>

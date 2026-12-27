@@ -69,6 +69,8 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
     private ToolModeOption _selectedMode;
     private readonly ToolModeOption _bypassOption;
     private CancellationTokenSource? _bypassAsk;
+    private CancellationTokenSource _pins = new(); // the keeps in progress ("Keep attached") read with its token; a new chat and Dispose cancel it
+    private readonly List<AttachmentViewModel> _watched = new(); // the chips whose Id this chat follows
     private AgentProfile? _profile;
     private AboutInfo _about;
     private PanelLink? _brandingLink;
@@ -142,6 +144,10 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
                 Attachments.Remove(a);
             }
         });
+        // Concurrent: another chip can be kept while one is being read.
+        PinAttachmentCommand = new AsyncItemCommand<AttachmentViewModel>(a => a is null ? Task.CompletedTask : PinAttachmentAsync(a), CanPin,
+            AsyncRelayCommandOptions.AllowConcurrentExecutions);
+        Attachments.CollectionChanged += (_, _) => RefreshPinned();
         RemoveSkillCommand = new ItemCommand<SkillOption>(s =>
         {
             if (s is not null)
@@ -979,6 +985,12 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
 
     public IRelayCommand<AttachmentViewModel> RemoveAttachmentCommand { get; }
 
+    /// <summary>
+    /// "Keep attached" on an implicit chip (<see cref="PinAttachmentAsync"/>). It can run for an implicit chip that can be kept, is not
+    /// being kept and is not kept yet (<see cref="AttachmentViewModel.IsPinned"/>).
+    /// </summary>
+    public IAsyncRelayCommand<AttachmentViewModel> PinAttachmentCommand { get; }
+
     /// <summary>Takes a picked skill off the next message (its chip's remove button).</summary>
     public IRelayCommand<SkillOption> RemoveSkillCommand { get; }
 
@@ -1104,7 +1116,8 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
                     Input = "";
                 }
                 SkillPicker.Close();
-                attached = Attachments.Where(a => a.Sends).ToList();
+                var kept = KeptIds(Attachments);
+                attached = Attachments.Where(a => a.Sends && !IsKeptAlready(a, kept)).ToList(); // a kept item goes once, as its explicit chip
                 foreach (var a in attached.Where(a => !a.IsImplicit))
                 {
                     Attachments.Remove(a);
@@ -1335,6 +1348,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         }
         SetOpening(null); // picked last: a chat still opening is dropped
         LeaveBypass();
+        CancelPins(); // a chip being kept would land in the new chat
         _chat++;
         _session = null;
         _history = new List<List<TranscriptEntry>>();
@@ -1502,6 +1516,132 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         return true;
     }
 
+    /// <summary>
+    /// "Keep attached": turns an implicit chip (the current selection) into an explicit chip that holds what it holds now, so the host can
+    /// move the selection on and the person collects several items. The content is read now, through the chip's own resolver, off the UI
+    /// thread (the same way a send reads it), not at the next send: a copy of the resolver would send the next selection twice. Call it on
+    /// the UI thread; it ends there. The new chip has the implicit one's title, subtitle, picture and <see cref="AttachmentViewModel.Id"/>,
+    /// and stands after the explicit chips and before the first implicit chip. A new chat and <see cref="Dispose"/> cancel the read.
+    /// </summary>
+    /// <returns>
+    /// The new chip; the chip kept before, when an explicit chip has the same non-empty Id (nothing is added); null when nothing was kept: the
+    /// chip is not implicit, not pinnable, or is being kept, or the read returned nothing or failed (the chip stays as it was).
+    /// </returns>
+    public async Task<AttachmentViewModel?> PinAttachmentAsync(AttachmentViewModel attachment)
+    {
+        if (attachment is null || !attachment.IsImplicit || !attachment.IsPinnable || attachment.IsPinning)
+        {
+            return null;
+        }
+        var id = attachment.Id;
+        if (KeptChip(id) is { } kept)
+        {
+            return kept;
+        }
+        var stop = Volatile.Read(ref _pins).Token;
+        if (stop.IsCancellationRequested)
+        {
+            return null;
+        }
+        // What the chip says, taken with its content: the host moves the selection on at once, and the chip then says the next one.
+        var title = attachment.Title;
+        var subtitle = attachment.Subtitle;
+        var image = attachment.Image;
+        attachment.IsPinning = true;
+        CommandNotify.One(PinAttachmentCommand);
+        try
+        {
+            MessageAttachment? content;
+            try
+            {
+                content = await Task.Run(() => attachment.ResolveAsync(stop), stop).ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                content = null; // a failed read keeps nothing; what it says is never logged (it can hold the person's data)
+            }
+            await _dispatcher.ToUi();
+            if (content is null || stop.IsCancellationRequested)
+            {
+                return null;
+            }
+            if (KeptChip(id) is { } already)
+            {
+                return already; // the same item was kept while this one was read
+            }
+            var snapshot = content;
+            var chip = new AttachmentViewModel(title, subtitle, _ => Task.FromResult<MessageAttachment?>(snapshot)) { Image = image, Id = id };
+            var at = 0;
+            while (at < Attachments.Count && !Attachments[at].IsImplicit)
+            {
+                at++;
+            }
+            Attachments.Insert(at, chip); // explicit chips in the order kept, then the live (implicit) ones
+            return chip;
+        }
+        finally
+        {
+            attachment.IsPinning = false;
+            CommandNotify.One(PinAttachmentCommand);
+        }
+    }
+
+    /// <summary>The explicit chip in the composer that has this non-empty Id: an item kept.</summary>
+    private AttachmentViewModel? KeptChip(string? id) =>
+        string.IsNullOrEmpty(id) ? null : Attachments.FirstOrDefault(a => !a.IsImplicit && a.Id == id);
+
+    /// <summary>The Ids of the explicit chips in <paramref name="chips"/>: what is kept.</summary>
+    private static HashSet<string> KeptIds(IEnumerable<AttachmentViewModel> chips) =>
+        new(chips.Where(a => !a.IsImplicit && !string.IsNullOrEmpty(a.Id)).Select(a => a.Id!), StringComparer.Ordinal);
+
+    /// <summary>An implicit chip whose item is kept as an explicit chip already goes with that one, not twice.</summary>
+    private static bool IsKeptAlready(AttachmentViewModel chip, HashSet<string> kept) =>
+        chip.IsImplicit && !string.IsNullOrEmpty(chip.Id) && kept.Contains(chip.Id!);
+
+    /// <summary>After the chips changed (kept, removed, cleared after a send, put back): each chip learns whether its item is kept.</summary>
+    private void RefreshPinned()
+    {
+        // Follow each chip's Id too: a host that points a chip at another item changes it (AttachmentViewModel.Update).
+        foreach (var gone in _watched.Where(w => !Attachments.Contains(w)).ToList())
+        {
+            gone.PropertyChanged -= OnAttachmentChanged;
+            _watched.Remove(gone);
+        }
+        foreach (var added in Attachments.Where(a => !_watched.Contains(a)).ToList())
+        {
+            added.PropertyChanged += OnAttachmentChanged;
+            _watched.Add(added);
+        }
+        var kept = KeptIds(Attachments);
+        foreach (var a in Attachments)
+        {
+            a.IsPinned = !string.IsNullOrEmpty(a.Id) && kept.Contains(a.Id!);
+        }
+        CommandNotify.One(PinAttachmentCommand);
+    }
+
+    /// <summary>A chip's Id changed (the host pointed it at another item): on the UI thread, whoever changed it, every chip learns whether its item is kept.</summary>
+    private void OnAttachmentChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(AttachmentViewModel.Id))
+        {
+            return;
+        }
+        if (_dispatcher.CheckAccess())
+        {
+            RefreshPinned();
+        }
+        else
+        {
+            _dispatcher.Post(RefreshPinned);
+        }
+    }
+
+    private static bool CanPin(AttachmentViewModel? chip) => chip is { IsImplicit: true, IsPinnable: true, IsPinning: false, IsPinned: false };
+
+    /// <summary>Cancels the keeps in progress; the next ones read with a new token.</summary>
+    private void CancelPins() => CancelAfterStop(Interlocked.Exchange(ref _pins, new CancellationTokenSource()));
+
     /// <summary>The sentence for a refused picture, in the panel's language.</summary>
     private string PictureSentence(PictureProblem problem) => problem == PictureProblem.Missing ? Strings.PictureMissing : Strings.PictureTypeNotAllowed;
 
@@ -1602,6 +1742,12 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         _agent.TurnedOffChanged -= OnAgentTurnedOffChanged;
         _agent.StoppedHere -= OnAgentStoppedHere;
         _bypassAsk?.Cancel();
+        CancelAfterStop(Volatile.Read(ref _pins));
+        foreach (var chip in _watched)
+        {
+            chip.PropertyChanged -= OnAttachmentChanged; // a host that keeps its chip must not keep this chat alive
+        }
+        _watched.Clear();
         Grants.BypassEnded -= OnBypassEnded;
         Grants.Dispose();
         ContentLogging.Dispose();
@@ -1638,7 +1784,8 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         {
             Attachments.Remove(a);
         }
-        var context = Attachments.Where(a => a.IsImplicit && a.IsIncluded).Select(ReadNow).ToList();
+        var kept = KeptIds(chips);
+        var context = Attachments.Where(a => a.IsImplicit && a.IsIncluded && !IsKeptAlready(a, kept)).Select(ReadNow).ToList();
         var skills = PickedSkills.ToList();
         PickedSkills.Clear();
         // Steers go ahead of queued messages, in the order they came.
@@ -1742,7 +1889,10 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         Input = string.Join("\n\n", texts);
         foreach (var a in waiting.SelectMany(p => p.Attachments).Where(a => !Attachments.Contains(a)).ToList())
         {
-            Attachments.Add(a);
+            if (KeptChip(a.Id) is null) // the item may have been kept again while the message waited
+            {
+                Attachments.Add(a);
+            }
         }
         foreach (var k in waiting.SelectMany(p => p.Skills).Where(k => !PickedSkills.Any(p => p.Slug == k.Slug)).ToList())
         {
