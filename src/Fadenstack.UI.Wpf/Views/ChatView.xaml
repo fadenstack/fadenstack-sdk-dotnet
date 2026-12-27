@@ -616,9 +616,11 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <!-- Attached context: chips, a picture's small; an implicit one (the current selection) can be switched off -->
-                    <ItemsControl ItemsSource="{Binding Attachments}" Focusable="False" Margin="0,0,0,6"
+                    <!-- Attached context: chips, a picture's small; an implicit one (the current selection) can be switched off. Many chips take
+                         about three rows, then the list scrolls, so they never crush the field in a narrow pane. -->
+                    <ScrollViewer MaxHeight="96" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Margin="0,0,0,6"
                                   Visibility="{Binding Attachments.Count, Converter={StaticResource Fadenstack.EmptyToCollapsed}}">
+                    <ItemsControl ItemsSource="{Binding Attachments}" Focusable="False">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
                                 <WrapPanel />
@@ -629,10 +631,12 @@
                                 <Border x:Name="Chip" CornerRadius="{StaticResource Fadenstack.Radius.Chip}" BorderThickness="1" BorderBrush="{DynamicResource Fadenstack.Border}"
                                         Background="{DynamicResource Fadenstack.SurfaceAlt}" Padding="6,2,2,2" Margin="0,0,6,4">
                                     <StackPanel Orientation="Horizontal">
-                                        <Button Style="{StaticResource Fadenstack.GhostButton}" Padding="2" Command="{Binding ToggleCommand}"
-                                                ToolTip="{local:Text IncludeAttachment}" Visibility="{Binding IsImplicit, Converter={StaticResource Fadenstack.BoolToVisibility}}">
+                                        <!-- One name for screen readers, whatever the state; the checked state says whether the chip goes with the next message. -->
+                                        <ToggleButton Style="{StaticResource Fadenstack.GhostButton}" Padding="2" Command="{Binding ToggleCommand}"
+                                                      IsChecked="{Binding IsIncluded, Mode=OneWay}" AutomationProperties.Name="{local:Text IncludeAttachment}"
+                                                      ToolTip="{local:Text IncludeAttachment}" Visibility="{Binding IsImplicit, Converter={StaticResource Fadenstack.BoolToVisibility}}">
                                             <TextBlock x:Name="Eye" Style="{StaticResource Fadenstack.Icon}" FontSize="11" Text="&#xE7B3;" />
-                                        </Button>
+                                        </ToggleButton>
                                         <Border x:Name="Thumbnail" Width="16" Height="16" CornerRadius="3" Margin="0,0,5,0" Visibility="Collapsed">
                                             <Border.Background>
                                                 <ImageBrush ImageSource="{Binding Image, Converter={StaticResource Fadenstack.DataUrlToImage}}" Stretch="UniformToFill" />
@@ -643,6 +647,13 @@
                                                    Visibility="{Binding IsImplicit, Converter={StaticResource Fadenstack.InverseBoolToVisibility}}" />
                                         <TextBlock x:Name="ChipTitle" Text="{Binding Title}" VerticalAlignment="Center" MaxWidth="220" TextTrimming="CharacterEllipsis"
                                                    ToolTip="{Binding Subtitle}" FontSize="12" />
+                                        <!-- "Keep attached": an implicit chip that is on, can be kept and is not kept yet; it keeps what the chip holds now -->
+                                        <Button x:Name="KeepAttached" Style="{StaticResource Fadenstack.GhostButton}" Padding="3" Margin="2,0,0,0" ToolTip="{local:Text PinAttachment}"
+                                                AutomationProperties.Name="{local:Text PinAttachment}"
+                                                Command="{Binding DataContext.PinAttachmentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}" Visibility="{Binding OffersPin, Converter={StaticResource Fadenstack.BoolToVisibility}}">
+                                            <TextBlock Style="{StaticResource Fadenstack.Icon}" FontSize="9" Text="&#xE710;" />
+                                        </Button>
                                         <Button Style="{StaticResource Fadenstack.GhostButton}" Padding="3" Margin="2,0,0,0" ToolTip="{local:Text RemoveAttachment}"
                                                 Command="{Binding DataContext.RemoveAttachmentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                 CommandParameter="{Binding}" Visibility="{Binding IsImplicit, Converter={StaticResource Fadenstack.InverseBoolToVisibility}}">
@@ -664,6 +675,7 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    </ScrollViewer>
                 </StackPanel>
                 <TextBox x:Name="Composer" Grid.Row="1" Text="{Binding Input, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True"
                          TextWrapping="Wrap" MaxHeight="200" MinHeight="40" VerticalScrollBarVisibility="Auto"

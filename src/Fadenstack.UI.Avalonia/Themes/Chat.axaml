@@ -260,6 +260,10 @@
     <Style Selector="ItemsControl.chips">
         <Setter Property="Margin" Value="0,0,0,4" />
     </Style>
+    <!-- Many chips: three rows (3 x 32: the 28 chip and its 4 gap, and the list's 4 below), then the list scrolls. -->
+    <Style Selector="ScrollViewer.chips-scroll">
+        <Setter Property="MaxHeight" Value="100" />
+    </Style>
     <Style Selector="ItemsControl.chips > ContentPresenter">
         <Setter Property="Margin" Value="0,0,6,4" />
     </Style>
@@ -270,6 +274,10 @@
     </Style>
     <Style Selector="Border.chip.implicit">
         <Setter Property="Padding" Value="0,0,10,0" />
+    </Style>
+    <!-- With "Keep attached" (+) at its right end, the button sits flush, as a remove button does. -->
+    <Style Selector="Border.chip.implicit.pinnable">
+        <Setter Property="Padding" Value="0" />
     </Style>
     <!-- An implicit chip switched off: no fill, an outline, so it reads as "not included". -->
     <Style Selector="Border.chip.excluded">

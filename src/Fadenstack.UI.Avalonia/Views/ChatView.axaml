@@ -995,8 +995,11 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <!-- Attached context: chips, a picture's small; an implicit one (the current selection) can be switched off -->
-                <ItemsControl Classes="chips" ItemsSource="{Binding Attachments}" Focusable="False" IsVisible="{Binding Attachments.Count, Converter={x:Static v:Counts.Any}}">
+                <!-- Attached context: chips, a picture's small; an implicit one (the current selection) can be switched off. Many chips take
+                     about three rows, then the list scrolls, so they never crush the field in a narrow pane. -->
+                <ScrollViewer Classes="chips-scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
+                              IsVisible="{Binding Attachments.Count, Converter={x:Static v:Counts.Any}}">
+                <ItemsControl Classes="chips" ItemsSource="{Binding Attachments}" Focusable="False">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <WrapPanel />
@@ -1005,7 +1008,7 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate DataType="vm:AttachmentViewModel">
                             <Border Classes="chip" Classes.removable="{Binding !IsImplicit}" Classes.implicit="{Binding IsImplicit}" Classes.excluded="{Binding !IsIncluded}"
-                                    ToolTip.Tip="{Binding Subtitle}">
+                                    Classes.pinnable="{Binding OffersPin}" ToolTip.Tip="{Binding Subtitle}">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <ToggleButton Classes="icon small include" IsChecked="{Binding IsIncluded, Mode=OneWay}" Command="{Binding ToggleCommand}"
                                                   ToolTip.Tip="{v:Text IncludeAttachment}" AutomationProperties.Name="{v:Text IncludeAttachment}" IsVisible="{Binding IsImplicit}">
@@ -1023,6 +1026,12 @@
                                         </c:FsIcon.IsVisible>
                                     </c:FsIcon>
                                     <TextBlock Classes="chip-title" Text="{Binding Title}" />
+                                    <!-- "Keep attached": an implicit chip that is on, can be kept and is not kept yet; it keeps what the chip holds now -->
+                                    <Button Classes="icon small" ToolTip.Tip="{v:Text PinAttachment}" AutomationProperties.Name="{v:Text PinAttachment}" IsVisible="{Binding OffersPin}"
+                                            Command="{Binding $parent[ItemsControl].((vm:AgentChatViewModel)DataContext).PinAttachmentCommand}"
+                                            CommandParameter="{Binding}">
+                                        <c:FsIcon Data="{DynamicResource Icon.Add}" />
+                                    </Button>
                                     <Button Classes="icon small" ToolTip.Tip="{v:Text RemoveAttachment}" AutomationProperties.Name="{v:Text RemoveAttachment}" IsVisible="{Binding !IsImplicit}"
                                             Command="{Binding $parent[ItemsControl].((vm:AgentChatViewModel)DataContext).RemoveAttachmentCommand}"
                                             CommandParameter="{Binding}">
@@ -1033,6 +1042,7 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                </ScrollViewer>
                 <!-- Messages written while a turn runs (steering), in the order they go out, each with when it goes; each can be removed. -->
                 <ItemsControl Classes="pending" ItemsSource="{Binding Pending}" Focusable="False" IsVisible="{Binding HasPending}"
                               AutomationProperties.Name="{v:Text PendingMessages}">
