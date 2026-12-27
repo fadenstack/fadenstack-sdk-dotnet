@@ -45,13 +45,15 @@ public class SteeringViewTests
         }
     }
 
-    private sealed record Pane(ChatView View, AgentChatViewModel Chat, FadenstackAgent Agent, Window Window) : IDisposable
+    private sealed record Pane(ChatView View, AgentChatViewModel Chat, FadenstackAgent Agent, Window Window, SynchronizationContext? Previous) : IDisposable
     {
         public void Dispose()
         {
             Chat.StopCommand.Execute(null);
+            Settle(() => !Chat.IsBusy); // the send ends on this thread, as in an app, before the window goes
             Window.Close();
             Agent.Dispose();
+            SynchronizationContext.SetSynchronizationContext(Previous);
         }
     }
 
@@ -64,6 +66,10 @@ public class SteeringViewTests
         var chat = new AgentChatViewModel(agent, broker, new WpfDispatcher(),
             new AgentChatOptions { AutomaticLanguage = new System.Globalization.CultureInfo(language), Preferences = new MemoryPreferenceStore(), RenderInterval = TimeSpan.Zero });
         chat.InitializeAsync().GetAwaiter().GetResult();
+        // As in a WPF app, the send command runs with the dispatcher's context, so its turn ends on this thread (without it the end of the
+        // send ran on the thread pool and WPF refused the command change there: the test host crashed, 27 Dec).
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext(System.Windows.Threading.Dispatcher.CurrentDispatcher));
         var view = new ChatView { DataContext = chat };
         var window = new Window
         {
@@ -74,7 +80,7 @@ public class SteeringViewTests
         chat.Input = "Sum up this mail.";
         chat.SendCommand.Execute(null);
         Settle(() => chat.IsBusy);
-        return new Pane(view, chat, agent, window);
+        return new Pane(view, chat, agent, window, previous);
     }
 
     private static void Settle(Func<bool> done)
@@ -124,11 +130,14 @@ public class SteeringViewTests
 
         pane.Chat.Input = "Shorter, please.";
         Settle(() => steer.IsEnabled && choices.IsEnabled);
+        // Opened as a click opens it (b:DropDown.Opens): the menu is a popup of its own, and must still speak the chat's language.
+        choices.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, choices));
+        Settle(() => choices.ContextMenu!.IsOpen);
         var menu = choices.ContextMenu!.Items.OfType<MenuItem>().ToList();
-        menu.ForEach(i => i.DataContext = pane.Chat); // as when it opens on the button
         Assert.Equal(new object?[] { s.SendWhenFinished, s.StopAndSend }, menu.Select(i => i.Header));
         Assert.Same(pane.Chat.QueueCommand, menu[0].Command);
         Assert.Same(pane.Chat.StopAndSendCommand, menu[1].Command);
+        choices.ContextMenu.IsOpen = false;
     });
 
     [Theory]
