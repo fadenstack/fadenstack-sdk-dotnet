@@ -3593,4 +3593,17 @@
     <value>Recent log</value>
     <comment>The heading of the log entries a copy may carry (the TypeScript SDK's browser log)</comment>
   </data>
+  <!-- The sources card (sdk 0.3.8) -->
+  <data name="SourcesTitle_One" xml:space="preserve">
+    <value>Sources · {0} site</value>
+    <comment>The sources card's header; {0}: 1 site</comment>
+  </data>
+  <data name="SourcesTitle_Other" xml:space="preserve">
+    <value>Sources · {0} sites</value>
+    <comment>The sources card's header; {0}: how many different sites</comment>
+  </data>
+  <data name="SourceOpenName" xml:space="preserve">
+    <value>Open {0} on {1}</value>
+    <comment>A source's name for a screen reader; {0}: its title, {1}: its site</comment>
+  </data>
 </root>

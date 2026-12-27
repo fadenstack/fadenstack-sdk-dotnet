@@ -246,9 +246,13 @@ public sealed class TurnViewModel : ObservableObject
     public void AddPart(ResponsePart part)
     {
         CloseText();
+        part.Attach(this);
         Parts.Add(part);
         OnPropertyChanged(nameof(StatusText));
     }
+
+    /// <summary>A link of a card (a source's address) goes to the chat's link hook: only <c>http</c> and <c>https</c> open.</summary>
+    internal void OpenAnswerLink(Uri address) => _chat?.OpenAnswerLink(address);
 
     // -- applied on the UI thread, in the order the agent reported them --------------------------------
 

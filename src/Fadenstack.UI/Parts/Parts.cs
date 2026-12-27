@@ -9,6 +9,7 @@ using Fadenstack.Governance;
 using Fadenstack.Tools;
 using Fadenstack.UI.Markdown;
 using Fadenstack.UI.Services;
+using Fadenstack.UI.ViewModels;
 
 namespace Fadenstack.UI.Parts;
 
@@ -22,6 +23,11 @@ public abstract class ResponsePart : ObservableObject
 {
     /// <summary>The language changed: the part's texts are worked out in it, and every binding reads them again.</summary>
     internal virtual void Retext(UiStrings strings) => OnPropertyChanged(string.Empty);
+
+    /// <summary>The part was added to a turn: a part that needs the chat (to open a link, to ask the host) takes what it needs from the turn.</summary>
+    internal virtual void Attach(TurnViewModel turn)
+    {
+    }
 }
 
 /// <summary>Answer text as Markdown blocks, growing while it streams.</summary>
@@ -811,51 +817,6 @@ public sealed class NoticePart : ResponsePart
             _strings = strings;
         }
         base.Retext(strings);
-    }
-}
-
-public sealed record Citation(string Title, string? Detail, double? Score);
-
-/// <summary>"Used 3 references", expandable.</summary>
-public sealed class CitationsPart : ResponsePart
-{
-    private UiStrings _strings;
-    private bool _isExpanded;
-
-    /// <param name="citations">The references, in order.</param>
-    /// <param name="strings">The texts (the turn's, <see cref="ViewModels.TurnViewModel.Strings"/>); the current UI language's by default.</param>
-    public CitationsPart(IEnumerable<Citation> citations, UiStrings? strings = null)
-    {
-        _strings = strings ?? UiStrings.Current;
-        Citations = new ObservableCollection<Citation>(citations);
-        ToggleCommand = new RelayCommand(() => IsExpanded = !IsExpanded);
-    }
-
-    public ObservableCollection<Citation> Citations { get; }
-
-    public string Title => _strings.UsedReferences(Citations.Count);
-
-    public bool IsExpanded
-    {
-        get => _isExpanded;
-        set => SetProperty(ref _isExpanded, value);
-    }
-
-    public IRelayCommand ToggleCommand { get; }
-
-    internal override void Retext(UiStrings strings)
-    {
-        _strings = strings;
-        base.Retext(strings);
-    }
-
-    internal void Add(IEnumerable<Citation> more)
-    {
-        foreach (var c in more)
-        {
-            Citations.Add(c);
-        }
-        OnPropertyChanged(nameof(Title));
     }
 }
 

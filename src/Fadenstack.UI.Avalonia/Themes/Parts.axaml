@@ -210,6 +210,34 @@
     <Style Selector="ItemsControl.citations > ContentPresenter">
         <Setter Property="Margin" Value="0,2" />
     </Style>
+    <!-- The sources card: a card in the one container radius; without any address it is the plain fold it always was. -->
+    <Style Selector="Border.card.sources">
+        <Setter Property="MaxWidth" Value="640" />
+    </Style>
+    <Style Selector="Border.card.sources.plain">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="MinWidth" Value="0" />
+    </Style>
+    <Style Selector="ItemsControl.source-rows">
+        <Setter Property="Margin" Value="0,4,0,0" />
+    </Style>
+    <Style Selector="ItemsControl.source-rows > ContentPresenter">
+        <Setter Property="Margin" Value="0,1" />
+    </Style>
+    <Style Selector="Button.row.source">
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="Padding" Value="8,4" />
+    </Style>
+    <Style Selector="Grid.source">
+        <Setter Property="Margin" Value="8,4" />
+    </Style>
+    <Style Selector="TextBlock.number">
+        <Setter Property="MinWidth" Value="18" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="Margin" Value="0,2,0,0" />
+    </Style>
 
     <!-- ===== Cards: an approval, a module's card ======================================================== -->
 

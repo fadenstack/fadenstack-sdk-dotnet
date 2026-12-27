@@ -3190,4 +3190,14 @@
   <data name="ReportLabelRecentLog" xml:space="preserve">
     <value>Journal récent</value>
   </data>
+  <!-- The sources card (sdk 0.3.8) -->
+  <data name="SourcesTitle_One" xml:space="preserve">
+    <value>Sources · {0} site</value>
+  </data>
+  <data name="SourcesTitle_Other" xml:space="preserve">
+    <value>Sources · {0} sites</value>
+  </data>
+  <data name="SourceOpenName" xml:space="preserve">
+    <value>Ouvrir {0} sur {1}</value>
+  </data>
 </root>

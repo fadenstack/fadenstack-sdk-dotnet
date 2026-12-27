@@ -1037,30 +1037,77 @@
     </DataTemplate>
 
     <DataTemplate DataType="{x:Type parts:CitationsPart}">
-        <StackPanel Margin="0,0,0,6">
-            <Button Style="{StaticResource Fadenstack.GhostButton}" Command="{Binding ToggleCommand}" HorizontalAlignment="Left">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Style="{StaticResource Fadenstack.Icon}" FontSize="12" Text="&#xE8A5;" Foreground="{DynamicResource Fadenstack.ForegroundMuted}" />
-                    <TextBlock Style="{StaticResource Fadenstack.Muted}" Text="{Binding Title}" Margin="8,0,0,0" />
-                    <TextBlock x:Name="Chevron" Style="{StaticResource Fadenstack.Icon}" FontSize="9" Margin="8,0,0,0"
-                               Foreground="{DynamicResource Fadenstack.ForegroundMuted}" Text="&#xE76C;" />
-                </StackPanel>
-            </Button>
-            <ItemsControl ItemsSource="{Binding Citations}" Focusable="False" Margin="30,2,0,4"
-                          Visibility="{Binding IsExpanded, Converter={StaticResource Fadenstack.BoolToVisibility}}">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <StackPanel Orientation="Horizontal" Margin="0,1">
-                            <TextBlock Text="{Binding Title}" />
-                            <TextBlock Style="{StaticResource Fadenstack.Muted}" Text="{Binding Detail}" Margin="8,0,0,0" />
-                        </StackPanel>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </StackPanel>
+        <Border x:Name="Box" Margin="0,0,0,6" Padding="14,10" CornerRadius="{StaticResource Fadenstack.Radius.Container}" BorderThickness="1"
+                BorderBrush="{DynamicResource Fadenstack.Border}" Background="{DynamicResource Fadenstack.Surface}"
+                HorizontalAlignment="Left" MaxWidth="640">
+            <StackPanel>
+                <Button Style="{StaticResource Fadenstack.GhostButton}" Command="{Binding ToggleCommand}" HorizontalAlignment="Left"
+                        AutomationProperties.Name="{Binding Title}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Fadenstack.Icon}" FontSize="12" Text="&#xE8A5;" Foreground="{DynamicResource Fadenstack.ForegroundMuted}" />
+                        <TextBlock Style="{StaticResource Fadenstack.Muted}" Text="{Binding Title}" Margin="8,0,0,0" />
+                        <TextBlock x:Name="Chevron" Style="{StaticResource Fadenstack.Icon}" FontSize="9" Margin="8,0,0,0"
+                                   Foreground="{DynamicResource Fadenstack.ForegroundMuted}" Text="&#xE76C;" />
+                    </StackPanel>
+                </Button>
+                <ItemsControl ItemsSource="{Binding Rows}" Focusable="False" Margin="30,2,0,4"
+                              Visibility="{Binding ShowsReferences, Converter={StaticResource Fadenstack.BoolToVisibility}}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" Margin="0,1">
+                                <TextBlock Text="{Binding Title}" />
+                                <TextBlock Style="{StaticResource Fadenstack.Muted}" Text="{Binding Detail}" Margin="8,0,0,0" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <ItemsControl ItemsSource="{Binding Rows}" Focusable="False" Margin="0,4,0,0"
+                              Visibility="{Binding ShowsRows, Converter={StaticResource Fadenstack.BoolToVisibility}}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,1">
+                                <Button Style="{StaticResource Fadenstack.GhostButton}" Command="{Binding OpenCommand}" HorizontalContentAlignment="Stretch"
+                                        Padding="8,4" AutomationProperties.Name="{Binding AccessibleName}"
+                                        Visibility="{Binding HasAddress, Converter={StaticResource Fadenstack.BoolToVisibility}}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" MinWidth="18" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Style="{StaticResource Fadenstack.Muted}" Text="{Binding Number}" FontSize="11" VerticalAlignment="Top" Margin="0,2,8,0" />
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
+                                            <TextBlock Style="{StaticResource Fadenstack.Muted}" Text="{Binding Secondary}" FontSize="11" TextWrapping="Wrap"
+                                                       Visibility="{Binding HasSecondary, Converter={StaticResource Fadenstack.BoolToVisibility}}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Button>
+                                <Grid Margin="8,4" Visibility="{Binding HasAddress, Converter={StaticResource Fadenstack.InverseBoolToVisibility}}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" MinWidth="18" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Style="{StaticResource Fadenstack.Muted}" Text="{Binding Number}" FontSize="11" VerticalAlignment="Top" Margin="0,2,8,0" />
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
+                                        <TextBlock Style="{StaticResource Fadenstack.Muted}" Text="{Binding Secondary}" FontSize="11" TextWrapping="Wrap"
+                                                   Visibility="{Binding HasSecondary, Converter={StaticResource Fadenstack.BoolToVisibility}}" />
+                                    </StackPanel>
+                                </Grid>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding IsExpanded}" Value="True">
                 <Setter TargetName="Chevron" Property="Text" Value="&#xE70D;" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding HasSites}" Value="False">
+                <Setter TargetName="Box" Property="Padding" Value="0" />
+                <Setter TargetName="Box" Property="BorderThickness" Value="0" />
+                <Setter TargetName="Box" Property="Background" Value="Transparent" />
             </DataTrigger>
         </DataTemplate.Triggers>
     </DataTemplate>

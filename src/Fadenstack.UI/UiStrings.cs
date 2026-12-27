@@ -568,6 +568,18 @@ public sealed class UiStrings
 
     public string Source => Text();
 
+    /// <summary>The sources card's header, "Sources · 3 sites": how many different sites the sources are from.</summary>
+    public string SourcesTitle(int sites) => Fill(sites, IsOne(sites) ? "SourcesTitle_One" : "SourcesTitle_Other");
+
+    /// <summary>What a screen reader says for a source with an address: "Open {title} on {site}".</summary>
+    public string SourceOpenName(string title, string site) => Fill2(title, site);
+
+    /// <summary>
+    /// Whether the count takes the singular form: one, and for French also none ("0 site"). The other languages have the same rule as English
+    /// for the texts that use it, or (Chinese) one form.
+    /// </summary>
+    private bool IsOne(int count) => count == 1 || (count == 0 && Language == "fr");
+
     // -- the chat ------------------------------------------------------------------------------------
 
     public string GreetingFallback(string agent) => Fill(agent);

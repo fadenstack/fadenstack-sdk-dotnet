@@ -47,6 +47,8 @@ public class UiStringsTests
         "PiiType_URL", "PiiType_IBAN_CODE", "PiiItem", "PiiListSeparator",
         // About (0.3.1): "Impressum" is the German word the English website uses too, and the AI notice is a "note" in French.
         "Impressum", "NoticeRole",
+        // The sources card (0.3.8): "Sources · {0} site(s)" is the same line in French.
+        "SourcesTitle_One", "SourcesTitle_Other",
     };
 
     /// <summary>

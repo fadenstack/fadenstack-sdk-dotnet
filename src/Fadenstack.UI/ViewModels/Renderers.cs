@@ -16,6 +16,25 @@ public interface IAgentEventRenderer
 
 internal sealed class CitationsRenderer : IAgentEventRenderer
 {
+    private const int MaxTitleChars = 200;
+    private const int MaxAddressChars = 2000;
+
+    /// <summary>
+    /// The page a source came from, read from its <c>url</c> or <c>uri</c>: an absolute <c>http</c> or <c>https</c> address without a user name,
+    /// at most 2,000 characters. Anything else is no address: the row shows without a link.
+    /// </summary>
+    private static Uri? Address(JsonElement source)
+    {
+        var raw = Json.Str(source, "url") ?? Json.Str(source, "uri");
+        if (raw is null)
+        {
+            return null;
+        }
+        raw = raw.Trim();
+        return raw.Length is > 0 and <= MaxAddressChars && Uri.TryCreate(raw, UriKind.Absolute, out var uri)
+            && PanelLinkPolicy.OpensFromAnswer(uri) && uri.UserInfo.Length == 0 && Citation.SiteOf(uri) is not null ? uri : null;
+    }
+
     public bool TryRender(FadenstackEventContent e, TurnViewModel turn)
     {
         if (e.Kind != "faden.citations")
@@ -28,10 +47,18 @@ internal sealed class CitationsRenderer : IAgentEventRenderer
         {
             foreach (var s in sources.EnumerateArray())
             {
-                var title = Json.Str(s, "source") ?? Json.Str(s, "document_id") ?? turn.Strings.Source;
-                var chunk = s.TryGetProperty("chunk", out var c) && c.ValueKind == JsonValueKind.Number ? turn.Strings.Part(c.GetInt32()) : null;
+                if (citations.Count >= CitationsPart.MaxRows)
+                {
+                    break;
+                }
+                var address = Address(s);
+                // A source with an address is a page: its title first. One without is a document, as it always was.
+                var raw = address is null ? Json.Str(s, "source") ?? Json.Str(s, "document_id") ?? Json.Str(s, "title")
+                    : Json.Str(s, "title") ?? Json.Str(s, "source") ?? Json.Str(s, "document_id");
+                var title = UntrustedText.OneLine(raw, MaxTitleChars) is { Length: > 0 } clean ? clean : address is not null ? Citation.SiteOf(address) ?? turn.Strings.Source : turn.Strings.Source;
+                int? chunk = s.TryGetProperty("chunk", out var c) && c.ValueKind == JsonValueKind.Number && c.TryGetInt32(out var part) ? part : null;
                 double? score = s.TryGetProperty("score", out var sc) && sc.ValueKind == JsonValueKind.Number ? sc.GetDouble() : null;
-                citations.Add(new Citation(title, chunk, score));
+                citations.Add(new Citation(title, chunk is { } number ? turn.Strings.Part(number) : null, score, address, chunk));
             }
         }
         if (citations.Count == 0)

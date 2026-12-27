@@ -353,6 +353,18 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
     /// </summary>
     public event EventHandler<Uri>? LinkRequested;
 
+    /// <summary>
+    /// A link from an answer's card (a source's address) is to open: the same hook the links in an answer use, and the same rule as
+    /// for them -- web addresses only (<see cref="PanelLinkPolicy.OpensFromAnswer"/>), anything else is dropped here.
+    /// </summary>
+    internal void OpenAnswerLink(Uri address)
+    {
+        if (PanelLinkPolicy.OpensFromAnswer(address))
+        {
+            LinkRequested?.Invoke(this, address);
+        }
+    }
+
     /// <summary>Opens <paramref name="link"/> (<see cref="LinkRequested"/>).</summary>
     public void OpenLink(PanelLink? link)
     {
