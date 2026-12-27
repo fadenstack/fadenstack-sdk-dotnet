@@ -490,7 +490,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
     /// turn's current step (<see cref="SteerCommand"/>, what Enter does then), when the answer is finished
     /// (<see cref="QueueCommand"/>), or at once after a stop (<see cref="StopAndSendCommand"/>).
     /// </summary>
-    public bool CanSteer => _isReady && _isBusy && _opening is null && !IsAgentOff && !string.IsNullOrWhiteSpace(_input);
+    public bool CanSteer => _isReady && _isBusy && !_composerHeld && _opening is null && !IsAgentOff && !string.IsNullOrWhiteSpace(_input);
 
     /// <summary>
     /// The messages sent while the chat was busy, in the order they go out: those for after the current step first, then those
@@ -1048,7 +1048,10 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
     /// and been shown. A new message clears the last <see cref="Error"/>. Nothing is sent while a chat opens: the message
     /// stays in the composer until the chat it goes to is shown.
     /// </summary>
-    public async Task SendAsync(string text)
+    public Task SendAsync(string text) => SendAsync(text, null);
+
+    // A waiting message (taken) brings its own attachments, context and skills; the composer's stay for the next message.
+    private async Task SendAsync(string text, PendingMessageViewModel? taken)
     {
         text = text?.Trim() ?? "";
         if (text.Length == 0 || !_isReady || _isBusy || _opening is not null)
@@ -1060,8 +1063,12 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         _stop = stop;
         _stoppedByPerson = false; // a stop belongs to the send it ended
         _sendAfterStop = false;
+        _beforeSendFailed = false;
+        // Until the composer's text is taken (after BeforeSend), a second Enter must not keep the same text as a waiting message.
+        _composerHeld = taken is null && text == _input.Trim();
         _held = true;
         IsBusy = true;
+        var before = taken is null ? null : Attachments.ToList();
         Error = null;
         TurnViewModel? turn = null;
         IDisposable? lease = null;
@@ -1080,21 +1087,44 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
                     {
                         Error = HostErrorText(e);
                     }
+                    _beforeSendFailed = !stop.IsCancellationRequested; // a host error: nothing else that waits goes either
+                    if (taken is not null)
+                    {
+                        Restore(new[] { taken });
+                    }
                     return;
                 }
             }
-            if (text == _input.Trim())
+            List<AttachmentViewModel> attached;
+            List<SkillOption> skills;
+            if (taken is null)
             {
-                Input = "";
+                if (text == _input.Trim())
+                {
+                    Input = "";
+                }
+                SkillPicker.Close();
+                attached = Attachments.Where(a => a.Sends).ToList();
+                foreach (var a in attached.Where(a => !a.IsImplicit))
+                {
+                    Attachments.Remove(a);
+                }
+                skills = PickedSkills.ToList(); // for this message only
+                PickedSkills.Clear();
             }
-            SkillPicker.Close();
-            var attached = Attachments.Where(a => a.Sends).ToList();
-            foreach (var a in attached.Where(a => !a.IsImplicit))
+            else
             {
-                Attachments.Remove(a);
+                // What the host's BeforeSend attached goes with this message, as documented; the rest of the composer stays.
+                var added = Attachments.Where(a => !a.IsImplicit && !before!.Contains(a)).ToList();
+                foreach (var a in added)
+                {
+                    Attachments.Remove(a);
+                }
+                attached = taken.Attachments.Concat(added).Concat(taken.Context).ToList();
+                skills = taken.Skills.ToList();
             }
-            var skills = PickedSkills.ToList(); // for this message only
-            PickedSkills.Clear();
+            _composerHeld = false;
+            RefreshSteering();
             var started = new TurnViewModel(this, text, _options.Clock(), _options.PreviewLength)
             {
                 Attachments = skills.Select(s => new AttachmentChip(s.Name, null) { IsSkill = true })
@@ -1141,6 +1171,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
             _held = false;
             _stop = null;
             stop.Dispose();
+            _composerHeld = false;
             IsBusy = false;
             if (turn is not null)
             {
@@ -1304,6 +1335,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         }
         SetOpening(null); // picked last: a chat still opening is dropped
         LeaveBypass();
+        _chat++;
         _session = null;
         _history = new List<List<TranscriptEntry>>();
         _loadedFrom = 0;
@@ -1358,6 +1390,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
             LeaveBypass();
             // Parallel chats never break (owner, 2026-11-09): a chat opened again whose Bypass still lives is in Bypass
             // again, with its marker; leaving a chat did not end it.
+            _chat++;
             _session = session;
             _history = history;
             _loadedFrom = from;
@@ -1577,12 +1610,19 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
 
     private void Stop()
     {
-        _stoppedByPerson = true; // what waits goes back into the composer (AfterTurn), unless Stop and send asked for it
+        _stoppedByPerson = true; // what waits goes back into the composer, unless Stop and send asked for it
+        if (!_sendAfterStop)
+        {
+            ReturnPending(); // at once: what the person sees in the composer is all that is left
+        }
         _stop?.Cancel();
     }
 
     private bool _stoppedByPerson;
     private bool _sendAfterStop;
+    private bool _beforeSendFailed;
+    private bool _composerHeld;
+    private int _chat; // counts the chats shown here: a new or opened chat is another one
 
     // Steering (sdk 0.3.7): the composer's message waits in Pending; a steer also asks the running turn to end after its step.
     private bool AddPending(PendingKind kind, bool first = false)
@@ -1592,9 +1632,21 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         {
             return false;
         }
+        // It takes what the composer holds now: the attachments and skills, and the context read now (not when it goes out).
+        var chips = Attachments.Where(a => !a.IsImplicit).ToList();
+        foreach (var a in chips)
+        {
+            Attachments.Remove(a);
+        }
+        var context = Attachments.Where(a => a.IsImplicit && a.IsIncluded).Select(ReadNow).ToList();
+        var skills = PickedSkills.ToList();
+        PickedSkills.Clear();
         // Steers go ahead of queued messages, in the order they came.
         var at = first ? 0 : kind == PendingKind.Steer ? Pending.Count(p => p.Kind == PendingKind.Steer) : Pending.Count;
-        Pending.Insert(at, new PendingMessageViewModel(text, kind, () => Strings));
+        Pending.Insert(at, new PendingMessageViewModel(text, kind, () => Strings)
+        {
+            Attachments = chips, Context = context, Skills = skills, Chat = _chat,
+        });
         OnPropertyChanged(nameof(HasPending));
         Input = "";
         if (kind == PendingKind.Steer)
@@ -1613,21 +1665,39 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         }
     }
 
+    // An implicit chip read now, for a waiting message: its content is what the person saw when they sent it.
+    private static AttachmentViewModel ReadNow(AttachmentViewModel chip)
+    {
+        Task<MessageAttachment?> read;
+        try
+        {
+            read = chip.ResolveAsync(CancellationToken.None);
+        }
+        catch (Exception e)
+        {
+            read = Task.FromException<MessageAttachment?>(e);
+        }
+        _ = read.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+        return new AttachmentViewModel(chip.Title, chip.Subtitle, _ => read) { Image = chip.Image };
+    }
+
     // After a send ended, on the thread SendAsync ended on: the waiting messages go now, the steers first and as one message (joined
     // by a blank line, as VS Code joins them), then one queued message per turn. After a plain Stop, or when the chat cannot send,
     // they go back into the composer.
     private void AfterTurn()
     {
         var stopped = _stoppedByPerson && !_sendAfterStop;
+        var failed = _beforeSendFailed;
         _stoppedByPerson = false;
         _sendAfterStop = false;
+        _beforeSendFailed = false;
         if (Pending.Count == 0)
         {
             return;
         }
-        if (stopped || !_isReady || IsAgentOff || _opening is not null)
+        if (stopped || failed || !_isReady || IsAgentOff || _opening is not null || Pending.Any(p => p.Chat != _chat))
         {
-            ReturnPending();
+            ReturnPending(); // never into another chat (a host's AfterSend may open one)
             return;
         }
         var steers = Pending.TakeWhile(p => p.Kind == PendingKind.Steer).ToList();
@@ -1637,21 +1707,47 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
             Pending.Remove(p);
         }
         OnPropertyChanged(nameof(HasPending));
+        var message = new PendingMessageViewModel(string.Join("\n\n", taken.Select(p => p.Text)), taken[0].Kind, () => Strings)
+        {
+            Attachments = taken.SelectMany(p => p.Attachments).ToList(),
+            Context = taken[taken.Count - 1].Context, // the newest reading
+            Skills = taken.SelectMany(p => p.Skills).GroupBy(k => k.Slug).Select(g => g.First()).ToList(),
+            Chat = taken[0].Chat,
+        };
         // Started at once: SendAsync is busy before its first await, so no other send can come in between.
-        _ = SendAsync(string.Join("\n\n", taken.Select(p => p.Text)));
+        _ = SendAsync(message.Text, message);
     }
 
     private void ReturnPending()
     {
-        var texts = Pending.Select(p => p.Text).ToList();
+        var waiting = Pending.ToList();
         Pending.Clear();
         OnPropertyChanged(nameof(HasPending));
+        Restore(waiting);
+    }
+
+    // Waiting messages that do not go: their texts into the composer, before the draft, and their attachments and skills back.
+    private void Restore(IReadOnlyList<PendingMessageViewModel> waiting)
+    {
+        if (waiting.Count == 0)
+        {
+            return;
+        }
+        var texts = waiting.Select(p => p.Text).ToList();
         var draft = _input?.Trim() ?? "";
         if (draft.Length > 0)
         {
             texts.Add(draft);
         }
         Input = string.Join("\n\n", texts);
+        foreach (var a in waiting.SelectMany(p => p.Attachments).Where(a => !Attachments.Contains(a)).ToList())
+        {
+            Attachments.Add(a);
+        }
+        foreach (var k in waiting.SelectMany(p => p.Skills).Where(k => !PickedSkills.Any(p => p.Slug == k.Slug)).ToList())
+        {
+            PickedSkills.Add(k);
+        }
     }
 
     private void RefreshSteering()

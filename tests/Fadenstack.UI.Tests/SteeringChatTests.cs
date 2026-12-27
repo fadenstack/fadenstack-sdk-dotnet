@@ -3,6 +3,7 @@ using System.Text.Json;
 using Fadenstack.Agents;
 using Fadenstack.Agents.Tests;
 using Fadenstack.Client.Tests;
+using Fadenstack.Models;
 using Fadenstack.Tools;
 using Fadenstack.UI.Services;
 using Fadenstack.UI.ViewModels;
@@ -56,12 +57,14 @@ public class SteeringChatTests
         }
     }
 
-    private static async Task<Rig> Fixture(Gateway gateway)
+    private static async Task<Rig> Fixture(Gateway gateway, Action<AgentChatOptions>? configure = null)
     {
         var rig = new Rig { Gateway = gateway };
         var broker = new ApprovalBroker();
         rig.Agent = gateway.Builder().AddTools(rig.Tools).UseApprovals(broker).Build();
-        rig.Chat = new AgentChatViewModel(rig.Agent, broker, InlineDispatcher.Instance, new AgentChatOptions { RenderInterval = TimeSpan.Zero });
+        var options = new AgentChatOptions { RenderInterval = TimeSpan.Zero };
+        configure?.Invoke(options);
+        rig.Chat = new AgentChatViewModel(rig.Agent, broker, InlineDispatcher.Instance, options);
         await rig.Chat.InitializeAsync();
         rig.Chat.SelectedToolMode = rig.Chat.ToolModes.First(m => m.Mode == ToolMode.Auto);
         return rig;
@@ -311,5 +314,138 @@ public class SteeringChatTests
 
         Assert.Equal(2, rig.Gateway.ChatRequests.Count); // no steer: the turn asked the model again and answered
         Assert.Equal("Done.", rig.Chat.Turns[0].AnswerText);
+    }
+
+    private static readonly SkillOption Summary = new() { Slug = "summary", Name = "Short summary" };
+
+    private static AttachmentViewModel Chip(string title, string content) =>
+        AttachmentViewModel.FromContent(new MessageAttachment { Title = title, Content = content, Kind = "sheet" });
+
+    private static string Content(Recorded request) => LastUserText(request) ?? "";
+
+    [Fact]
+    public async Task A_second_Enter_while_the_host_prepares_the_send_keeps_no_copy_of_the_message()
+    {
+        var prepared = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var go = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var rig = await Fixture(new Gateway(contract: SheetContract).Says("Ok."), o => o.BeforeSend = async (_, _) =>
+        {
+            prepared.TrySetResult();
+            await go.Task;
+        });
+
+        rig.Chat.Input = "Summarise the file.";
+        var running = rig.Chat.SubmitCommand.ExecuteAsync(null);
+        await prepared.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.True(rig.Chat.IsBusy);
+        Assert.False(rig.Chat.CanSteer); // the text in the composer is the message being sent
+        rig.Chat.SubmitCommand.Execute(null);
+        rig.Chat.QueueCommand.Execute(null);
+        Assert.Empty(rig.Chat.Pending);
+        go.SetResult();
+        await running;
+        await Settled(rig.Chat, 1);
+
+        Assert.Single(rig.Gateway.ChatRequests);
+        Assert.Equal(("", false), (rig.Chat.Input, rig.Chat.HasPending));
+    }
+
+    [Fact]
+    public async Task A_waiting_message_takes_the_composers_chips_skills_and_context_at_Enter_and_a_later_chip_stays()
+    {
+        using var rig = await Fixture(ReadsASheetFirst().Says("Sheet 3 then."));
+        var running = await StartAndHold(rig, "Sum up every sheet.");
+        var selection = "A1:B2";
+        var selected = new AttachmentViewModel("Selection", "range", _ =>
+            Task.FromResult<MessageAttachment?>(new MessageAttachment { Title = selection, Content = $"cells {selection}", Kind = "selection" }), isImplicit: true);
+        rig.Chat.Attachments.Add(selected);
+        rig.Chat.Attachments.Add(Chip("Sheet2", "whole sheet two"));
+        rig.Chat.PickedSkills.Add(Summary);
+
+        rig.Chat.Input = "Only sheet 3, please.";
+        rig.Chat.SubmitCommand.Execute(null);
+        Assert.Single(rig.Chat.Pending);
+        Assert.Same(selected, Assert.Single(rig.Chat.Attachments)); // the implicit chip stays, read now for the message
+        Assert.Empty(rig.Chat.PickedSkills);
+        selection = "C3:D4";
+        var later = Chip("Notes", "the notes");
+        rig.Chat.Attachments.Add(later);
+        rig.Tools.Release();
+        await running;
+        await Settled(rig.Chat, 2);
+
+        var sent = Content(rig.Gateway.ChatRequests[1]);
+        Assert.Contains("whole sheet two", sent);
+        Assert.Contains("cells A1:B2", sent); // what was selected when the person sent it
+        Assert.DoesNotContain("C3:D4", sent);
+        Assert.DoesNotContain("the notes", sent);
+        Assert.Equal(new[] { "summary" }, rig.Gateway.ChatRequests[1].Json.GetProperty("skills").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(new[] { "Short summary", "Sheet2", "Selection" }, rig.Chat.Turns[1].Attachments.Select(a => a.Title));
+        Assert.Equal(new[] { selected, later }, rig.Chat.Attachments);
+    }
+
+    [Fact]
+    public async Task A_plain_stop_gives_the_waiting_messages_chips_and_skills_back_to_the_composer_at_once()
+    {
+        using var rig = await Fixture(ReadsASheetFirst());
+        var running = await StartAndHold(rig, "Sum up every sheet.");
+        var sheet = Chip("Sheet2", "whole sheet two");
+        rig.Chat.Attachments.Add(sheet);
+        rig.Chat.PickedSkills.Add(Summary);
+        rig.Chat.Input = "Then save the workbook.";
+        rig.Chat.QueueCommand.Execute(null);
+        Assert.Empty(rig.Chat.Attachments);
+
+        rig.Chat.StopCommand.Execute(null);
+        Assert.Equal(("Then save the workbook.", false), (rig.Chat.Input, rig.Chat.HasPending)); // before the step has ended
+        Assert.Same(sheet, Assert.Single(rig.Chat.Attachments));
+        Assert.Same(Summary, Assert.Single(rig.Chat.PickedSkills));
+        rig.Tools.Release();
+        await running;
+        await Settled(rig.Chat, 1);
+        Assert.Single(rig.Gateway.ChatRequests);
+        Assert.Equal("Then save the workbook.", rig.Chat.Input);
+        Assert.Single(rig.Chat.Attachments);
+    }
+
+    [Fact]
+    public async Task A_waiting_message_never_goes_into_another_chat()
+    {
+        AgentChatViewModel chat = null!;
+        using var rig = await Fixture(ReadsASheetFirst().Says("Done.").Says("Saved."), o => o.AfterSend = _ => chat.NewChat());
+        chat = rig.Chat;
+        var running = await StartAndHold(rig, "Sum up every sheet.");
+        var sheet = Chip("Sheet2", "whole sheet two");
+        chat.Attachments.Add(sheet);
+        chat.Input = "Then save the workbook.";
+        chat.QueueCommand.Execute(null);
+        rig.Tools.Release();
+        await running;
+        await Settled(chat, 0); // the host opened a new chat after the answer
+
+        Assert.Equal(2, rig.Gateway.ChatRequests.Count);
+        Assert.Equal(("Then save the workbook.", false), (chat.Input, chat.HasPending));
+        Assert.Same(sheet, Assert.Single(chat.Attachments));
+    }
+
+    [Fact]
+    public async Task When_the_host_refuses_a_waiting_message_it_goes_back_into_the_composer_with_its_chips()
+    {
+        using var rig = await Fixture(ReadsASheetFirst().Says("Done.").Says("Saved."), o => o.BeforeSend = (message, _) =>
+            message.Text == "Then save the workbook." ? throw new InvalidOperationException("Select a file first.") : Task.CompletedTask);
+        var running = await StartAndHold(rig, "Sum up every sheet.");
+        var sheet = Chip("Sheet2", "whole sheet two");
+        rig.Chat.Attachments.Add(sheet);
+        rig.Chat.Input = "Then save the workbook.";
+        rig.Chat.QueueCommand.Execute(null);
+        rig.Chat.Input = "And close it";
+        rig.Tools.Release();
+        await running;
+        await Settled(rig.Chat, 1);
+
+        Assert.Equal(2, rig.Gateway.ChatRequests.Count);
+        Assert.Equal(("Select a file first.", "Then save the workbook.\n\nAnd close it", false),
+            (rig.Chat.Error, rig.Chat.Input, rig.Chat.HasPending));
+        Assert.Same(sheet, Assert.Single(rig.Chat.Attachments));
     }
 }

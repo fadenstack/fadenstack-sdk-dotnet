@@ -11,8 +11,9 @@ public enum PendingKind
 }
 
 /// <summary>
-/// A message the person sent while the chat was busy, waiting to go out (<see cref="AgentChatViewModel.Pending"/>). Only its text
-/// waits: attachments and picked skills stay in the composer, and those there when the message goes out go with it.
+/// A message the person sent while the chat was busy, waiting to go out (<see cref="AgentChatViewModel.Pending"/>). It takes what the
+/// composer held when it was sent: its attachments and picked skills, and the current context (an implicit chip) as read then. What
+/// is attached later stays in the composer for the next message.
 /// </summary>
 public sealed class PendingMessageViewModel
 {
@@ -32,4 +33,15 @@ public sealed class PendingMessageViewModel
 
     /// <summary>When it goes out: after the current step, or when the answer is finished.</summary>
     public string Hint => Kind == PendingKind.Steer ? _strings().PendingAfterStep : _strings().PendingWhenFinished;
+
+    /// <summary>The composer's attachments it took (not the implicit ones): back into the composer if it does not go.</summary>
+    internal IReadOnlyList<AttachmentViewModel> Attachments { get; init; } = Array.Empty<AttachmentViewModel>();
+
+    /// <summary>The implicit chips that were on, read when it was sent.</summary>
+    internal IReadOnlyList<AttachmentViewModel> Context { get; init; } = Array.Empty<AttachmentViewModel>();
+
+    internal IReadOnlyList<Fadenstack.Models.SkillOption> Skills { get; init; } = Array.Empty<Fadenstack.Models.SkillOption>();
+
+    /// <summary>The chat it was written in: it never goes to another one.</summary>
+    internal int Chat { get; init; }
 }
