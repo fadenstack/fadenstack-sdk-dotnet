@@ -651,7 +651,7 @@
         <StackPanel Margin="0,1,0,3">
             <!-- The line: the title wraps in a narrow pane, so the class, the duration and the chevron stay in view. -->
             <Button Style="{StaticResource Fadenstack.GhostButton}" Command="{Binding ToggleCommand}" HorizontalAlignment="Left"
-                    ToolTip="{Binding SourceLabel}">
+                    ToolTip="{Binding SourceLabel}" AutomationProperties.Name="{Binding AccessibleName}">
                 <DockPanel>
                     <Grid DockPanel.Dock="Left" Width="16" Height="16" VerticalAlignment="Center">
                         <Control x:Name="Busy" Style="{StaticResource Fadenstack.Spinner}" Visibility="Collapsed" />
@@ -666,6 +666,10 @@
                     <Border DockPanel.Dock="Right" Style="{StaticResource Fadenstack.Badge}">
                         <TextBlock Style="{StaticResource Fadenstack.Muted}" FontSize="11" Text="{Binding ClassLabel}" />
                     </Border>
+                    <!-- The folded approval card's answer, in its words: "Allowed for this chat", "Denied" (sdk 0.3.7). -->
+                    <TextBlock x:Name="Decision" DockPanel.Dock="Right" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" Text="{Binding Decision}"
+                               Foreground="{DynamicResource Fadenstack.Success}"
+                               Visibility="{Binding HasDecision, Converter={StaticResource Fadenstack.BoolToVisibility}}" />
                     <TextBlock Text="{Binding Title}" Margin="8,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" />
                 </DockPanel>
             </Button>
@@ -681,6 +685,13 @@
                     Background="{DynamicResource Fadenstack.CodeBackground}" BorderBrush="{DynamicResource Fadenstack.Border}"
                     BorderThickness="1" CornerRadius="{StaticResource Fadenstack.Radius.Container}" Padding="12,10">
                 <StackPanel>
+                    <!-- What the folded card said: why it asked, what the call acts on, the reason given for declining. -->
+                    <TextBlock Style="{StaticResource Fadenstack.Muted}" Text="{Binding WhyAsked}" TextWrapping="Wrap" Margin="0,0,0,8"
+                               Visibility="{Binding WhyAsked, Converter={StaticResource Fadenstack.EmptyToCollapsed}}" />
+                    <TextBlock Text="{Binding Target}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,8"
+                               Visibility="{Binding Target, Converter={StaticResource Fadenstack.EmptyToCollapsed}}" />
+                    <TextBlock Style="{StaticResource Fadenstack.Muted}" Text="{Binding DeclinedReasonText}" TextWrapping="Wrap" Margin="0,0,0,8"
+                               Visibility="{Binding DeclinedReasonText, Converter={StaticResource Fadenstack.EmptyToCollapsed}}" />
                     <StackPanel Visibility="{Binding ArgumentsText, Converter={StaticResource Fadenstack.EmptyToCollapsed}}">
                         <TextBlock Style="{StaticResource Fadenstack.Muted}" Text="{v:Text Arguments}" Margin="0,0,0,2" />
                         <TextBlock Style="{StaticResource Fadenstack.Mono}" Text="{Binding ArgumentsText}" Margin="0,0,0,8" />
@@ -714,10 +725,14 @@
             <DataTrigger Binding="{Binding IsExpanded}" Value="True">
                 <Setter TargetName="Chevron" Property="Text" Value="&#xE70D;" />
             </DataTrigger>
+            <DataTrigger Binding="{Binding IsDecisionRefused}" Value="True">
+                <Setter TargetName="Decision" Property="Foreground" Value="{DynamicResource Fadenstack.Danger}" />
+            </DataTrigger>
         </DataTemplate.Triggers>
     </DataTemplate>
 
-    <!-- The approval card: answered in place, like Copilot's "Allow" / "Deny". -->
+    <!-- The approval card: answered in place, like Copilot's "Allow" / "Deny". Once answered it folds into its tool line
+         (IsFolded, sdk 0.3.7): the card collapses, its margins with it. -->
     <DataTemplate DataType="{x:Type parts:ApprovalPart}">
         <Border x:Name="Card" Margin="0,6,0,8" Padding="14,12" CornerRadius="{StaticResource Fadenstack.Radius.Container}" BorderThickness="1"
                 BorderBrush="{DynamicResource Fadenstack.AccentIcon}" Background="{DynamicResource Fadenstack.Surface}" MaxWidth="640"
@@ -820,6 +835,9 @@
             <!-- Answered: the grey border and the state line say so. Not faded: at 85 % its muted text fell under 4.5:1. -->
             <DataTrigger Binding="{Binding IsPending}" Value="False">
                 <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Fadenstack.Border}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsFolded}" Value="True">
+                <Setter TargetName="Card" Property="Visibility" Value="Collapsed" />
             </DataTrigger>
         </DataTemplate.Triggers>
     </DataTemplate>

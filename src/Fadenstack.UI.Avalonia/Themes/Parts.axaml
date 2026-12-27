@@ -136,6 +136,13 @@
         <Setter Property="Data" Value="{DynamicResource Icon.Stop}" />
         <Setter Property="Foreground" Value="{DynamicResource Fadenstack.ForegroundMuted}" />
     </Style>
+    <!-- The answer of the approval card folded into a tool line: allowed in SuccessText, refused in DangerText. -->
+    <Style Selector="TextBlock.decision">
+        <Setter Property="Foreground" Value="{DynamicResource Fadenstack.SuccessText}" />
+    </Style>
+    <Style Selector="TextBlock.decision.refused">
+        <Setter Property="Foreground" Value="{DynamicResource Fadenstack.DangerText}" />
+    </Style>
     <!-- A spinning arc; it turns only while its row says it runs. -->
     <Style Selector="Arc.spinner">
         <Setter Property="Width" Value="{DynamicResource Fadenstack.Icon.Size.Small}" />

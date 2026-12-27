@@ -232,6 +232,46 @@ public class ChatViewTests
     }
 
     [AvaloniaFact]
+    public async Task An_answered_card_folds_into_its_tool_line_and_leaves_no_gap()
+    {
+        using var host = await ChatHost.OpenAsync(2);
+        host.Harness.Gateway.WordDelay = TimeSpan.FromMilliseconds(1);
+
+        var sending = host.Chat.SendAsync("Add a comment to page 2");
+        ApprovalPart? card = null;
+        await host.UntilAsync(() => (card = host.Chat.Turns[^1].Parts.OfType<ApprovalPart>().FirstOrDefault()) is not null);
+        await host.PumpAsync();
+        var border = host.View.GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("approval") && ReferenceEquals(b.DataContext, card));
+        var items = border.GetVisualAncestors().OfType<ItemsControl>().First(i => i.Classes.Contains("parts"));
+        var tool = host.Chat.Turns[^1].Parts.OfType<ToolCallPart>().Single();
+        var slot = items.ContainerFromItem(card!)!;
+        Assert.True(slot.IsVisible && border.IsEffectivelyVisible);
+        var top = slot.Bounds.Y;
+
+        card!.AllowCommand.Execute(null);
+        await sending;
+        await host.PumpAsync();
+
+        // One line per call: the card's slot is gone, its line moved up into the space, and the line says the answer.
+        Assert.True(card.IsFolded);
+        Assert.False(slot.IsVisible);
+        Assert.False(border.IsEffectivelyVisible);
+        Assert.Equal(top, items.ContainerFromItem(tool)!.Bounds.Y, 1);
+        var line = host.View.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("fold") && ReferenceEquals(b.DataContext, tool));
+        var decision = line.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Classes.Contains("decision"));
+        Assert.True(decision.IsEffectivelyVisible);
+        Assert.Equal((card.StateText, false), (decision.Text, decision.Classes.Contains("refused")));
+        Assert.Equal(tool.AccessibleName, global::Avalonia.Automation.AutomationProperties.GetName(line));
+        Assert.EndsWith(", " + card.StateText, tool.AccessibleName);
+
+        // Opened, the line shows why the card asked.
+        tool.ToggleCommand.Execute(null);
+        await host.PumpAsync();
+        Assert.Contains(host.View.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == card.Reason && t.IsEffectivelyVisible
+            && ReferenceEquals(t.DataContext, tool));
+    }
+
+    [AvaloniaFact]
     public async Task Say_why_opens_a_reason_box_and_deny_sends_what_was_typed()
     {
         var sink = new BindingSink();
@@ -273,6 +313,10 @@ public class ChatViewTests
 
             Assert.Equal(ApprovalState.Denied, card.State);
             Assert.False(box.IsEffectivelyVisible); // closed once decided
+            // The card folded into its tool line (sdk 0.3.7): the line, opened, shows the reason.
+            Assert.DoesNotContain(host.View.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Your reason: Wrong page." && t.IsEffectivelyVisible);
+            host.Chat.Turns[^1].Parts.OfType<ToolCallPart>().Single().ToggleCommand.Execute(null);
+            await host.PumpAsync();
             Assert.Contains(host.View.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Your reason: Wrong page." && t.IsEffectivelyVisible);
             // The host's Bypass card binding warns while no Bypass is offered (not this card's); every other binding must hold.
             Assert.True(!sink.Errors.Any(e => !e.Contains("BypassCard")), string.Join(" | ", sink.Errors));

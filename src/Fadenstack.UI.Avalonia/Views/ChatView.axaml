@@ -56,11 +56,12 @@
             </StackPanel>
         </DataTemplate>
 
-        <!-- A tool line: status, the tool's name, its class, how long it took, a chevron when it has details. -->
+        <!-- A tool line: status, the tool's name, the answer of its folded approval card, its class, how long it took, a chevron
+             when it has details. -->
         <DataTemplate DataType="parts:ToolCallPart">
             <StackPanel>
                 <Button Classes="row fold" Command="{Binding ToggleCommand}" HorizontalAlignment="Left"
-                        ToolTip.Tip="{Binding SourceLabel}" AutomationProperties.Name="{Binding Title}">
+                        ToolTip.Tip="{Binding SourceLabel}" AutomationProperties.Name="{Binding AccessibleName}">
                     <DockPanel>
                         <Panel DockPanel.Dock="Left" Classes="mark" Margin="0,0,8,0">
                             <Arc Classes="spinner" Classes.running="{Binding IsRunning}" IsVisible="{Binding IsRunning}" />
@@ -77,6 +78,9 @@
                                 Classes.danger="{Binding Class, Converter={x:Static v:ToolClasses.IsRisky}}">
                             <TextBlock Text="{Binding ClassLabel}" />
                         </Border>
+                        <!-- The folded card's answer, in its words: "Allowed for this chat", "Denied" (sdk 0.3.7). -->
+                        <TextBlock DockPanel.Dock="Right" Classes="caption decision" Classes.refused="{Binding IsDecisionRefused}" Margin="8,0,0,0"
+                                   VerticalAlignment="Center" Text="{Binding Decision}" IsVisible="{Binding HasDecision}" />
                         <TextBlock Classes="mono caption" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                     </DockPanel>
                 </Button>
@@ -86,6 +90,13 @@
                 </Border>
                 <Border Classes="details" IsVisible="{Binding IsExpanded}">
                     <StackPanel Spacing="8">
+                        <!-- What the folded card said: why it asked, what the call acts on, the reason given for declining. -->
+                        <TextBlock Classes="caption muted" Text="{Binding WhyAsked}" TextWrapping="Wrap"
+                                   IsVisible="{Binding WhyAsked, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <TextBlock Classes="caption strong" Text="{Binding Target}" TextWrapping="Wrap"
+                                   IsVisible="{Binding Target, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <TextBlock Classes="caption muted" Text="{Binding DeclinedReasonText}" TextWrapping="Wrap"
+                                   IsVisible="{Binding DeclinedReasonText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                         <StackPanel Spacing="2" IsVisible="{Binding ArgumentsText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                             <TextBlock Classes="caption muted" Text="{v:Text Arguments}" />
                             <SelectableTextBlock Classes="mono caption" TextWrapping="Wrap" Text="{Binding ArgumentsText}" />
@@ -101,9 +112,11 @@
             </StackPanel>
         </DataTemplate>
 
-        <!-- The approval card: answered in place. Deny, then Allow (with its choices when the request offers them). -->
+        <!-- The approval card: answered in place. Deny, then Allow (with its choices when the request offers them). Once answered
+             it folds into its tool line (IsFolded, sdk 0.3.7); b:FoldedCards.Hide on the parts list hides its slot too. -->
         <DataTemplate DataType="parts:ApprovalPart">
-            <Border Classes="card approval" Classes.destructive="{Binding IsDestructive}" Classes.answered="{Binding !IsPending}">
+            <Border Classes="card approval" Classes.destructive="{Binding IsDestructive}" Classes.answered="{Binding !IsPending}"
+                    IsVisible="{Binding !IsFolded}">
                 <StackPanel Spacing="8">
                     <!-- The title alone on its row, as wide as the card: beside the badge a narrow panel left it a word's width and
                          broke the name mid-word. The class is on the line below. -->
@@ -462,7 +475,8 @@
                         </MultiBinding>
                     </Border.IsVisible>
                     <StackPanel Classes="answer">
-                        <ItemsControl Classes="parts" ItemsSource="{Binding Parts}" Focusable="False" IsVisible="{Binding Parts.Count, Converter={x:Static v:Counts.Any}}" />
+                        <ItemsControl Classes="parts" ItemsSource="{Binding Parts}" Focusable="False" IsVisible="{Binding Parts.Count, Converter={x:Static v:Counts.Any}}"
+                                      b:FoldedCards.Hide="True" />
                         <StackPanel Classes="status">
                             <StackPanel.IsVisible>
                                 <MultiBinding Converter="{x:Static BoolConverters.And}">

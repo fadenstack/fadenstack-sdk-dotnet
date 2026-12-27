@@ -82,10 +82,14 @@ public class GrantConfirmationTests
         Assert.Equal((ApprovalState.Confirming, "Confirming permission with the server…", false, true),
             (card.State, card.StateText, card.IsPending, card.IsUnsettled));
         Assert.Equal(Fadenstack.UI.ViewModels.TurnState.WaitingForApproval, chat.Turns.Last().State);
+        // Not settled yet: the card stays a card, and its row claims no answer (sdk 0.3.7).
+        var row = chat.Turns.Last().Parts.ToSnapshot().OfType<ToolCallPart>().Single();
+        Assert.Equal((false, ""), (card.IsFolded, row.Decision));
         grants.HoldCreate.Set();
         await sending;
 
         Assert.Equal((ApprovalState.ApprovedForTime, "Server confirmed up to 15 min"), (card.State, card.StateText));
+        Assert.Equal((true, "Server confirmed up to 15 min"), (card.IsFolded, row.Decision));
         var (reopened, _) = Chat(gateway, sessions);
         await reopened.InitializeAsync();
         await reopened.OpenSessionAsync(chat.CurrentSessionId!);

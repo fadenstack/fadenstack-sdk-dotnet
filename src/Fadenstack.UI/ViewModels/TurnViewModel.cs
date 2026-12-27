@@ -280,6 +280,7 @@ public sealed class TurnViewModel : ObservableObject
         var part = new ToolCallPart(e.CallId, e.Name, e.Source, e.Class, e.Arguments, _previewLength, _strings);
         _tools[Key(e.CallId, e.Name)] = part;
         Parts.Add(part);
+        LinkCard(part);
         OnPropertyChanged(nameof(StatusText));
     }
 
@@ -290,6 +291,7 @@ public sealed class TurnViewModel : ObservableObject
             part = new ToolCallPart(e.CallId, e.Name, e.Source, ToolClass.Unknown, null, _previewLength, _strings);
             _tools[Key(e.CallId, e.Name)] = part;
             Parts.Add(part);
+            LinkCard(part);
         }
         part.Complete(e.Outcome, e.Result, e.Duration, e.Pictures.Count > 0 ? e.Pictures[0].Data.ToArray() : null);
     }
@@ -313,10 +315,28 @@ public sealed class TurnViewModel : ObservableObject
         if (_tools.TryGetValue(Key(card.Request.CallId, card.ToolName), out var tool) && Parts.IndexOf(tool) is var at and >= 0)
         {
             Parts.Insert(at, card);
+            Link(tool, card);
         }
         else
         {
             Parts.Add(card);
+        }
+    }
+
+    // One item per call (sdk 0.3.7, the owner's pick of 27 Dec 2026): once answered, the card folds into its call's row. The card stays
+    // in Parts, so a host that reads the cards still finds it; a skin hides it while IsFolded.
+    private static void Link(ToolCallPart tool, ApprovalPart card)
+    {
+        card.Tool = tool;
+        tool.Approval = card;
+    }
+
+    // A row that comes after its card (a restored chat, a call the turn had no row for yet) takes the card.
+    private void LinkCard(ToolCallPart tool)
+    {
+        if (Parts.OfType<ApprovalPart>().LastOrDefault(p => p.Tool is null && p.Request.CallId == tool.CallId && p.ToolName == tool.Name) is { } card)
+        {
+            Link(tool, card);
         }
     }
 
@@ -441,6 +461,7 @@ public sealed class TurnViewModel : ObservableObject
         var part = new ToolCallPart(callId, name, source, toolClass, null, _previewLength, _strings);
         _tools[Key(callId, name)] = part;
         Parts.Add(part);
+        LinkCard(part);
         return part;
     }
 

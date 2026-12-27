@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Text;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -204,6 +205,7 @@ public sealed class ToolCallPart : ResponsePart
             {
                 OnPropertyChanged(nameof(Title));
                 OnPropertyChanged(nameof(IsRunning));
+                OnPropertyChanged(nameof(AccessibleName));
             }
         }
     }
@@ -253,7 +255,79 @@ public sealed class ToolCallPart : ResponsePart
 
     public string ResultText => _isExpanded ? Preview(_result, _previewLength, _strings) : "";
 
-    public bool HasDetails => (_arguments?.Count ?? 0) > 0 || !string.IsNullOrEmpty(_result);
+    public bool HasDetails =>
+        (_arguments?.Count ?? 0) > 0 || !string.IsNullOrEmpty(_result) || WhyAsked.Length > 0 || Target.Length > 0 || DeclinedReasonText.Length > 0;
+
+    private ApprovalPart? _approval;
+
+    /// <summary>
+    /// The approval card asked for this call, if any (sdk 0.3.7). Once answered, the card folds into this row
+    /// (<see cref="ApprovalPart.IsFolded"/>): the row says the decision, and opened it shows what the card said.
+    /// </summary>
+    public ApprovalPart? Approval
+    {
+        get => _approval;
+        internal set
+        {
+            if (ReferenceEquals(_approval, value))
+            {
+                return;
+            }
+            if (_approval is not null)
+            {
+                _approval.PropertyChanged -= OnApprovalChanged;
+            }
+            _approval = value;
+            if (value is not null)
+            {
+                value.PropertyChanged += OnApprovalChanged;
+            }
+            DecisionChanged();
+        }
+    }
+
+    private ApprovalPart? Folded => _approval is { IsFolded: true } card ? card : null;
+
+    /// <summary>The folded card's answer, in its words ("Allowed", "Allowed for this chat", "Denied", "No answer"); "" otherwise.</summary>
+    public string Decision => Folded?.StateText ?? "";
+
+    public bool HasDecision => Decision.Length > 0;
+
+    /// <summary>Whether the answer kept the call from running (denied, no answer in time, stopped): a skin shows it as a warning.</summary>
+    public bool IsDecisionRefused => Folded?.State is ApprovalState.Denied or ApprovalState.Expired or ApprovalState.Stopped;
+
+    /// <summary>Why the folded card asked (<see cref="ApprovalPart.Reason"/>), for the opened row; "" otherwise.</summary>
+    public string WhyAsked => Folded?.Reason ?? "";
+
+    /// <summary>What the call acted on, as the folded card said it (<see cref="ApprovalPart.Target"/>); "" otherwise.</summary>
+    public string Target => Folded?.Target ?? "";
+
+    /// <summary>"Your reason: ..." of a declined folded card; "" otherwise.</summary>
+    public string DeclinedReasonText => Folded is { IsReasonShown: true } card ? card.DeclinedReasonText : "";
+
+    /// <summary>What a screen reader says for the row: its title, then the decision when a card folded into it.</summary>
+    public string AccessibleName => HasDecision ? Title + ", " + Decision : Title;
+
+    private void OnApprovalChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is null or "" or nameof(ApprovalPart.IsFolded) or nameof(ApprovalPart.StateText) or nameof(ApprovalPart.DeclinedReasonText)
+            or nameof(ApprovalPart.IsReasonShown))
+        {
+            DecisionChanged();
+        }
+    }
+
+    private void DecisionChanged()
+    {
+        OnPropertyChanged(nameof(Decision));
+        OnPropertyChanged(nameof(HasDecision));
+        OnPropertyChanged(nameof(IsDecisionRefused));
+        OnPropertyChanged(nameof(WhyAsked));
+        OnPropertyChanged(nameof(Target));
+        OnPropertyChanged(nameof(DeclinedReasonText));
+        OnPropertyChanged(nameof(HasDetails));
+        OnPropertyChanged(nameof(AccessibleName));
+    }
 
     /// <summary>The first picture the tool returned (a rendered slide), PNG or JPEG; a UI shows it small under the line.</summary>
     public byte[]? Picture
@@ -501,6 +575,7 @@ public sealed class ApprovalPart : ResponsePart
             if (SetProperty(ref _state, value))
             {
                 OnPropertyChanged(nameof(IsPending));
+                OnPropertyChanged(nameof(IsFolded));
                 OnPropertyChanged(nameof(StateText));
                 AllowCommand.NotifyCanExecuteChanged();
                 AllowForSessionCommand.NotifyCanExecuteChanged();
@@ -567,6 +642,25 @@ public sealed class ApprovalPart : ResponsePart
 
     /// <summary>Whether the card still waits: for the person's answer, or for the server's.</summary>
     public bool IsUnsettled => _state is ApprovalState.Pending or ApprovalState.Confirming;
+
+    private ToolCallPart? _tool;
+
+    /// <summary>The row of the call this card asks about, when the turn shows one.</summary>
+    internal ToolCallPart? Tool
+    {
+        get => _tool;
+        set
+        {
+            _tool = value;
+            OnPropertyChanged(nameof(IsFolded));
+        }
+    }
+
+    /// <summary>
+    /// Answered, and its call has a row: a skin hides the card, and the row says the decision (<see cref="ToolCallPart.Decision"/>) and,
+    /// opened, what the card said (sdk 0.3.7). A card that waits, or one without a row, stays a card.
+    /// </summary>
+    public bool IsFolded => _tool is not null && !IsUnsettled;
 
     public string StateText => _state switch
     {
