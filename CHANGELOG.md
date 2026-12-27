@@ -33,6 +33,8 @@ this file says where it does.
 - Writes without a body (`DeleteAsync`, `RevokeGrantAsync`, `PauseGrantAsync`, `ResumeGrantAsync`) could be sent up
   to 4 times on a reused connection. Now they are sent once.
 - A Stop during a tool step no longer asks the model once more.
+- In the Avalonia skin, the edges of the chat's pill buttons now meet WCAG 2.2 AA contrast. So does red danger text on
+  a tool line's badge in Dark.
 
 ## [0.3.6] - 2026-12-26
 
