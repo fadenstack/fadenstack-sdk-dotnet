@@ -114,6 +114,19 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         SetLanguageCommand = new ItemCommand<string>(id => SetLanguage(id ?? Automatic), _ => CanChangeLanguage);
         ToggleTellUnmarkedCommand = new RelayCommand(() => TellUnmarked = !TellUnmarked);
         SendCommand = new AsyncRelayCommand(() => SendAsync(Input), () => CanSend);
+        // Concurrent: the Enter that started a turn is still running while the next Enter steers it.
+        SubmitCommand = new AsyncRelayCommand(() => _isBusy ? Task.FromResult(AddPending(PendingKind.Steer)) : SendAsync(Input), () => CanSend || CanSteer,
+            AsyncRelayCommandOptions.AllowConcurrentExecutions);
+        SteerCommand = new RelayCommand(() => AddPending(PendingKind.Steer), () => CanSteer);
+        QueueCommand = new RelayCommand(() => AddPending(PendingKind.Queue), () => CanSteer);
+        StopAndSendCommand = new RelayCommand(StopAndSend, () => CanSteer);
+        RemovePendingCommand = new ItemCommand<PendingMessageViewModel>(p =>
+        {
+            if (p is not null && Pending.Remove(p))
+            {
+                OnPropertyChanged(nameof(HasPending));
+            }
+        });
         SendSuggestionCommand = new AsyncItemCommand<string>(s => SendAsync(s ?? ""), _ => _isReady && !_isBusy && _opening is null && !IsAgentOff);
         StopCommand = new RelayCommand(Stop, () => _isBusy);
         NewChatCommand = new RelayCommand(NewChat, () => _isReady && !_isBusy);
@@ -457,6 +470,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
             {
                 OnPropertyChanged(nameof(CanSend));
                 SendCommand.NotifyCanExecuteChanged();
+                RefreshSteering();
                 if (CanPickSkills && SkillToken.Find(value) is { } token)
                 {
                     SkillPicker.Show(token.Query);
@@ -470,6 +484,22 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
     }
 
     public bool CanSend => _isReady && !_isBusy && _opening is null && !IsAgentOff && !string.IsNullOrWhiteSpace(_input);
+
+    /// <summary>
+    /// Whether the composer's message can be sent while a turn runs (steering, sdk 0.3.7, after VS Code Copilot): after the
+    /// turn's current step (<see cref="SteerCommand"/>, what Enter does then), when the answer is finished
+    /// (<see cref="QueueCommand"/>), or at once after a stop (<see cref="StopAndSendCommand"/>).
+    /// </summary>
+    public bool CanSteer => _isReady && _isBusy && _opening is null && !IsAgentOff && !string.IsNullOrWhiteSpace(_input);
+
+    /// <summary>
+    /// The messages sent while the chat was busy, in the order they go out: those for after the current step first, then those
+    /// for when the answer is finished. When the turn ends they are sent. After a plain Stop they go back into the composer
+    /// instead, so nothing the person stopped runs on, and nothing they wrote is lost.
+    /// </summary>
+    public ObservableCollection<PendingMessageViewModel> Pending { get; } = new();
+
+    public bool HasPending => Pending.Count > 0;
 
     /// <summary>
     /// The organisation turned this agent off (<see cref="FadenstackAgent.TurnedOff"/>): the chat shows <see cref="AgentOffText"/> with
@@ -918,6 +948,21 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
 
     public IAsyncRelayCommand SendCommand { get; }
 
+    /// <summary>Enter in the composer: sends the message when the chat is idle, and while a turn runs sends it after the current step.</summary>
+    public IAsyncRelayCommand SubmitCommand { get; }
+
+    /// <summary>While a turn runs: the message goes after the turn's current step, which ends the turn there (<see cref="ChatSession.RequestYield"/>).</summary>
+    public IRelayCommand SteerCommand { get; }
+
+    /// <summary>While a turn runs: the message goes when the turn has ended by itself.</summary>
+    public IRelayCommand QueueCommand { get; }
+
+    /// <summary>While a turn runs: stops it and sends the message at once.</summary>
+    public IRelayCommand StopAndSendCommand { get; }
+
+    /// <summary>Takes a waiting message out of <see cref="Pending"/>: it is not sent.</summary>
+    public IRelayCommand<PendingMessageViewModel> RemovePendingCommand { get; }
+
     public IAsyncRelayCommand<string> SendSuggestionCommand { get; }
 
     public IRelayCommand StopCommand { get; }
@@ -1013,6 +1058,8 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         var outgoing = new OutgoingMessage(text);
         var stop = new CancellationTokenSource();
         _stop = stop;
+        _stoppedByPerson = false; // a stop belongs to the send it ended
+        _sendAfterStop = false;
         _held = true;
         IsBusy = true;
         Error = null;
@@ -1101,6 +1148,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
             }
             RefreshBypassOption(); // the turn read the profile again: Bypass may be offered now, or no longer
             RunAfterSend(outgoing);
+            AfterTurn();
         }
     }
 
@@ -1171,6 +1219,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
             }
             RefreshBypassOption();
             RunAfterCommand(command);
+            AfterTurn(); // a message sent while the command ran goes now
         }
         return result;
     }
@@ -1526,13 +1575,100 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         _stop?.Cancel();
     }
 
-    private void Stop() => _stop?.Cancel();
+    private void Stop()
+    {
+        _stoppedByPerson = true; // what waits goes back into the composer (AfterTurn), unless Stop and send asked for it
+        _stop?.Cancel();
+    }
+
+    private bool _stoppedByPerson;
+    private bool _sendAfterStop;
+
+    // Steering (sdk 0.3.7): the composer's message waits in Pending; a steer also asks the running turn to end after its step.
+    private bool AddPending(PendingKind kind, bool first = false)
+    {
+        var text = _input?.Trim() ?? "";
+        if (text.Length == 0 || !CanSteer)
+        {
+            return false;
+        }
+        // Steers go ahead of queued messages, in the order they came.
+        var at = first ? 0 : kind == PendingKind.Steer ? Pending.Count(p => p.Kind == PendingKind.Steer) : Pending.Count;
+        Pending.Insert(at, new PendingMessageViewModel(text, kind, () => Strings));
+        OnPropertyChanged(nameof(HasPending));
+        Input = "";
+        if (kind == PendingKind.Steer)
+        {
+            _session?.RequestYield(); // false while the turn waits for its slot or the host: the message goes when it ends
+        }
+        return true;
+    }
+
+    private void StopAndSend()
+    {
+        if (AddPending(PendingKind.Steer, first: true))
+        {
+            _sendAfterStop = true;
+            Stop();
+        }
+    }
+
+    // After a send ended, on the thread SendAsync ended on: the waiting messages go now, the steers first and as one message (joined
+    // by a blank line, as VS Code joins them), then one queued message per turn. After a plain Stop, or when the chat cannot send,
+    // they go back into the composer.
+    private void AfterTurn()
+    {
+        var stopped = _stoppedByPerson && !_sendAfterStop;
+        _stoppedByPerson = false;
+        _sendAfterStop = false;
+        if (Pending.Count == 0)
+        {
+            return;
+        }
+        if (stopped || !_isReady || IsAgentOff || _opening is not null)
+        {
+            ReturnPending();
+            return;
+        }
+        var steers = Pending.TakeWhile(p => p.Kind == PendingKind.Steer).ToList();
+        var taken = steers.Count > 0 ? steers : new List<PendingMessageViewModel> { Pending[0] };
+        foreach (var p in taken)
+        {
+            Pending.Remove(p);
+        }
+        OnPropertyChanged(nameof(HasPending));
+        // Started at once: SendAsync is busy before its first await, so no other send can come in between.
+        _ = SendAsync(string.Join("\n\n", taken.Select(p => p.Text)));
+    }
+
+    private void ReturnPending()
+    {
+        var texts = Pending.Select(p => p.Text).ToList();
+        Pending.Clear();
+        OnPropertyChanged(nameof(HasPending));
+        var draft = _input?.Trim() ?? "";
+        if (draft.Length > 0)
+        {
+            texts.Add(draft);
+        }
+        Input = string.Join("\n\n", texts);
+    }
+
+    private void RefreshSteering()
+    {
+        OnPropertyChanged(nameof(CanSteer));
+        SubmitCommand.NotifyCanExecuteChanged();
+        SteerCommand.NotifyCanExecuteChanged();
+        QueueCommand.NotifyCanExecuteChanged();
+        StopAndSendCommand.NotifyCanExecuteChanged();
+    }
 
     // "Stop everything": a send this chat still holds (waiting for the host's slot, or for its chat to start) ends as stopped, as
     // with this chat's own Stop, so it never goes out after the stop; it counts as a stopped chat, so the result line does not say
     // "Nothing was running.". An open Bypass question ends too, so Bypass cannot switch on after the stop. On the stopping thread.
     private void OnAgentStoppedHere(object? sender, StoppedHereEventArgs e)
     {
+        _stoppedByPerson = true; // as this chat's own Stop: waiting messages go back into the composer, never out after the stop
         var stop = Volatile.Read(ref _stop);
         var held = _held && stop is { IsCancellationRequested: false };
         CancelAfterStop(stop);
@@ -2238,6 +2374,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsInputEnabled));
         OnPropertyChanged(nameof(IsStarting));
         SendCommand.NotifyCanExecuteChanged();
+        RefreshSteering();
         SendSuggestionCommand.NotifyCanExecuteChanged();
         StopCommand.NotifyCanExecuteChanged();
         NewChatCommand.NotifyCanExecuteChanged();

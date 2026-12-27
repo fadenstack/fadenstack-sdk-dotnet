@@ -565,6 +565,33 @@
   <data name="StopShortcut" xml:space="preserve">
     <value>停止 (Esc)</value>
   </data>
+  <data name="SendAfterStep" xml:space="preserve">
+    <value>在此步骤后发送</value>
+  </data>
+  <data name="SendAfterStepTip" xml:space="preserve">
+    <value>助手完成当前正在做的事情后，再阅读您的消息 (Enter)</value>
+  </data>
+  <data name="SendChoices" xml:space="preserve">
+    <value>更多发送方式</value>
+  </data>
+  <data name="SendWhenFinished" xml:space="preserve">
+    <value>回答完成后发送</value>
+  </data>
+  <data name="StopAndSend" xml:space="preserve">
+    <value>停止并立即发送</value>
+  </data>
+  <data name="PendingMessages" xml:space="preserve">
+    <value>等待发送的消息</value>
+  </data>
+  <data name="PendingAfterStep" xml:space="preserve">
+    <value>在此步骤后发送</value>
+  </data>
+  <data name="PendingWhenFinished" xml:space="preserve">
+    <value>回答完成后发送</value>
+  </data>
+  <data name="RemovePending" xml:space="preserve">
+    <value>移除此消息</value>
+  </data>
   <data name="RemoveAttachment" xml:space="preserve">
     <value>移除</value>
   </data>

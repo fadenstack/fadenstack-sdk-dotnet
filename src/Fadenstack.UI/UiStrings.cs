@@ -688,6 +688,27 @@ public sealed class UiStrings
 
     public string StopShortcut => Text();
 
+    /// <summary>Steering (sdk 0.3.7): the Send button while a turn runs. The message goes after the turn's current step.</summary>
+    public string SendAfterStep => Text();
+
+    public string SendAfterStepTip => Text();
+
+    /// <summary>The name of the drop-down beside it, with the other ways to send while a turn runs.</summary>
+    public string SendChoices => Text();
+
+    public string SendWhenFinished => Text();
+
+    public string StopAndSend => Text();
+
+    /// <summary>The list of messages waiting to go out, for screen readers.</summary>
+    public string PendingMessages => Text();
+
+    public string PendingAfterStep => Text();
+
+    public string PendingWhenFinished => Text();
+
+    public string RemovePending => Text();
+
     public string RemoveAttachment => Text();
 
     public string IncludeAttachment => Text();

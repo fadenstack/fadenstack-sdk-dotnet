@@ -565,6 +565,33 @@
   <data name="StopShortcut" xml:space="preserve">
     <value>Arrêter (Échap)</value>
   </data>
+  <data name="SendAfterStep" xml:space="preserve">
+    <value>Envoyer après cette étape</value>
+  </data>
+  <data name="SendAfterStepTip" xml:space="preserve">
+    <value>L'assistant termine ce qu'il fait, puis lit votre message (Entrée)</value>
+  </data>
+  <data name="SendChoices" xml:space="preserve">
+    <value>Autres façons d'envoyer</value>
+  </data>
+  <data name="SendWhenFinished" xml:space="preserve">
+    <value>Envoyer quand la réponse est terminée</value>
+  </data>
+  <data name="StopAndSend" xml:space="preserve">
+    <value>Arrêter et envoyer maintenant</value>
+  </data>
+  <data name="PendingMessages" xml:space="preserve">
+    <value>Messages en attente d'envoi</value>
+  </data>
+  <data name="PendingAfterStep" xml:space="preserve">
+    <value>Part après cette étape</value>
+  </data>
+  <data name="PendingWhenFinished" xml:space="preserve">
+    <value>Part quand la réponse est terminée</value>
+  </data>
+  <data name="RemovePending" xml:space="preserve">
+    <value>Retirer ce message</value>
+  </data>
   <data name="RemoveAttachment" xml:space="preserve">
     <value>Retirer</value>
   </data>
