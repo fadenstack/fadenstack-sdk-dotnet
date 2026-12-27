@@ -569,7 +569,7 @@
     <value>在此步骤后发送</value>
   </data>
   <data name="SendAfterStepTip" xml:space="preserve">
-    <value>助手完成当前正在做的事情后，再阅读您的消息 (Enter)</value>
+    <value>助手完成当前步骤后，再阅读您的消息 (Enter)</value>
   </data>
   <data name="SendChoices" xml:space="preserve">
     <value>更多发送方式</value>
@@ -1202,7 +1202,7 @@
     <value>如果不确定，请与服务器的管理员核对指纹。</value>
   </data>
   <data name="WizardCertificateNameClash" xml:space="preserve">
-    <value>此计算机上有另一个同名的证书颁发机构。只会信任此服务器自己的证书，而不是该颁发机构。</value>
+    <value>此证书背后的颁发机构与此计算机上的另一个颁发机构同名。因此只会信任此服务器自己的证书。证书更改后，您需要重新信任它。</value>
   </data>
   <data name="WizardCertificateServer" xml:space="preserve">
     <value>服务器：{0}</value>

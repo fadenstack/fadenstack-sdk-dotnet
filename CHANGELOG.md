@@ -4,6 +4,31 @@ All notable changes to the Fadenstack .NET SDK. The format follows [Keep a Chang
 and the packages follow [Semantic Versioning](https://semver.org/): before 1.0, a minor version may break the API, and
 this file says where it does.
 
+## [Unreleased]
+
+### New
+
+- **Steering.** A message written during a turn now waits. Enter sends it after the current step: the turn ends
+  there, and the message goes next.
+- Instead of Enter, the person can send a waiting message when the answer is finished, or stop the turn and send it
+  at once. A plain Stop puts waiting messages back into the composer.
+- New API: `ChatSession.RequestYield()` and `YieldRequested`, `AgentResult.Yielded`, and `ended_by` `"yield"` at the
+  turn end. In `AgentChatViewModel`: `SubmitCommand`, `SteerCommand`, `QueueCommand`, `StopAndSendCommand`,
+  `RemovePendingCommand`, `CanSteer`, `Pending`, `HasPending`. New types `PendingMessageViewModel` and `PendingKind`.
+  Also `ServerCertificate.SharesNameWithStoredAuthority`.
+
+### Fixed
+
+- In `Fadenstack.Mcp` 0.3.6 on Linux and macOS, every re-read of the MCP server list threw an `ArgumentException`.
+  Re-reading works again. A failed re-read on the host's file-watcher timer no longer ends the process.
+- Certificate checks now use the intermediate certificates the server sends to reach the CA the app trusts for the
+  server.
+- **A CA on this computer with the name of the server's issuer, but another key, no longer blocks the wizard.**
+  Only the server's own certificate can then be trusted. A changed certificate needs trusting again.
+- Writes without a body (`DeleteAsync`, `RevokeGrantAsync`, `PauseGrantAsync`, `ResumeGrantAsync`) could be sent up
+  to 4 times on a reused connection. Now they are sent once.
+- A Stop during a tool step no longer asks the model once more.
+
 ## [0.3.6] - 2026-12-26
 
 ### New

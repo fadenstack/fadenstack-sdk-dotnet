@@ -1359,8 +1359,8 @@ public sealed class UiStrings
     public string WizardCertificateCompare => Text();
 
     /// <summary>
-    /// "This computer knows another certificate authority with the same name. Only this server's own certificate will be trusted, not
-    /// that authority." (<see cref="ServerCertificate.SharesNameWithStoredAuthority"/>)
+    /// "The authority behind this certificate has the same name as a different one on this computer. So only this server's own
+    /// certificate will be trusted. When it changes, you need to trust it again." (<see cref="ServerCertificate.SharesNameWithStoredAuthority"/>)
     /// </summary>
     public string WizardCertificateNameClash => Text();
 

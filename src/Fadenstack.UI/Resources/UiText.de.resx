@@ -569,7 +569,7 @@
     <value>Nach diesem Schritt senden</value>
   </data>
   <data name="SendAfterStepTip" xml:space="preserve">
-    <value>Der Assistent beendet, was er gerade tut, und liest dann Ihre Nachricht (Eingabetaste)</value>
+    <value>Der Assistent beendet seinen aktuellen Schritt und liest dann Ihre Nachricht (Eingabetaste)</value>
   </data>
   <data name="SendChoices" xml:space="preserve">
     <value>Weitere Arten zu senden</value>
@@ -1202,7 +1202,7 @@
     <value>Wenn Sie unsicher sind, vergleichen Sie den Fingerabdruck mit der Person, die den Server betreibt.</value>
   </data>
   <data name="WizardCertificateNameClash" xml:space="preserve">
-    <value>Dieser Computer kennt eine andere Zertifizierungsstelle mit demselben Namen. Vertraut wird nur dem eigenen Zertifikat dieses Servers, nicht dieser Stelle.</value>
+    <value>Die Zertifizierungsstelle hinter diesem Zertifikat heißt genauso wie eine andere auf diesem Computer. Deshalb wird nur dem eigenen Zertifikat dieses Servers vertraut. Wenn es sich ändert, müssen Sie ihm erneut vertrauen.</value>
   </data>
   <data name="WizardCertificateServer" xml:space="preserve">
     <value>Serveradresse: {0}</value>

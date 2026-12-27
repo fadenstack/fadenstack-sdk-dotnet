@@ -569,7 +569,7 @@
     <value>Enviar después de este paso</value>
   </data>
   <data name="SendAfterStepTip" xml:space="preserve">
-    <value>El asistente termina lo que está haciendo y luego lee su mensaje (Intro)</value>
+    <value>El asistente termina el paso actual y luego lee su mensaje (Intro)</value>
   </data>
   <data name="SendChoices" xml:space="preserve">
     <value>Otras formas de enviar</value>
@@ -1202,7 +1202,7 @@
     <value>Si tiene dudas, compare la huella digital con la persona que administra el servidor.</value>
   </data>
   <data name="WizardCertificateNameClash" xml:space="preserve">
-    <value>Este equipo conoce otra autoridad de certificación con el mismo nombre. Solo se confiará en el certificado propio de este servidor, no en esa autoridad.</value>
+    <value>La autoridad que emitió este certificado tiene el mismo nombre que otra de este equipo. Por eso solo se confiará en el certificado propio de este servidor. Si cambia, tendrá que volver a confiar en él.</value>
   </data>
   <data name="WizardCertificateServer" xml:space="preserve">
     <value>Servidor: {0}</value>
