@@ -104,8 +104,9 @@ public class BypassTemplateTests
 
         Assert.NotEmpty(bindings);
         Assert.DoesNotContain(bindings, k => (Attr(k, "Command") ?? "").Contains("Bypass") || (Attr(k, "Command") ?? "").Contains("Allow"));
-        // Esc stops the turn (or closes About, or the report sheet); Enter sends from the composer.
+        // Esc stops the turn (or closes About, or the report sheet); Enter sends from the composer, or while a turn runs keeps the message
+        // for after the step (SubmitCommand, sdk 0.3.7): it answers no card (SteeringChatTests).
         Assert.All(bindings.Where(k => Attr(k, "Key") is "Escape" or "Enter"),
-            k => Assert.Contains(Attr(k, "Command"), new[] { "{Binding StopCommand}", "{Binding CloseAboutCommand}", "{Binding CloseCommand}", "{Binding SendCommand}" }));
+            k => Assert.Contains(Attr(k, "Command"), new[] { "{Binding StopCommand}", "{Binding CloseAboutCommand}", "{Binding CloseCommand}", "{Binding SendCommand}", "{Binding SubmitCommand}" }));
     }
 }

@@ -235,6 +235,47 @@ public class SteeringChatTests
     }
 
     [Fact]
+    public async Task Enter_while_an_approval_card_waits_answers_no_card_and_the_message_goes_after_the_approved_step()
+    {
+        var broker = new ApprovalBroker();
+        var gateway = new Gateway().Calls(("call-1", "add_comment", """{"page":2,"text":"ok"}""")).Says("Page 3 then.");
+        var tools = new PageTools();
+        using var agent = gateway.Builder().AddTools(tools).UseApprovals(broker).Build();
+        using var chat = new AgentChatViewModel(agent, broker, InlineDispatcher.Instance, new AgentChatOptions { RenderInterval = TimeSpan.Zero });
+        await chat.InitializeAsync();
+        chat.SelectedToolMode = chat.ToolModes.First(m => m.Mode == ToolMode.Ask);
+        var running = chat.SendAsync("Comment page 2.");
+        var card = await Card(chat);
+
+        chat.Input = "Only page 3.";
+        chat.SubmitCommand.Execute(null);
+
+        Assert.Single(chat.Pending);
+        Assert.True(card.AllowCommand.CanExecute(null)); // still waiting: Enter answered nothing
+        Assert.Empty(tools.Ran);
+        card.AllowCommand.Execute(null);
+        await running;
+        await Settled(chat, 2);
+        Assert.Equal(new[] { "add_comment 2 ok" }, tools.Ran);
+        Assert.Equal("Only page 3.", LastUserText(gateway.ChatRequests[1]));
+    }
+
+    private static async Task<Fadenstack.UI.Parts.ApprovalPart> Card(AgentChatViewModel chat)
+    {
+        for (var i = 0; i < 500; i++)
+        {
+            var card = chat.Turns.ToSnapshot().SelectMany(t => t.Parts.ToSnapshot()).OfType<Fadenstack.UI.Parts.ApprovalPart>()
+                .FirstOrDefault(p => p.AllowCommand.CanExecute(null));
+            if (card is not null)
+            {
+                return card;
+            }
+            await Task.Delay(10);
+        }
+        throw new TimeoutException("No approval card.");
+    }
+
+    [Fact]
     public async Task Enter_sends_at_once_when_idle_and_nothing_waits_without_text_or_without_a_running_turn()
     {
         using var rig = await Fixture(new Gateway(contract: SheetContract).Says("Hello."));

@@ -557,6 +557,30 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <StackPanel>
+                    <!-- Messages written while a turn runs (steering), in the order they go out, each with when it goes; each can be removed. -->
+                    <ItemsControl ItemsSource="{Binding Pending}" Focusable="False" Margin="0,0,0,6" AutomationProperties.Name="{local:Text PendingMessages}"
+                                  Visibility="{Binding HasPending, Converter={StaticResource Fadenstack.BoolToVisibility}}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:PendingMessageViewModel}">
+                                <Border CornerRadius="{StaticResource Fadenstack.Radius.Chip}" BorderThickness="1" BorderBrush="{DynamicResource Fadenstack.Border}"
+                                        Background="{DynamicResource Fadenstack.SurfaceAlt}" Padding="8,3,2,3" Margin="0,0,0,4">
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource Fadenstack.GhostButton}" Padding="3" VerticalAlignment="Top"
+                                                ToolTip="{local:Text RemovePending}" AutomationProperties.Name="{local:Text RemovePending}"
+                                                Command="{Binding DataContext.RemovePendingCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}">
+                                            <TextBlock Style="{StaticResource Fadenstack.Icon}" FontSize="9" Text="&#xE711;" />
+                                        </Button>
+                                        <StackPanel Margin="0,0,6,0">
+                                            <TextBlock Text="{Binding Text}" FontSize="12" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="34"
+                                                       ToolTip="{Binding Text}" />
+                                            <TextBlock Style="{StaticResource Fadenstack.Muted}" FontSize="11" Text="{Binding Hint}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                     <!-- The skills picked for the next message -->
                     <ItemsControl ItemsSource="{Binding PickedSkills}" Focusable="False" Margin="0,0,0,6"
                                   Visibility="{Binding PickedSkills.Count, Converter={StaticResource Fadenstack.EmptyToCollapsed}}">
@@ -645,8 +669,8 @@
                          CaretBrush="{DynamicResource Fadenstack.Foreground}" Padding="0,2" IsEnabled="{Binding IsInputEnabled}"
                          b:ComposerFocus.Chat="{Binding}" b:SkillKeys.Picker="{Binding SkillPicker}" AutomationProperties.Name="{local:Text Message}">
                     <TextBox.InputBindings>
-                        <!-- Enter sends; Shift+Enter is a new line (AcceptsReturn) -->
-                        <KeyBinding Key="Enter" Command="{Binding SendCommand}" />
+                        <!-- Enter sends, and while a turn runs sends after its current step (steering); Shift+Enter is a new line (AcceptsReturn) -->
+                        <KeyBinding Key="Enter" Command="{Binding SubmitCommand}" />
                     </TextBox.InputBindings>
                 </TextBox>
                 <!-- The placeholder wraps (the composer grows with it), so no language's text is cut off in a narrow pane. -->
@@ -773,11 +797,28 @@
                                 Visibility="{Binding IsBusy, Converter={StaticResource Fadenstack.InverseBoolToVisibility}}">
                             <TextBlock Style="{StaticResource Fadenstack.Icon}" FontSize="13" Text="&#xE724;" Foreground="{DynamicResource Fadenstack.AccentForeground}" />
                         </Button>
-                        <Button Style="{StaticResource Fadenstack.SecondaryButton}" Padding="8,5" ToolTip="{local:Text StopShortcut}" AutomationProperties.Name="{local:Text Stop}"
-                                Command="{Binding StopCommand}"
-                                Visibility="{Binding IsBusy, Converter={StaticResource Fadenstack.BoolToVisibility}}">
-                            <TextBlock Style="{StaticResource Fadenstack.Icon}" FontSize="13" Text="&#xE71A;" />
-                        </Button>
+                        <!-- While a turn runs: the message goes after the current step (as Enter), or from the menu when the answer is
+                             finished or at once after a stop; then Stop. -->
+                        <StackPanel Orientation="Horizontal" Visibility="{Binding IsBusy, Converter={StaticResource Fadenstack.BoolToVisibility}}">
+                            <Button Style="{StaticResource Fadenstack.PrimaryButton}" Padding="8,5" ToolTip="{local:Text SendAfterStepTip}"
+                                    AutomationProperties.Name="{local:Text SendAfterStep}" Command="{Binding SteerCommand}">
+                                <TextBlock Style="{StaticResource Fadenstack.Icon}" FontSize="13" Text="&#xE724;" Foreground="{DynamicResource Fadenstack.AccentForeground}" />
+                            </Button>
+                            <ToggleButton Style="{StaticResource Fadenstack.GhostButton}" Padding="5,5" Margin="2,0,4,0" VerticalAlignment="Center" b:DropDown.Opens="True"
+                                          IsEnabled="{Binding CanSteer}" AutomationProperties.Name="{local:Text SendChoices}" ToolTip="{local:Text SendChoices}">
+                                <TextBlock Style="{StaticResource Fadenstack.Icon}" FontSize="9" Text="&#xE70D;" />
+                                <ToggleButton.ContextMenu>
+                                    <ContextMenu Style="{StaticResource Fadenstack.AllowMenu}">
+                                        <MenuItem Header="{local:Text SendWhenFinished}" Command="{Binding QueueCommand}" />
+                                        <MenuItem Header="{local:Text StopAndSend}" Command="{Binding StopAndSendCommand}" />
+                                    </ContextMenu>
+                                </ToggleButton.ContextMenu>
+                            </ToggleButton>
+                            <Button Style="{StaticResource Fadenstack.SecondaryButton}" Padding="8,5" ToolTip="{local:Text StopShortcut}" AutomationProperties.Name="{local:Text Stop}"
+                                    Command="{Binding StopCommand}">
+                                <TextBlock Style="{StaticResource Fadenstack.Icon}" FontSize="13" Text="&#xE71A;" />
+                            </Button>
+                        </StackPanel>
                     </Grid>
                 </local:GiveWayRow>
             </Grid>

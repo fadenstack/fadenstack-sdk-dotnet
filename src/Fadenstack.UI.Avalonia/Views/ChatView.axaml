@@ -1016,6 +1016,34 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                <!-- Messages written while a turn runs (steering), in the order they go out, each with when it goes; each can be removed. -->
+                <ItemsControl Classes="pending" ItemsSource="{Binding Pending}" Focusable="False" IsVisible="{Binding HasPending}"
+                              AutomationProperties.Name="{v:Text PendingMessages}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Spacing="4" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="vm:PendingMessageViewModel">
+                            <Border Classes="chip removable" HorizontalAlignment="Stretch">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Classes="icon small" VerticalAlignment="Top"
+                                            ToolTip.Tip="{v:Text RemovePending}" AutomationProperties.Name="{v:Text RemovePending}"
+                                            Command="{Binding $parent[ItemsControl].((vm:AgentChatViewModel)DataContext).RemovePendingCommand}"
+                                            CommandParameter="{Binding}">
+                                        <c:FsIcon Data="{DynamicResource Icon.Close}" />
+                                    </Button>
+                                    <StackPanel Spacing="2" Margin="0,0,6,0">
+                                        <TextBlock Classes="chip-title" Text="{Binding Text}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
+                                                   ToolTip.Tip="{Binding Text}" />
+                                        <TextBlock Classes="caption muted" Text="{Binding Hint}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
                 <!-- The AI notice is also the field's help text, so a screen reader says it when the field gets focus: at the first
                      interaction (AI Act Art. 50(5)). -->
                 <TextBox Name="Composer" Classes="composer" Text="{Binding Input, Mode=TwoWay}" IsEnabled="{Binding IsInputEnabled}"
@@ -1027,10 +1055,28 @@
                                 Command="{Binding SendCommand}" IsVisible="{Binding !IsBusy}">
                             <c:FsIcon Data="{DynamicResource Icon.Send}" />
                         </Button>
-                        <Button Classes="icon large primary" ToolTip.Tip="{v:Text StopShortcut}" AutomationProperties.Name="{v:Text Stop}"
-                                Command="{Binding StopCommand}" IsVisible="{Binding IsBusy}">
-                            <c:FsIcon Data="{DynamicResource Icon.Stop}" />
-                        </Button>
+                        <!-- While a turn runs: the message goes after the current step (as Enter), or from the menu when the answer is
+                             finished or at once after a stop; then Stop. -->
+                        <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding IsBusy}">
+                            <Button Classes="icon large" ToolTip.Tip="{v:Text SendAfterStepTip}" AutomationProperties.Name="{v:Text SendAfterStep}"
+                                    Command="{Binding SteerCommand}">
+                                <c:FsIcon Data="{DynamicResource Icon.Send}" />
+                            </Button>
+                            <Button Classes="icon normal" VerticalAlignment="Center" ToolTip.Tip="{v:Text SendChoices}" AutomationProperties.Name="{v:Text SendChoices}"
+                                    IsEnabled="{Binding CanSteer}">
+                                <c:FsIcon Data="{DynamicResource Icon.KeyboardArrowDown}" />
+                                <Button.Flyout>
+                                    <MenuFlyout Placement="TopEdgeAlignedRight">
+                                        <MenuItem Header="{v:Text SendWhenFinished}" Command="{Binding QueueCommand}" />
+                                        <MenuItem Header="{v:Text StopAndSend}" Command="{Binding StopAndSendCommand}" />
+                                    </MenuFlyout>
+                                </Button.Flyout>
+                            </Button>
+                            <Button Classes="icon large primary" ToolTip.Tip="{v:Text StopShortcut}" AutomationProperties.Name="{v:Text Stop}"
+                                    Command="{Binding StopCommand}">
+                                <c:FsIcon Data="{DynamicResource Icon.Stop}" />
+                            </Button>
+                        </StackPanel>
                     </Panel>
                     <!-- While the panel starts, Send is off: say why, right before it. Hidden once ready, on a start error and when the agent is off. -->
                     <TextBlock Name="StartingNote" DockPanel.Dock="Right" Classes="caption muted" VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="NoWrap"

@@ -277,10 +277,13 @@ public partial class ChatView : UserControl
         Composer.CaretIndex = Composer.Text?.Length ?? 0;
     }
 
-    /// <summary>Enter sends, Shift+Enter is a new line; the skill picker's keys (arrows, Tab) are the host's to add.</summary>
+    /// <summary>
+    /// Enter sends, and while a turn runs sends after its current step (steering); Shift+Enter is a new line. The skill picker's keys
+    /// (arrows, Tab) are the host's to add.
+    /// </summary>
     private void OnComposerKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter && !e.KeyModifiers.HasFlag(KeyModifiers.Shift) && _chat is { SendCommand: var send } && send.CanExecute(null))
+        if (e.Key == Key.Enter && !e.KeyModifiers.HasFlag(KeyModifiers.Shift) && _chat is { SubmitCommand: var send } && send.CanExecute(null))
         {
             send.Execute(null);
             e.Handled = true;
