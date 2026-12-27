@@ -132,4 +132,26 @@ public class SteeringTests
         Assert.Single(gateway.ChatRequests); // no closing request
         Assert.Empty(result.Notices); // and no round_limit notice: the person's message goes next
     }
+
+    [Fact]
+    public async Task A_stop_during_the_step_wins_over_a_steer_and_the_turn_ends_as_stopped()
+    {
+        var tools = new SheetTools();
+        var gateway = new Gateway(contract: SheetContract).Calls(("call-1", "read_sheet", """{"sheet":1}""")).Says("Never asked.");
+        using var agent = gateway.Builder().AddTools(tools).Build();
+        var session = await agent.StartSessionAsync();
+        using var stop = new CancellationTokenSource();
+        tools.WhileRunning = () =>
+        {
+            Assert.True(session.RequestYield());
+            stop.Cancel(); // "Stop" after the steer, while the step still runs
+        };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => session.SendAsync("Sum up every sheet.", stop.Token));
+
+        Assert.Equal(TurnStatus.Cancelled, LastEnd(session).GetProperty("status").GetString());
+        Assert.False(LastEnd(session).TryGetProperty("ended_by", out _));
+        Assert.Single(gateway.ChatRequests);
+        Assert.False(session.YieldRequested);
+    }
 }

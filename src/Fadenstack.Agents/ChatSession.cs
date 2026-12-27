@@ -1229,6 +1229,7 @@ public sealed class ChatSession
                     ThrowIfOff();
                     if (round > 0 && _session.YieldRequested)
                     {
+                        cancellationToken.ThrowIfCancellationRequested(); // a stop during the step wins: the turn ends as stopped
                         // Steering: the step before is complete (the model's answer and all its calls). The turn ends here,
                         // before the model is asked again or for a closing account, and the person's new message goes next.
                         _yielded = true;
