@@ -18,6 +18,14 @@ public sealed record Citation(string Title, string? Detail, double? Score, Uri? 
     {
     }
 
+    /// <summary>The three parts a <see cref="Citation"/> had before 0.3.7, so a host's <c>var (title, detail, score) = citation;</c> still builds.</summary>
+    public void Deconstruct(out string title, out string? detail, out double? score)
+    {
+        title = Title;
+        detail = Detail;
+        score = Score;
+    }
+
     /// <summary>The address's host name without <c>www.</c> ("github.com"); null without an address. An international name is shown as it is sent (<c>xn--...</c>), so a look-alike cannot pass for another site.</summary>
     public string? Site => Address is { IsAbsoluteUri: true } address ? SiteOf(address) : null;
 
@@ -99,9 +107,13 @@ public sealed class CitationsPart : ResponsePart
     /// <summary>The most rows one card shows.</summary>
     public const int MaxRows = 100;
 
+    /// <summary>Up to this many sites the card opens by itself; a longer list starts folded, so the answer stays in view.</summary>
+    public const int OpenRows = 5;
+
     private UiStrings _strings;
     private Action<Uri>? _open;
     private bool _isExpanded;
+    private bool _openedByPerson; // the person opened or closed it: a growing list no longer folds it on its own
 
     /// <param name="citations">The references, in order.</param>
     /// <param name="strings">The texts (the turn's, <see cref="ViewModels.TurnViewModel.Strings"/>); the current UI language's by default.</param>
@@ -110,9 +122,13 @@ public sealed class CitationsPart : ResponsePart
         _strings = strings ?? UiStrings.Current;
         Citations = new ObservableCollection<Citation>();
         Rows = new ObservableCollection<SourceRow>();
-        ToggleCommand = new RelayCommand(() => IsExpanded = !IsExpanded);
+        ToggleCommand = new RelayCommand(() =>
+        {
+            _openedByPerson = true;
+            IsExpanded = !IsExpanded;
+        });
         AddRows(citations);
-        _isExpanded = HasSites;
+        _isExpanded = HasSites && Citations.Count <= OpenRows;
     }
 
     public ObservableCollection<Citation> Citations { get; }
@@ -165,9 +181,13 @@ public sealed class CitationsPart : ResponsePart
     {
         var hadSites = HasSites;
         AddRows(more);
-        if (!hadSites && HasSites)
+        if (!hadSites && HasSites && Citations.Count <= OpenRows)
         {
             IsExpanded = true;
+        }
+        else if (IsExpanded && Citations.Count > OpenRows && !_openedByPerson)
+        {
+            IsExpanded = false;
         }
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(HasSites));

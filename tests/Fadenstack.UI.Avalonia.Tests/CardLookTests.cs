@@ -11,7 +11,7 @@ using Xunit;
 namespace Fadenstack.UI.Avalonia.Tests;
 
 /// <summary>
-/// How the chat's new cards (0.3.8) look in every language and at the widths a host gives (Office's pane is about 380 px, a narrow
+/// How the chat's new cards (0.3.7) look in every language and at the widths a host gives (Office's pane is about 380 px, a narrow
 /// pane 320): every text whole and inside its card and the pane, the card's corners the theme's 12 px, the texts the language's,
 /// every control named for a screen reader, and a live language switch reaching all of it. One section per card.
 /// </summary>

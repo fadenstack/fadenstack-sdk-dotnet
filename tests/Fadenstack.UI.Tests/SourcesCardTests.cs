@@ -9,7 +9,7 @@ using Xunit;
 
 namespace Fadenstack.UI.Tests;
 
-/// <summary>The sources card (0.3.8): "Sources · 3 sites", a numbered row per source, one click to the page.</summary>
+/// <summary>The sources card (0.3.7): "Sources · 3 sites", a numbered row per source, one click to the page.</summary>
 public class SourcesCardTests
 {
     private static AgentChatViewModel Chat(Gateway gateway)
@@ -244,5 +244,45 @@ public class SourcesCardTests
 
         Assert.Null(citation.Address);
         Assert.Null(citation.Site);
+    }
+
+    private static Citation Page(int i) => new($"Page {i}", null, null, new Uri($"https://site{i}.example.org/"));
+
+    [Fact]
+    public async Task Five_sites_open_by_themselves_and_six_start_folded_so_the_answer_stays_in_view()
+    {
+        var six = Enumerable.Range(1, 6).Select(i => (object)new { title = $"Page {i}", url = $"https://site{i}.example.org/" }).ToArray();
+
+        var (_, five) = await Run(six.Take(5).ToArray());
+        var (_, many) = await Run(six);
+
+        Assert.True(five.IsExpanded);
+        Assert.False(many.IsExpanded);
+        Assert.Equal("Sources · 6 sites", many.Title);
+        many.ToggleCommand.Execute(null);
+        Assert.True(many.ShowsRows);
+    }
+
+    [Fact]
+    public void A_list_that_grows_past_five_folds_unless_the_person_opened_it()
+    {
+        var card = new CitationsPart(Enumerable.Range(1, 3).Select(Page));
+        Assert.True(card.IsExpanded);
+        card.Add(Enumerable.Range(4, 3).Select(Page));
+        Assert.False(card.IsExpanded);
+
+        var opened = new CitationsPart(Enumerable.Range(1, 3).Select(Page));
+        opened.ToggleCommand.Execute(null);
+        opened.ToggleCommand.Execute(null);
+        opened.Add(Enumerable.Range(4, 3).Select(Page));
+        Assert.True(opened.IsExpanded);
+    }
+
+    [Fact]
+    public void A_citation_still_deconstructs_into_its_three_parts_of_before()
+    {
+        var (title, detail, score) = new Citation("Handbook", "Part 2", 0.8);
+
+        Assert.Equal(("Handbook", "Part 2", (double?)0.8), (title, detail, score));
     }
 }
