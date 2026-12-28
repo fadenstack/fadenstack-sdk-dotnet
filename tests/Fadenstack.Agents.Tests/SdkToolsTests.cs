@@ -31,7 +31,7 @@ public sealed class SdkToolsTests : IDisposable
 
     private const string Delegates = """{"delegates":["word-assistant"]}""";
 
-    private static readonly string[] Declared = { "delegate", "find_tool", "read_result", "web_search" };
+    private static readonly string[] Declared = { "find_tool", "read_result", "web_search" };
 
     private readonly string _temporary = Path.Combine(Path.GetTempPath(), "faden-sdktools-" + Guid.NewGuid().ToString("N"));
     private readonly List<IDisposable> _disposables = new();
@@ -139,23 +139,32 @@ public sealed class SdkToolsTests : IDisposable
         Assert.Equal(CommandJson.Of(search.Function.JsonSchema), CommandJson.Of(entry.GetProperty("parameters")));
         Assert.False(entries["read_result"].GetProperty("open_world").GetBoolean());
         // A tool that does not say whether it reaches outside says nothing.
-        Assert.Equal(new[] { "class", "description", "name", "parameters" }, Keys(entries["delegate"]));
+        Assert.Equal(new[] { "class", "description", "name", "parameters" }, Keys(entries["find_tool"]));
     }
 
     [Fact]
-    public async Task Find_tool_and_delegate_are_declared_without_what_changes_from_start_to_start()
+    public async Task Find_tool_is_declared_without_what_changes_from_start_to_start()
     {
         var (agent, manifest) = await Full(Server());
         var entries = Entries(manifest);
 
-        // The model's find_tool names this computer's servers, and its delegate the agents the version allows.
+        // The model's find_tool names this computer's servers; the declaration does not.
         Assert.Contains("github", agent.Tools.Single(t => t.Name == "find_tool").Function.Description);
         Assert.StartsWith("Finds tools from MCP servers on this computer", entries["find_tool"].GetProperty("description").GetString());
         Assert.DoesNotContain("github", entries["find_tool"].GetRawText());
-        Assert.Contains("word-assistant", agent.Tools.Single(t => t.Name == "delegate").Function.Description);
-        Assert.DoesNotContain("word-assistant", entries["delegate"].GetRawText());
-        Assert.False(entries["delegate"].GetProperty("parameters").GetProperty("properties").GetProperty("agent").TryGetProperty("enum", out _));
-        Assert.Equal("write", entries["delegate"].GetProperty("class").GetString());
+    }
+
+    [Fact]
+    public async Task A_name_the_sdk_does_not_reserve_is_never_declared_so_an_accepted_name_reaches_no_other_tool()
+    {
+        // delegate is offered, but an app's tool, a source's or a local MCP server's may also be called delegate: the server would give
+        // that one the class an administrator accepted (OWASP ASVS 5.0 V8.3.1). So only reserved names are declared.
+        var (agent, manifest) = await Full(Server());
+
+        Assert.Contains(agent.Tools, t => t.Name == "delegate");
+        Assert.False(Entries(manifest).ContainsKey("delegate"));
+        Assert.All(SdkOwnTools.Names, name => Assert.Contains(name, AgentTool.ReservedNames));
+        Assert.Null(SdkOwnTools.Declare(new[] { Own("delegate"), Own("update_plan"), Own("ask_person") }, Array.Empty<string>(), (_, _) => { }));
     }
 
     [Fact]

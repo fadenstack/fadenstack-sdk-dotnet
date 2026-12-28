@@ -1,9 +1,7 @@
 using System.Text;
 using System.Text.Json;
-using Fadenstack.Agents.Sessions;
 using Fadenstack.Models;
 using Fadenstack.Tools;
-using Fadenstack.WebSearch;
 using Microsoft.Extensions.AI;
 
 namespace Fadenstack.Agents;
@@ -26,14 +24,13 @@ internal sealed record SdkDeclaration(ToolClass Class, string Description, JsonE
 internal static class SdkOwnTools
 {
     /// <summary>
-    /// The names a declaration may carry. A tool also has to be one the SDK made (<see cref="AgentTool.Declaration"/>): an app's tool, or a
-    /// server's or a source's of one of these names, is never declared. A name the SDK offers no tool under is never declared either.
+    /// The names a declaration may carry: only names the SDK keeps for itself (<see cref="AgentTool.ReservedNames"/>). The server gives an
+    /// accepted name its class for this agent, whoever sends a tool of that name; a reserved name only ever reaches the SDK's own tool, as the
+    /// builder refuses it for an app's tool and app sources and local MCP servers leave it out (OWASP ASVS 5.0 V8.3.1). A tool also has to
+    /// be one the SDK made (<see cref="AgentTool.Declaration"/>), and a name the SDK offers no tool under is never declared. <c>delegate</c>,
+    /// <c>update_plan</c> and <c>ask_person</c> are declared once they are reserved too.
     /// </summary>
-    internal static readonly IReadOnlyList<string> Names = new[]
-    {
-        AgentTool.ToolSearchName, "load_skill", "read_skill_resource", WebSearchModule.ToolName, ReadResult.Name, "update_plan",
-        "ask_person", "delegate",
-    };
+    internal static IReadOnlyList<string> Names => AgentTool.ReservedNames;
 
     /// <summary>Scripts of skills stay off: never declared (the server refuses the whole manifest with it).</summary>
     private const string Never = "run_skill_script";
