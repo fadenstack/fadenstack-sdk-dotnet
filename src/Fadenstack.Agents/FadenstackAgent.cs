@@ -852,7 +852,7 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
         {
             App = new ManifestApp { Name = app.Name, Version = app.Version },
             Sdk = new ManifestSdk { Language = SdkInfo.Language, Version = SdkInfo.Version },
-            // The SDK's own tools of this run, for an administrator to accept (sdk 0.3.8); only where the server keeps them.
+            // The SDK's own tools of this run, for an administrator to accept (sdk 0.3.7); only where the server keeps them.
             SdkTools = _profile?.Features.Contains(SdkToolFeatures.Declare) == true
                 ? SdkOwnTools.Declare(_tools, hostTools.Select(t => t.Name), (tool, reason) => Log.SdkToolNotDeclared(Logger, tool, reason))
                 : null,

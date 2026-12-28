@@ -25,7 +25,7 @@ public sealed record AppManifest
     public ManifestDevice? Device { get; init; }
 
     /// <summary>
-    /// The SDK's own tools of this run, with the class the SDK proposes for each (<c>sdk_tools</c>, sdk 0.3.8). The SDK fills it in when it
+    /// The SDK's own tools of this run, with the class the SDK proposes for each (<c>sdk_tools</c>, sdk 0.3.7). The SDK fills it in when it
     /// sends the manifest, only for a server that lists <see cref="SdkToolFeatures.Declare"/>; null (left out) otherwise. A declared class
     /// is a proposal: the server applies it only once an administrator accepted the tool. TS: <c>AppManifest.sdkTools</c>.
     /// </summary>

@@ -8,7 +8,7 @@ using static Fadenstack.Skills.Tests.SkillsThroughOurLoopTests;
 
 namespace Fadenstack.Skills.Tests;
 
-/// <summary>The two skill tools in the manifest's <c>sdk_tools</c> (sdk 0.3.8).</summary>
+/// <summary>The two skill tools in the manifest's <c>sdk_tools</c> (sdk 0.3.7).</summary>
 public class SdkSkillToolsTests
 {
     private const string SkillsAllowed = """{"mode":"disable","developer_mode":false},"local_skills":{"mode":"allow","developer_mode":false}""";

@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Fadenstack.Client.Tests;
 
-/// <summary>The manifest's and the profile's <c>sdk_tools</c> (sdk 0.3.8): the wire form, and how the profile's list is read.</summary>
+/// <summary>The manifest's and the profile's <c>sdk_tools</c> (sdk 0.3.7): the wire form, and how the profile's list is read.</summary>
 public class SdkToolsTests
 {
     private static AgentProfile Profile(string json) => JsonSerializer.Deserialize<AgentProfile>(json, FadenstackJson.Options)!;
