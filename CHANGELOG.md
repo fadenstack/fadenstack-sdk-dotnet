@@ -26,6 +26,11 @@ this file says where it does.
   `AgentChatViewModel.PinAttachmentAsync(chip)`.
 - `AttachmentViewModel.Id` is the item's key. Keeping an item twice adds nothing, and the live chip is not sent beside
   its kept copy. New: `Update(title, subtitle, id)`, `PinAttachmentCommand`, `IsPinning`, `IsPinned`, `OffersPin`.
+- **If the server takes SDK tool proposals, the app manifest also proposes the SDK's own tools.** It
+  sends their definitions and classes only. Only the server's class counts.
+- New API: `AppManifest.SdkTools`, `ManifestSdkTool`, `SdkToolFeatures.Declare` and `SdkToolLimits`. The profile
+  gains `AgentProfile.SdkTools` with `ProfileSdkTool`. The SDK never proposes `run_skill_script` or a name the app
+  already uses.
 - **Sources card (Avalonia, WPF).** Sources with web addresses show as one card. Each row opens its page, under the same
   rule as links in answers. Hosts: `Citation.Address`, `Citation.Chunk`, `CitationsPart.Rows`, `HasSites`, `SiteCount`.
 - The skill `chat-sources` in `Fadenstack.Skills` teaches a model to cite so the answer and the Sources card agree.
