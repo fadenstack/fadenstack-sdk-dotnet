@@ -39,8 +39,9 @@ public enum ServerCertificateProblem
 /// <remarks>
 /// The owner's decision of 26 Dec 2026 replaces the earlier "a CA never comes from a click": a person may trust an unknown
 /// authority for one server. ASVS 5.0 V12.3.2 still holds, as the name, the dates and the chain are checked against that one
-/// authority (<see cref="Http.FadenstackTransport.ChainsTo"/>); V12.3.4 is met for that server, which trusts only that CA or
-/// self-signed certificate. A wrong name, a time problem or anything else is never settled by a click.
+/// authority (<see cref="Http.FadenstackTransport.ChainsTo"/>). That CA or self-signed certificate is trusted for that server
+/// in addition to the authorities the system trusts: a chain the system accepts is still accepted. A wrong name, a time problem
+/// or anything else is never settled by a click.
 /// </remarks>
 public sealed class ServerCertificate
 {
@@ -179,7 +180,8 @@ internal sealed class RefusedCertificate
         if (elements is not null && StoredNameClash(elements, server, flags, sent))
         {
             // The authority that signed it is unknown here, as above; only its name is taken by a stored one. The server's own
-            // certificate is what may be trusted (a pin, FadenstackTransport.ChainsTo), never the stored authority.
+            // certificate is what may be trusted (a pin, FadenstackTransport.ChainsTo), never the stored authority. A server whose
+            // authority was replaced and someone posing as the server look the same here: the step says so (WizardCertificateNameClash).
             return new RefusedCertificate(ServerCertificateProblem.UnknownAuthority, new ServerCertificate(server, server) { SharesNameWithStoredAuthority = true });
         }
         return new RefusedCertificate(ServerCertificateProblem.Refused, shown);
@@ -189,8 +191,10 @@ internal sealed class RefusedCertificate
     /// The system's check ended at a stored authority that has the name of the server's issuer but another key (T4, sdk 0.3.7): the bad
     /// signature sits on the server's certificate only, the chain says nothing else than that and an unknown authority, and the
     /// server's certificate does not name that stored authority's key as its issuer's (its authority key identifier). A certificate that
-    /// names the stored authority's key and still fails its signature is forged or broken: it stays refused. So does a chain that ends
-    /// at a certificate the server sent itself: that authority is not stored here, the server's own chain is broken.
+    /// names the stored authority's key and still fails its signature stays refused. That check does not stop a forgery: a certificate
+    /// that leaves the key identifier out gets the same offer as one from an unknown authority, and only the person's click pins it
+    /// (ASVS 5.0 V12.3.2: the name is still checked). A chain that ends at a certificate the server sent itself stays refused too: that
+    /// authority is not stored here, the server's own chain is broken.
     /// </summary>
     internal static bool StoredNameClash(IReadOnlyList<(X509Certificate2 Certificate, X509ChainStatusFlags Status)> elements, X509Certificate2 server,
         X509ChainStatusFlags flags, IReadOnlyCollection<X509Certificate2>? sent = null)
