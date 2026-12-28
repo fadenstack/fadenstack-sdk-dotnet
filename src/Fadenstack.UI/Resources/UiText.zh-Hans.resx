@@ -1205,7 +1205,7 @@
     <value>如果不确定，请与服务器的管理员核对指纹。</value>
   </data>
   <data name="WizardCertificateNameClash" xml:space="preserve">
-    <value>此证书背后的颁发机构与此计算机上的另一个颁发机构同名。因此只会信任此服务器自己的证书。证书更改后，您需要重新信任它。</value>
+    <value>此计算机上已信任另一个同名的颁发机构，但它没有签署此证书。当服务器换用了新的颁发机构，或有人冒充该服务器时，就会出现这种情况。只会信任此服务器自己的证书。</value>
   </data>
   <data name="WizardCertificateServer" xml:space="preserve">
     <value>服务器：{0}</value>

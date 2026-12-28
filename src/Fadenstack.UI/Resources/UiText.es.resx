@@ -1205,7 +1205,7 @@
     <value>Si tiene dudas, compare la huella digital con la persona que administra el servidor.</value>
   </data>
   <data name="WizardCertificateNameClash" xml:space="preserve">
-    <value>La autoridad que emitió este certificado tiene el mismo nombre que otra de este equipo. Por eso solo se confiará en el certificado propio de este servidor. Si cambia, tendrá que volver a confiar en él.</value>
+    <value>Otra autoridad con este nombre ya es de confianza en este equipo, y no firmó este certificado. Esto ocurre cuando el servidor recibió una nueva autoridad o cuando alguien se hace pasar por el servidor. Solo se confiará en el certificado propio de este servidor.</value>
   </data>
   <data name="WizardCertificateServer" xml:space="preserve">
     <value>Servidor: {0}</value>

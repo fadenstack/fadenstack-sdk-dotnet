@@ -38,8 +38,9 @@ this file says where it does.
   Re-reading works again. A failed re-read on the host's file-watcher timer no longer ends the process.
 - Certificate checks now use the intermediate certificates the server sends to reach the CA the app trusts for the
   server.
-- **A CA on this computer with the name of the server's issuer, but another key, no longer blocks the wizard.**
-  Only the server's own certificate can then be trusted. A changed certificate needs trusting again.
+- **A stored CA named like the server's issuer, with another key, no longer blocks the wizard.** It warns that someone
+  may pose as the server. Only the server's own certificate can then be trusted. A changed certificate needs
+  trusting again.
 - Writes without a body (`DeleteAsync`, `RevokeGrantAsync`, `PauseGrantAsync`, `ResumeGrantAsync`) could be sent up
   to 4 times on a reused connection. Now they are sent once.
 - A Stop during a tool step no longer asks the model once more.

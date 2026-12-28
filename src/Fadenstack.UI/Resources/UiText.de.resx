@@ -1205,7 +1205,7 @@
     <value>Wenn Sie unsicher sind, vergleichen Sie den Fingerabdruck mit der Person, die den Server betreibt.</value>
   </data>
   <data name="WizardCertificateNameClash" xml:space="preserve">
-    <value>Die Zertifizierungsstelle hinter diesem Zertifikat heißt genauso wie eine andere auf diesem Computer. Deshalb wird nur dem eigenen Zertifikat dieses Servers vertraut. Wenn es sich ändert, müssen Sie ihm erneut vertrauen.</value>
+    <value>Auf diesem Computer gilt bereits eine andere Zertifizierungsstelle mit diesem Namen als vertrauenswürdig. Sie hat dieses Zertifikat nicht signiert. Das passiert, wenn der Server eine neue Zertifizierungsstelle bekommen hat oder wenn sich jemand als dieser Server ausgibt. Vertraut wird dann nur dem eigenen Zertifikat dieses Servers.</value>
   </data>
   <data name="WizardCertificateServer" xml:space="preserve">
     <value>Serveradresse: {0}</value>

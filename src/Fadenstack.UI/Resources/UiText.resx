@@ -1462,8 +1462,8 @@
     <value>If you are not sure, compare the fingerprint with the person who runs the server.</value>
   </data>
   <data name="WizardCertificateNameClash" xml:space="preserve">
-    <value>The authority behind this certificate has the same name as a different one on this computer. So only this server's own certificate will be trusted. When it changes, you need to trust it again.</value>
-    <comment>T4 (sdk 0.3.7): a second line in the certificate step when a stored authority has the issuer's name. The Writer's final text (27 Dec), with Compliance's yes.</comment>
+    <value>A different authority with this name is already trusted on this computer, and it did not sign this certificate. This happens when the server got a new authority, or when someone pretends to be the server. Only this server's own certificate will be trusted.</value>
+    <comment>T4 (sdk 0.3.7): a second line in the certificate step when a stored authority has the issuer's name. The Writer's final text (28 Dec, after the blind review), with Compliance's yes.</comment>
   </data>
   <data name="WizardCertificateServer" xml:space="preserve">
     <value>Server: {0}</value>
