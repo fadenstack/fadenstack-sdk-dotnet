@@ -213,6 +213,12 @@ public sealed class AgentTool
     public IToolScope? Scope { get; init; }
 
     /// <summary>
+    /// What the SDK declares to the server about this tool (the manifest's <c>sdk_tools</c>): set by the SDK on its own tools and nowhere
+    /// else, so an app's tool, or a server's or a source's of the same name, is never declared as one.
+    /// </summary>
+    internal SdkDeclaration? Declaration { get; init; }
+
+    /// <summary>
     /// The SDK's tool search, <c>find_tool</c> (the local MCP module's): a name the SDK keeps for itself. It only switches
     /// tools on for the conversation, so a Fadenstack gateway takes it as read and the tools it finds ask on their own calls;
     /// an app's tool cannot take the name (the builder refuses it), so the gateway's word cannot reach one with side effects.

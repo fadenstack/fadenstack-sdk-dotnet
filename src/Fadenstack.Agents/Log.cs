@@ -40,6 +40,9 @@ internal static partial class Log
     [LoggerMessage(EventId = 2018, Level = LogLevel.Warning, Message = "A {Kind} was left out of the device report: {Reason}")]
     internal static partial void DeviceEntryDropped(ILogger logger, string kind, string reason);
 
+    [LoggerMessage(EventId = 2023, Level = LogLevel.Warning, Message = "The SDK's tool {Tool} was left out of the manifest's sdk_tools: {Reason}")]
+    internal static partial void SdkToolNotDeclared(ILogger logger, string tool, string reason);
+
     [LoggerMessage(EventId = 2016, Level = LogLevel.Warning, Message = "A tool source's tool {Tool} was left out: the name is the SDK's own")]
     internal static partial void ToolNameReserved(ILogger logger, string tool);
 

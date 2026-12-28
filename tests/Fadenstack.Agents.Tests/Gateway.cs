@@ -212,6 +212,9 @@ public sealed class Gateway
     /// <summary>The profile's <c>features</c>, as JSON.</summary>
     public string Features { get; set; } = """["agents"]""";
 
+    /// <summary>The profile's <c>sdk_tools</c> as JSON, read at each profile request; null: a server without the field (before 0.7.5).</summary>
+    public string? SdkTools { get; set; }
+
     /// <summary>The profile's <c>approvals</c>, as JSON; <c>null</c> as from a server without grants.</summary>
     public string Approvals { get; set; } = "null";
 
@@ -362,7 +365,7 @@ public sealed class Gateway
                  "host_tool_contract":{{contract ?? Contract}},"local_mcp":{{localMcp}},
                  "tool_modes":{"default":{{DefaultLevel}},"ceiling":{{ceiling}},"max":{{MaxLevel}},"open_world_enforced":false},
                  "approvals":{{Approvals}},
-                 "required_client_modules":{{modules}},"edition":"community","features":{{Features}},
+                 "required_client_modules":{{modules}},"edition":"community","features":{{Features}},{{(SdkTools is { } sdk ? "\"sdk_tools\":" + sdk + "," : "")}}
                  "user":{"language":{{language}} },"principal":{{Principal ?? "null"}},
                  "local_retention":{{LocalRetention ?? "null"}} }
                 """;

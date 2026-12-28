@@ -23,6 +23,55 @@ public sealed record AppManifest
 
     /// <summary>What the app reports about the device it runs on (sdk/51 8.3); null: nothing. The SDK fills it in when it sends the manifest.</summary>
     public ManifestDevice? Device { get; init; }
+
+    /// <summary>
+    /// The SDK's own tools of this run, with the class the SDK proposes for each (<c>sdk_tools</c>, sdk 0.3.8). The SDK fills it in when it
+    /// sends the manifest, only for a server that lists <see cref="SdkToolFeatures.Declare"/>; null (left out) otherwise. A declared class
+    /// is a proposal: the server applies it only once an administrator accepted the tool. TS: <c>AppManifest.sdkTools</c>.
+    /// </summary>
+    public IReadOnlyList<ManifestSdkTool>? SdkTools { get; init; }
+}
+
+/// <summary>The declaration of the SDK's own tools (<c>sdk_tools</c>): the server's feature and the server's limits.</summary>
+public static class SdkToolFeatures
+{
+    /// <summary>The server keeps the manifest's <c>sdk_tools</c> for its administrators to accept (<c>sdk_tools.declare</c>, core 0.7.5).</summary>
+    public const string Declare = "sdk_tools.declare";
+}
+
+/// <summary>The server's limits for <c>sdk_tools</c> (core 0.7.5): the SDK leaves out what does not fit. TS: <c>SDK_TOOL_LIMITS</c>.</summary>
+public static class SdkToolLimits
+{
+    /// <summary>The most entries.</summary>
+    public const int Entries = 50;
+
+    /// <summary>The most characters of a description.</summary>
+    public const int Description = 1000;
+
+    /// <summary>The most bytes of a parameter schema, as compact JSON with sorted keys, in UTF-8.</summary>
+    public const int ParametersBytes = 32_000;
+}
+
+/// <summary>
+/// One of the SDK's own tools as the SDK declares it in the manifest's <c>sdk_tools</c>. On the wire
+/// <c>{"name", "class", "open_world", "description", "parameters"}</c>. TS: <c>ManifestSdkTool</c>.
+/// </summary>
+public sealed record ManifestSdkTool
+{
+    public string Name { get; init; } = "";
+
+    /// <summary>The class the SDK proposes. The administrator picks the class that counts when accepting the tool.</summary>
+    [JsonPropertyName("class")]
+    public ToolClass Class { get; init; } = ToolClass.Unknown;
+
+    /// <summary>Whether the tool reaches outside the organisation; null when the SDK does not say.</summary>
+    public bool? OpenWorld { get; init; }
+
+    /// <summary>A constant English text, at most <see cref="SdkToolLimits.Description"/> characters.</summary>
+    public string? Description { get; init; }
+
+    /// <summary>The JSON schema of its arguments.</summary>
+    public JsonElement? Parameters { get; init; }
 }
 
 /// <summary>

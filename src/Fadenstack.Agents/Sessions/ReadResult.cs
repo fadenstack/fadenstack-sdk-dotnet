@@ -37,9 +37,13 @@ internal static class ReadResult
         + "included. Read only the part you need.";
 
     /// <summary>The tool, for an agent whose model's window is known (the history then shortens earlier results).</summary>
-    public static AgentTool Tool() => new(AIFunctionFactory.Create(
-        typeof(ReadResult).GetMethod(nameof(Call), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!, target: null,
-        new AIFunctionFactoryOptions { Name = Name, Description = Description }), ToolClass.Read, "sdk", openWorld: false);
+    public static AgentTool Tool()
+    {
+        var function = AIFunctionFactory.Create(
+            typeof(ReadResult).GetMethod(nameof(Call), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!, target: null,
+            new AIFunctionFactoryOptions { Name = Name, Description = Description });
+        return new AgentTool(function, ToolClass.Read, "sdk", openWorld: false) { Declaration = SdkDeclaration.Of(function) };
+    }
 
     // Every argument optional: the model gives an id with an offset and a length, or find with or without an id.
     private static string Call(AIFunctionArguments arguments, string? id = null, int? offset = null, int? length = null, string? find = null) =>

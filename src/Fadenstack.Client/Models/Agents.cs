@@ -1,5 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using Fadenstack.Tools;
 
 namespace Fadenstack.Models;
 
@@ -54,6 +56,21 @@ public sealed record AgentProfile
     public List<ToolContractEntry> HostToolContract { get; init; } = new();
 
     public List<string>? ServerTools { get; init; }
+
+    /// <summary>
+    /// The SDK's own tools the server knows for this tenant and agent (<c>sdk_tools</c>, core 0.7.5), with the server's class for each:
+    /// core's defaults and what an administrator accepted. Empty from an older server. A class here never skips or answers a server's
+    /// ask. TypeScript: <c>AgentProfile.sdkTools</c>.
+    /// </summary>
+    [JsonConverter(typeof(ProfileSdkToolsConverter))]
+    public IReadOnlyList<ProfileSdkTool> SdkTools
+    {
+        get => _sdkTools;
+        init => _sdkTools = value ?? Array.Empty<ProfileSdkTool>();
+    }
+
+    private readonly IReadOnlyList<ProfileSdkTool> _sdkTools = Array.Empty<ProfileSdkTool>();
+
     public LocalMcpSettings LocalMcp { get; init; } = new();
 
     /// <summary>
@@ -105,6 +122,79 @@ public sealed record AgentProfile
     /// <summary>How long and how many sessions the server lets a device keep (<c>local_retention</c>); null when it sets none.</summary>
     [JsonConverter(typeof(LocalRetentionConverter))]
     public LocalRetention? LocalRetention { get; init; }
+}
+
+/// <summary>One of the SDK's own tools the server knows (the profile's <c>sdk_tools</c>): its class is the server's, never the declared one.</summary>
+public sealed record ProfileSdkTool
+{
+    public string Name { get; init; } = "";
+
+    /// <summary>The server's class; <see cref="ToolClass.Unknown"/> for a word this SDK does not know.</summary>
+    public ToolClass Class { get; init; } = ToolClass.Unknown;
+
+    /// <summary>Whether it reaches outside the organisation; null when the server does not say.</summary>
+    public bool? OpenWorld { get; init; }
+
+    /// <summary><c>default</c> (core's) or <c>accepted</c> (an administrator accepted the SDK's declaration); another word is kept as it is.</summary>
+    public string Source { get; init; } = "";
+}
+
+/// <summary>
+/// Reads <c>sdk_tools</c> defensively (OWASP ASVS 5.0 V2.2.1): at most <see cref="SdkToolLimits.Entries"/> entries are read, and one that
+/// is not an object with a name of the server's form is left out. Anything that is not a list reads as none.
+/// </summary>
+internal sealed class ProfileSdkToolsConverter : JsonConverter<IReadOnlyList<ProfileSdkTool>>
+{
+    // \z, not $: $ would take a name with a line break at its end.
+    private static readonly Regex Name = new("^[a-z][a-z0-9_]{0,63}\\z", RegexOptions.CultureInvariant);
+
+    public override IReadOnlyList<ProfileSdkTool> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        using var document = JsonDocument.ParseValue(ref reader);
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Array)
+        {
+            return Array.Empty<ProfileSdkTool>();
+        }
+        var tools = new List<ProfileSdkTool>();
+        foreach (var entry in root.EnumerateArray().Take(SdkToolLimits.Entries))
+        {
+            if (entry.ValueKind != JsonValueKind.Object || Text(entry, "name") is not { } name || !Name.IsMatch(name))
+            {
+                continue;
+            }
+            tools.Add(new ProfileSdkTool
+            {
+                Name = name,
+                Class = ToolModes.ParseClass(Text(entry, "class")),
+                OpenWorld = entry.TryGetProperty("open_world", out var open) && open.ValueKind is JsonValueKind.True or JsonValueKind.False
+                    ? open.GetBoolean() : null,
+                Source = Text(entry, "source") ?? "",
+            });
+        }
+        return tools;
+    }
+
+    public override void Write(Utf8JsonWriter writer, IReadOnlyList<ProfileSdkTool> value, JsonSerializerOptions options)
+    {
+        writer.WriteStartArray();
+        foreach (var tool in value)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("name", tool.Name);
+            writer.WriteString("class", tool.Class.ToWire());
+            if (tool.OpenWorld is { } open)
+            {
+                writer.WriteBoolean("open_world", open);
+            }
+            writer.WriteString("source", tool.Source);
+            writer.WriteEndObject();
+        }
+        writer.WriteEndArray();
+    }
+
+    private static string? Text(JsonElement entry, string name) =>
+        entry.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 }
 
 /// <summary>The limits on local sessions a server sets; a limit it leaves out, or states invalidly, is null (none).</summary>

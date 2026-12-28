@@ -847,11 +847,16 @@ public sealed partial class FadenstackAgent : AIAgent, IDisposable, IAgentSwitch
     private async Task ReportManifestAsync()
     {
         var app = _settings.App;
+        var hostTools = _settings.Tools.Where(t => t.Source == "host").ToList();
         var manifest = new AppManifest
         {
             App = new ManifestApp { Name = app.Name, Version = app.Version },
             Sdk = new ManifestSdk { Language = SdkInfo.Language, Version = SdkInfo.Version },
-            Tools = _settings.Tools.Where(t => t.Source == "host").Select(t => new ManifestTool
+            // The SDK's own tools of this run, for an administrator to accept (sdk 0.3.8); only where the server keeps them.
+            SdkTools = _profile?.Features.Contains(SdkToolFeatures.Declare) == true
+                ? SdkOwnTools.Declare(_tools, hostTools.Select(t => t.Name), (tool, reason) => Log.SdkToolNotDeclared(Logger, tool, reason))
+                : null,
+            Tools = hostTools.Select(t => new ManifestTool
             {
                 Name = t.Name,
                 Description = string.IsNullOrEmpty(t.Function.Description) ? null : t.Function.Description,

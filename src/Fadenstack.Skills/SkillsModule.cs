@@ -167,7 +167,7 @@ public sealed class SkillsModule : IFadenstackModule, ICoreToolSource, IChanging
         {
             if (tool is AIFunction function && ToolNames.Contains(function.Name, StringComparer.Ordinal))
             {
-                tools.Add(new AgentTool(function, ToolClass.Read, source: "skills"));
+                tools.Add(new AgentTool(function, ToolClass.Read, source: "skills") { Declaration = SdkDeclaration.Of(function) });
                 if (function.Name == AgentSkillsProvider.LoadSkillToolName)
                 {
                     load = function;

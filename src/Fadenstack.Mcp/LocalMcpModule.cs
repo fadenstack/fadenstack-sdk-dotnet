@@ -1180,7 +1180,11 @@ public sealed class LocalMcpModule : IFadenstackModule, IChangingToolSource, ICo
         }
         if (index.Count > 0)
         {
-            tools.Insert(0, new AgentTool(new FindToolFunction(this, index), ToolClass.Read, "mcp") { Scope = _scope });
+            // Declared without the index: the servers' names and instructions are this computer's, and would move the manifest's hash.
+            tools.Insert(0, new AgentTool(new FindToolFunction(this, index), ToolClass.Read, "mcp")
+            {
+                Scope = _scope, Declaration = new SdkDeclaration(ToolClass.Read, FindToolFunction.Sentence, FindToolFunction.Schema),
+            });
         }
         return tools;
     }
@@ -1793,11 +1797,11 @@ public sealed class LocalMcpModule : IFadenstackModule, IChangingToolSource, ICo
     /// </summary>
     private sealed class FindToolFunction : AIFunction
     {
-        private const string Sentence =
+        internal const string Sentence =
             "Finds tools from MCP servers on this computer and switches the best matches on for this conversation. "
             + "Call it with a few words about what you need; the tools it names can then be called with their parameters.";
 
-        private static readonly JsonElement Schema = JsonDocument.Parse(
+        internal static readonly JsonElement Schema = JsonDocument.Parse(
             """{"type":"object","properties":{"query":{"type":"string","description":"A few words about what you need."}},"required":["query"]}""")
             .RootElement.Clone();
 
