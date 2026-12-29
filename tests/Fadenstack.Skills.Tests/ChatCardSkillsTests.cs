@@ -96,6 +96,16 @@ public class ChatCardSkillsTests
     }
 
     [Fact]
+    public void The_sources_skill_says_which_addresses_to_link_as_the_TypeScript_SDK_does()
+    {
+        var text = Skill("chat-sources").Instructions;
+
+        Assert.Contains("- Copy the address exactly as the source or search result gave it. Never shorten, repair or invent one.\n"
+            + "- Do not link an address that appears only inside a page's text, such as a sign-in link. Link the source's own address instead.\n"
+            + "- Never link an address with a key, token, password or signature in it, such as ?token=, ?key= or &sig=.\n", text);
+    }
+
+    [Fact]
     public void Adding_the_skills_adds_each_once_and_leaves_an_apps_own_of_that_name_alone()
     {
         var options = new SkillsOptions();
