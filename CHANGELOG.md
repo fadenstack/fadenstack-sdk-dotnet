@@ -4,6 +4,24 @@ All notable changes to the Fadenstack .NET SDK. The format follows [Keep a Chang
 and the packages follow [Semantic Versioning](https://semver.org/): before 1.0, a minor version may break the API, and
 this file says where it does.
 
+## [0.3.7.1] - 2026-12-29
+
+### Fixed
+
+- An answered approval card could fold into the wrong tool line. That line showed another call's decision, and the
+  card was hidden. Cards waiting for an answer were never hidden or folded.
+- An opened tool line now keeps what its card showed. That is the badge for a destructive or unclassified tool, its
+  local MCP server, and a server tool's arguments. New: `ToolCallPart.SourceLine`, `DangerLabel`,
+  `ArgumentsNote`.
+- Steering: a waiting message takes only the attachments its `BeforeSend` adds. Chips the person adds meanwhile stay
+  in the composer for the next message.
+- Steering: when the host sends a message from `AfterSend` or `AfterCommand`, waiting messages now stay and go after
+  it. Before, they were dropped with their chips and skills, and nothing said so.
+- The skill `chat-sources` tells the model to link only the address a source gave, and none with a key, token,
+  password or signature. This is guidance, not a check in code.
+- With Core 0.7.5, every turn ended as "tool denied", with a notice about client tools its rules took out. Now the
+  notice shows once per session, and the turn completes. Those tools stay refused.
+
 ## [0.3.7] - 2026-12-29
 
 ### New
