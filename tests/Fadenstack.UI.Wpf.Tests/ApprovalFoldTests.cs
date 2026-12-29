@@ -86,18 +86,20 @@ public class ApprovalFoldTests
     }
 
     /// <summary>A turn with the call's line and its card above it, as the chat builds it (the members are the view model's own).</summary>
-    internal static (TurnViewModel Turn, ApprovalPart Card, ToolCallPart Tool) Turn(string language = "en")
+    internal static (TurnViewModel Turn, ApprovalPart Card, ToolCallPart Tool) Turn(string language = "en", string source = "host",
+        string? server = null, ToolClass toolClass = ToolClass.Write)
     {
         var strings = UiStrings.For(CultureInfo.GetCultureInfo(language));
         var turn = (TurnViewModel)typeof(TurnViewModel).GetConstructors(Inside).Single()
             .Invoke(new object?[] { null, "Comment page 2.", DateTimeOffset.UtcNow, 200, TurnState.Running, false });
         typeof(TurnViewModel).GetMethod("Retext", Inside)!.Invoke(turn, new object[] { strings });
         typeof(TurnViewModel).GetMethod("ToolStarted", Inside)!.Invoke(turn,
-            new object[] { new ToolCallStarted("call-1", "add_comment", ToolClass.Write, "host", new Dictionary<string, object?> { ["page"] = 2 }) });
+            new object[] { new ToolCallStarted("call-1", "add_comment", toolClass, source, new Dictionary<string, object?> { ["page"] = 2 }) });
         var broker = new ApprovalBroker();
         PendingApproval? pending = null;
         broker.Requested += p => pending = p;
-        _ = broker.RequestAsync(new ApprovalRequest { CallId = "call-1", ToolName = "add_comment", ToolClass = ToolClass.Write }, CancellationToken.None);
+        _ = broker.RequestAsync(new ApprovalRequest { CallId = "call-1", ToolName = "add_comment", ToolClass = toolClass, Source = source, Server = server },
+            CancellationToken.None);
         var card = (ApprovalPart)typeof(ApprovalPart).GetConstructor(Inside, null, new[] { typeof(PendingApproval), typeof(int), typeof(UiStrings) }, null)!
             .Invoke(new object[] { pending!, 200, strings });
         typeof(TurnViewModel).GetMethod("AddApprovalPart", Inside)!.Invoke(turn, new object[] { card });
@@ -136,6 +138,23 @@ public class ApprovalFoldTests
         tool.ToggleCommand.Execute(null);
         Layout(list);
         Assert.Contains(Visual(list).OfType<TextBlock>().Where(Shown), t => t.Text == "Your reason: Wrong page." && ReferenceEquals(t.DataContext, tool));
+    });
+
+    [Fact]
+    public void An_opened_line_keeps_the_warning_and_where_the_tool_comes_from() => Sta.Run(() =>
+    {
+        var (turn, card, tool) = Turn(source: "mcp", server: "Files", toolClass: ToolClass.Destructive);
+        var list = new ItemsControl { ItemsSource = (IEnumerable)turn.Parts, Width = 480 };
+        list.Resources.MergedDictionaries.Add(Load());
+        using var close = new Closing(Show(list, 480));
+        card.AllowCommand.Execute(null);
+        tool.ToggleCommand.Execute(null);
+        Layout(list);
+
+        Assert.NotEqual("", tool.DangerLabel);
+        var shown = Visual(list).OfType<TextBlock>().Where(Shown).Where(t => ReferenceEquals(t.DataContext, tool)).Select(t => t.Text).ToList();
+        Assert.Contains(tool.DangerLabel, shown);
+        Assert.Contains(card.SourceLine, shown);
     });
 
     [Theory]
