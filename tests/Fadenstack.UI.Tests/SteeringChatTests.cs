@@ -498,4 +498,105 @@ public class SteeringChatTests
             (rig.Chat.Error, rig.Chat.Input, rig.Chat.HasPending));
         Assert.Same(sheet, Assert.Single(rig.Chat.Attachments));
     }
+
+    [Fact]
+    public async Task What_the_person_attaches_while_the_host_prepares_a_waiting_message_stays_in_the_composer()
+    {
+        var preparing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var go = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        AgentChatViewModel chat = null!;
+        using var rig = await Fixture(ReadsASheetFirst().Says("Done.").Says("Saved."), o => o.BeforeSend = async (message, _) =>
+        {
+            if (message.Text != "Then save the workbook.")
+            {
+                return;
+            }
+            preparing.TrySetResult();
+            await go.Task;
+            chat.Attachments.Add(Chip("Workbook", "what the host read"));
+        });
+        chat = rig.Chat;
+        var running = await StartAndHold(rig, "Sum up every sheet.");
+        chat.Input = "Then save the workbook.";
+        chat.QueueCommand.Execute(null);
+        rig.Tools.Release();
+        await running;
+        await preparing.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        // The person, meanwhile: a chip of their own, and the selection kept.
+        var later = Chip("ForLater", "for the next message");
+        chat.Attachments.Add(later);
+        var selected = new AttachmentViewModel("Selection", "range", _ =>
+            Task.FromResult<MessageAttachment?>(new MessageAttachment { Title = "A1:B2", Content = "cells A1:B2", Kind = "selection" }), isImplicit: true)
+        { Id = "A1:B2", IsPinnable = true };
+        chat.Attachments.Add(selected);
+        var kept = await chat.PinAttachmentAsync(selected);
+        go.SetResult();
+        await Settled(chat, 2);
+
+        Assert.Equal(new[] { "Workbook" }, chat.Turns[1].Attachments.Select(a => a.Title));
+        var sent = Content(rig.Gateway.ChatRequests[2]);
+        Assert.Contains("what the host read", sent);
+        Assert.DoesNotContain("for the next message", sent);
+        Assert.DoesNotContain("cells A1:B2", sent);
+        Assert.Equal(new[] { later, kept!, selected }, chat.Attachments);
+    }
+
+    [Fact]
+    public async Task A_host_that_sends_at_once_after_an_answer_keeps_the_waiting_message_for_after_its_own()
+    {
+        AgentChatViewModel chat = null!;
+        var followed = false;
+        using var rig = await Fixture(ReadsASheetFirst().Says("Done.").Says("Checked.").Says("Saved."), o => o.AfterSend = _ignored =>
+        {
+            if (!followed)
+            {
+                followed = true;
+                _ = chat.SendAsync("Check the totals.");
+            }
+        });
+        chat = rig.Chat;
+        var running = await StartAndHold(rig, "Sum up every sheet.");
+        chat.Attachments.Add(Chip("Sheet2", "whole sheet two"));
+        chat.Input = "Then save the workbook.";
+        chat.QueueCommand.Execute(null);
+        rig.Tools.Release();
+        await running;
+        await Settled(chat, 3);
+
+        Assert.Equal(new[] { "Sum up every sheet.", "Check the totals.", "Then save the workbook." }, chat.Turns.Select(t => t.UserText));
+        Assert.Equal(new[] { "Sheet2" }, chat.Turns[2].Attachments.Select(a => a.Title));
+        Assert.Contains("whole sheet two", Content(rig.Gateway.ChatRequests[3]));
+        Assert.Equal(("", false, 0), (chat.Input, chat.HasPending, chat.Attachments.Count));
+    }
+
+    [Fact]
+    public async Task After_stop_everything_a_host_that_sends_at_once_does_not_let_the_waiting_message_go()
+    {
+        AgentChatViewModel chat = null!;
+        var followed = false;
+        using var rig = await Fixture(ReadsASheetFirst().Says("Checked.").Says("Never asked."), o => o.AfterSend = _ignored =>
+        {
+            if (!followed)
+            {
+                followed = true;
+                _ = chat.SendAsync("Check the totals.");
+            }
+        });
+        chat = rig.Chat;
+        var running = await StartAndHold(rig, "Sum up every sheet.");
+        var sheet = Chip("Sheet2", "whole sheet two");
+        chat.Attachments.Add(sheet);
+        chat.Input = "Then save the workbook.";
+        chat.QueueCommand.Execute(null);
+        await rig.Agent.StopAllAsync();
+        rig.Tools.Release();
+        await running;
+        await Settled(chat, 2);
+
+        Assert.Equal(new[] { "Sum up every sheet.", "Check the totals." }, chat.Turns.Select(t => t.UserText));
+        Assert.Equal(2, rig.Gateway.ChatRequests.Count);
+        Assert.Equal(("Then save the workbook.", false), (chat.Input, chat.HasPending));
+        Assert.Same(sheet, Assert.Single(chat.Attachments));
+    }
 }

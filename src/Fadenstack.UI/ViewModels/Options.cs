@@ -63,7 +63,8 @@ public sealed class AgentChatOptions
     /// Runs before every message goes -- from the composer, a suggestion, Retry, or Edit and resend -- for what the
     /// host does first: check it may still send, take the context its tools read, add attachments (they go with this
     /// message). It runs on the UI thread; the chat is busy meanwhile and Stop cancels the token. When it throws,
-    /// nothing is sent: the text stays in the composer and <see cref="AgentChatViewModel.Error"/> says why.
+    /// nothing is sent: the text stays in the composer and <see cref="AgentChatViewModel.Error"/> says why. A message
+    /// that waited takes only what this call attaches; what the person attaches meanwhile stays in the composer.
     /// </summary>
     public Func<OutgoingMessage, CancellationToken, Task>? BeforeSend { get; set; }
 

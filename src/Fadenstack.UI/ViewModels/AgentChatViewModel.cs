@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.Globalization;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -35,6 +36,10 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
 
     /// <summary>A send or command is on its way but has not started its turn: the host's BeforeSend or the slot still holds it.</summary>
     private volatile bool _held;
+
+    // Set only inside a waiting message's BeforeSend, and it flows with the calls that makes: the chips those add. What the person
+    // attaches meanwhile comes from a click, not from BeforeSend, so it is not among them.
+    private readonly AsyncLocal<HashSet<AttachmentViewModel>?> _fromBeforeSend = new();
     private bool _isWaitingForSlot;
     private TurnViewModel? _current;
     private List<List<TranscriptEntry>> _history = new();
@@ -147,7 +152,17 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         // Concurrent: another chip can be kept while one is being read.
         PinAttachmentCommand = new AsyncItemCommand<AttachmentViewModel>(a => a is null ? Task.CompletedTask : PinAttachmentAsync(a), CanPin,
             AsyncRelayCommandOptions.AllowConcurrentExecutions);
-        Attachments.CollectionChanged += (_, _) => RefreshPinned();
+        Attachments.CollectionChanged += (_, e) =>
+        {
+            if (e.Action is NotifyCollectionChangedAction.Add or NotifyCollectionChangedAction.Replace && _fromBeforeSend.Value is { } added)
+            {
+                foreach (AttachmentViewModel chip in e.NewItems!)
+                {
+                    added.Add(chip);
+                }
+            }
+            RefreshPinned();
+        };
         RemoveSkillCommand = new ItemCommand<SkillOption>(s =>
         {
             if (s is not null)
@@ -1093,6 +1108,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         _held = true;
         IsBusy = true;
         var before = taken is null ? null : Attachments.ToList();
+        var fromHost = taken is null ? null : new HashSet<AttachmentViewModel>();
         Error = null;
         TurnViewModel? turn = null;
         IDisposable? lease = null;
@@ -1102,6 +1118,7 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
             {
                 try
                 {
+                    _fromBeforeSend.Value = fromHost;
                     await beforeSend(outgoing, stop.Token);
                     stop.Token.ThrowIfCancellationRequested();
                 }
@@ -1117,6 +1134,10 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
                         Restore(new[] { taken });
                     }
                     return;
+                }
+                finally
+                {
+                    _fromBeforeSend.Value = null;
                 }
             }
             List<AttachmentViewModel> attached;
@@ -1139,8 +1160,9 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
             }
             else
             {
-                // What the host's BeforeSend attached goes with this message, as documented; the rest of the composer stays.
-                var added = Attachments.Where(a => !a.IsImplicit && !before!.Contains(a)).ToList();
+                // What the host's BeforeSend attached goes with this message, as documented; the rest of the composer stays, also what
+                // the person attached while it ran.
+                var added = Attachments.Where(a => !a.IsImplicit && fromHost!.Contains(a) && !before!.Contains(a)).ToList();
                 foreach (var a in added)
                 {
                     Attachments.Remove(a);
@@ -1203,8 +1225,9 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
                 TouchCurrentSession(text);
             }
             RefreshBypassOption(); // the turn read the profile again: Bypass may be offered now, or no longer
+            var heldBack = TakeHeldBack();
             RunAfterSend(outgoing);
-            AfterTurn();
+            AfterTurn(heldBack);
         }
     }
 
@@ -1274,8 +1297,9 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
                 TouchCurrentSession(label ?? name);
             }
             RefreshBypassOption();
+            var heldBack = TakeHeldBack();
             RunAfterCommand(command);
-            AfterTurn(); // a message sent while the command ran goes now
+            AfterTurn(heldBack); // a message sent while the command ran goes now
         }
         return result;
     }
@@ -1840,24 +1864,35 @@ public sealed class AgentChatViewModel : ObservableObject, IDisposable
         return new AttachmentViewModel(chip.Title, chip.Subtitle, _ => read) { Image = chip.Image };
     }
 
-    // After a send ended, on the thread SendAsync ended on: the waiting messages go now, the steers first and as one message (joined
-    // by a blank line, as VS Code joins them), then one queued message per turn. After a plain Stop, or when the chat cannot send,
-    // they go back into the composer.
-    private void AfterTurn()
+    // Whether the send that just ended keeps the waiting messages from going (a plain Stop, or a host error): read, and cleared, before
+    // the host's AfterSend or AfterCommand runs, as a send of the host's own clears these.
+    private bool TakeHeldBack()
     {
-        var stopped = _stoppedByPerson && !_sendAfterStop;
-        var failed = _beforeSendFailed;
+        var heldBack = (_stoppedByPerson && !_sendAfterStop) || _beforeSendFailed;
         _stoppedByPerson = false;
         _sendAfterStop = false;
         _beforeSendFailed = false;
+        return heldBack;
+    }
+
+    // After a send ended, on the thread SendAsync ended on: the waiting messages go now, the steers first and as one message (joined
+    // by a blank line, as VS Code joins them), then one queued message per turn. After a plain Stop, or when the chat cannot send,
+    // they go back into the composer.
+    private void AfterTurn(bool heldBack)
+    {
         if (Pending.Count == 0)
         {
             return;
         }
-        if (stopped || failed || !_isReady || IsAgentOff || _opening is not null || Pending.Any(p => p.Chat != _chat))
+        heldBack |= _stoppedByPerson && !_sendAfterStop; // a stop from the host's AfterSend or AfterCommand
+        if (heldBack || !_isReady || IsAgentOff || _opening is not null || Pending.Any(p => p.Chat != _chat))
         {
             ReturnPending(); // never into another chat (a host's AfterSend may open one)
             return;
+        }
+        if (_isBusy)
+        {
+            return; // the host sent at once: what waits stays, and goes when its turn has ended
         }
         var steers = Pending.TakeWhile(p => p.Kind == PendingKind.Steer).ToList();
         var taken = steers.Count > 0 ? steers : new List<PendingMessageViewModel> { Pending[0] };

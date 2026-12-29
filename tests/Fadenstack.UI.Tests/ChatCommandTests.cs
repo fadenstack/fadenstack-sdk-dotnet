@@ -188,6 +188,31 @@ public class ChatCommandTests
         rig.Agent.Dispose();
     }
 
+    [Fact]
+    public async Task A_host_that_sends_at_once_after_a_command_keeps_the_waiting_message_for_after_its_own()
+    {
+        AgentChatViewModel chat = null!;
+        var rig = await Fixture(o => o.AfterCommand = _ignored => _ = chat.SendAsync("Check the page."));
+        chat = rig.Chat;
+        rig.Gateway.Says("Checked.").Says("Saved.");
+
+        var running = chat.InvokeToolAsync("delete_page", Page(7));
+        var card = await Pending(chat);
+        chat.Input = "Then save.";
+        chat.QueueCommand.Execute(null);
+        card.AllowCommand.Execute(null);
+        await running;
+        for (var i = 0; i < 1000 && (chat.IsBusy || chat.Turns.Count < 3); i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.Equal(new[] { "delete_page", "Check the page.", "Then save." }, chat.Turns.Select(t => t.UserText));
+        Assert.Equal((false, ""), (chat.HasPending, chat.Input));
+        rig.Chat.Dispose();
+        rig.Agent.Dispose();
+    }
+
     [Theory]
     [InlineData("two\nlines")]
     [InlineData("  ")]
