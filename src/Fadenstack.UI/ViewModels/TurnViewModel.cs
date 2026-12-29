@@ -303,8 +303,9 @@ public sealed class TurnViewModel : ObservableObject
     internal void AddApproval(PendingApproval pending)
     {
         CloseText();
-        AddApprovalPart(new ApprovalPart(pending, _previewLength, _strings));
-        if (_tools.TryGetValue(Key(pending.Request.CallId, pending.Request.ToolName), out var tool))
+        var card = new ApprovalPart(pending, _previewLength, _strings);
+        AddApprovalPart(card);
+        if (card.Tool is { } tool)
         {
             tool.State = ToolCallState.WaitingForApproval;
         }
@@ -312,11 +313,14 @@ public sealed class TurnViewModel : ObservableObject
     }
 
     /// <summary>
-    /// The card goes above its tool's row, so the turn reads in order: asked, allowed (or not), ran.
+    /// The card goes above its tool's row, so the turn reads in order: asked, allowed (or not), ran. A call id is the model's own
+    /// word and a later round may use it again, so only a row that still runs and has no card is this card's call; else the card
+    /// waits for the next row with that id (<see cref="LinkCard"/>).
     /// </summary>
     internal void AddApprovalPart(ApprovalPart card)
     {
-        if (_tools.TryGetValue(Key(card.Request.CallId, card.ToolName), out var tool) && Parts.IndexOf(tool) is var at and >= 0)
+        if (_tools.TryGetValue(Key(card.Request.CallId, card.ToolName), out var tool) && tool is { Approval: null, IsRunning: true }
+            && Parts.IndexOf(tool) is var at and >= 0)
         {
             Parts.Insert(at, card);
             Link(tool, card);
@@ -328,17 +332,19 @@ public sealed class TurnViewModel : ObservableObject
     }
 
     // One item per call (sdk 0.3.7, the owner's pick of 27 Dec 2026): once answered, the card folds into its call's row. The card stays
-    // in Parts, so a host that reads the cards still finds it; a skin hides it while IsFolded.
+    // in Parts, so a host that reads the cards still finds it; a skin hides it while IsFolded. The row first: IsFolded reads it.
     private static void Link(ToolCallPart tool, ApprovalPart card)
     {
-        card.Tool = tool;
         tool.Approval = card;
+        card.Tool = tool;
     }
 
-    // A row that comes after its card (a restored chat, a call the turn had no row for yet) takes the card.
+    // A row that comes after its card (a restored chat, a call the turn had no row for yet) takes the card: an allowed one first, as a
+    // declined call may have had no row.
     private void LinkCard(ToolCallPart tool)
     {
-        if (Parts.OfType<ApprovalPart>().LastOrDefault(p => p.Tool is null && p.Request.CallId == tool.CallId && p.ToolName == tool.Name) is { } card)
+        var waiting = Parts.OfType<ApprovalPart>().Where(p => p.Tool is null && p.Request.CallId == tool.CallId && p.ToolName == tool.Name).ToList();
+        if ((waiting.LastOrDefault(p => p.IsAllowed) ?? waiting.LastOrDefault()) is { } card)
         {
             Link(tool, card);
         }
@@ -358,7 +364,7 @@ public sealed class TurnViewModel : ObservableObject
                         : decision.Always ? ApprovalState.ApprovedAlways : decision.ForSession ? ApprovalState.ApprovedForSession : ApprovalState.Approved)
                 : decision.Reason == "No answer in time." ? ApprovalState.Expired : ApprovalState.Denied;
         }
-        if (_tools.TryGetValue(Key(request.CallId, request.ToolName), out var tool) && tool.State == ToolCallState.WaitingForApproval)
+        if (part?.Tool is { State: ToolCallState.WaitingForApproval } tool)
         {
             tool.State = ToolCallState.Running;
         }

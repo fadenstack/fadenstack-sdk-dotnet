@@ -93,7 +93,18 @@
                 </Border>
                 <Border Classes="details" IsVisible="{Binding IsExpanded}">
                     <StackPanel Spacing="8">
-                        <!-- What the folded card said: why it asked, what the call acts on, the reason given for declining. -->
+                        <!-- What the folded card said: its warning badge, where the tool comes from, why it asked, what the call acts on,
+                             the reason given for declining. -->
+                        <!-- The badge stands on the card's surface: on the panel's darker ground its text falls short of AA. -->
+                        <Border HorizontalAlignment="Left" CornerRadius="{DynamicResource Fadenstack.Radius.Chip}"
+                                Background="{DynamicResource Fadenstack.Surface}"
+                                IsVisible="{Binding DangerLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                            <Border Classes="badge danger">
+                                <TextBlock Text="{Binding DangerLabel}" />
+                            </Border>
+                        </Border>
+                        <TextBlock Classes="caption muted" Text="{Binding SourceLine}" TextWrapping="Wrap"
+                                   IsVisible="{Binding SourceLine, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                         <TextBlock Classes="caption muted" Text="{Binding WhyAsked}" TextWrapping="Wrap"
                                    IsVisible="{Binding WhyAsked, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                         <TextBlock Classes="caption strong" Text="{Binding Target}" TextWrapping="Wrap"
@@ -104,6 +115,8 @@
                             <TextBlock Classes="caption muted" Text="{v:Text Arguments}" />
                             <SelectableTextBlock Classes="mono caption" TextWrapping="Wrap" Text="{Binding ArgumentsText}" />
                         </StackPanel>
+                        <TextBlock Classes="caption muted" Text="{Binding ArgumentsNote}" TextWrapping="Wrap"
+                                   IsVisible="{Binding ArgumentsNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                         <StackPanel Spacing="2" IsVisible="{Binding ResultText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                             <TextBlock Classes="caption muted" Text="{v:Text Result}" />
                             <ScrollViewer Classes="result" VerticalScrollBarVisibility="Auto">

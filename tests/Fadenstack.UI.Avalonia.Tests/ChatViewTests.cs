@@ -315,9 +315,14 @@ public class ChatViewTests
             Assert.False(box.IsEffectivelyVisible); // closed once decided
             // The card folded into its tool line (sdk 0.3.7): the line, opened, shows the reason.
             Assert.DoesNotContain(host.View.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Your reason: Wrong page." && t.IsEffectivelyVisible);
-            host.Chat.Turns[^1].Parts.OfType<ToolCallPart>().Single().ToggleCommand.Execute(null);
+            var tool = host.Chat.Turns[^1].Parts.OfType<ToolCallPart>().Single();
+            tool.ToggleCommand.Execute(null);
             await host.PumpAsync();
             Assert.Contains(host.View.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Your reason: Wrong page." && t.IsEffectivelyVisible);
+            // The warning the card showed is in the opened line too.
+            Assert.Equal(card.ClassLabel, tool.DangerLabel);
+            Assert.Contains(host.View.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == tool.DangerLabel && t.IsEffectivelyVisible
+                && ReferenceEquals(t.DataContext, tool) && t.Parent is Border badge && badge.Classes.Contains("danger"));
             // The host's Bypass card binding warns while no Bypass is offered (not this card's); every other binding must hold.
             Assert.True(!sink.Errors.Any(e => !e.Contains("BypassCard")), string.Join(" | ", sink.Errors));
         }

@@ -688,7 +688,15 @@
                     Background="{DynamicResource Fadenstack.CodeBackground}" BorderBrush="{DynamicResource Fadenstack.Border}"
                     BorderThickness="1" CornerRadius="{StaticResource Fadenstack.Radius.Container}" Padding="12,10">
                 <StackPanel>
-                    <!-- What the folded card said: why it asked, what the call acts on, the reason given for declining. -->
+                    <!-- What the folded card said: its warning badge, where the tool comes from, why it asked, what the call acts on,
+                         the reason given for declining. -->
+                    <Border Style="{StaticResource Fadenstack.Badge}" HorizontalAlignment="Left" Margin="0,0,0,8"
+                            Background="{DynamicResource Fadenstack.WarningBackground}" BorderBrush="{DynamicResource Fadenstack.Warning}"
+                            Visibility="{Binding DangerLabel, Converter={StaticResource Fadenstack.EmptyToCollapsed}}">
+                        <TextBlock FontSize="11" Text="{Binding DangerLabel}" Foreground="{DynamicResource Fadenstack.Foreground}" TextWrapping="Wrap" />
+                    </Border>
+                    <TextBlock Style="{StaticResource Fadenstack.Muted}" Text="{Binding SourceLine}" TextWrapping="Wrap" Margin="0,0,0,8"
+                               Visibility="{Binding SourceLine, Converter={StaticResource Fadenstack.EmptyToCollapsed}}" />
                     <TextBlock Style="{StaticResource Fadenstack.Muted}" Text="{Binding WhyAsked}" TextWrapping="Wrap" Margin="0,0,0,8"
                                Visibility="{Binding WhyAsked, Converter={StaticResource Fadenstack.EmptyToCollapsed}}" />
                     <TextBlock Text="{Binding Target}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,8"
@@ -699,6 +707,8 @@
                         <TextBlock Style="{StaticResource Fadenstack.Muted}" Text="{v:Text Arguments}" Margin="0,0,0,2" />
                         <TextBlock Style="{StaticResource Fadenstack.Mono}" Text="{Binding ArgumentsText}" Margin="0,0,0,8" />
                     </StackPanel>
+                    <TextBlock Style="{StaticResource Fadenstack.Muted}" Text="{Binding ArgumentsNote}" TextWrapping="Wrap" Margin="0,0,0,8"
+                               Visibility="{Binding ArgumentsNote, Converter={StaticResource Fadenstack.EmptyToCollapsed}}" />
                     <StackPanel Visibility="{Binding ResultText, Converter={StaticResource Fadenstack.EmptyToCollapsed}}">
                         <TextBlock Style="{StaticResource Fadenstack.Muted}" Text="{v:Text Result}" Margin="0,0,0,2" />
                         <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto">

@@ -251,18 +251,26 @@ public sealed class ToolCallPart : ResponsePart
             if (SetProperty(ref _isExpanded, value))
             {
                 OnPropertyChanged(nameof(ArgumentsText));
+                OnPropertyChanged(nameof(ArgumentsNote));
                 OnPropertyChanged(nameof(ResultText));
             }
         }
     }
 
-    /// <summary>Formatted only when the call is expanded.</summary>
-    public string ArgumentsText => _isExpanded ? Format(_arguments) : "";
+    /// <summary>
+    /// Formatted only when the call is expanded: the call's own arguments, else those the folded card showed (a server tool's row has
+    /// none of its own).
+    /// </summary>
+    public string ArgumentsText => !_isExpanded ? "" : Format(_arguments) is { Length: > 0 } own ? own : Folded?.ArgumentsText ?? "";
+
+    /// <summary>"The arguments are shortened." of the folded card's arguments, when the opened row shows those; "" otherwise.</summary>
+    public string ArgumentsNote => _isExpanded && (_arguments?.Count ?? 0) == 0 ? Folded?.ArgumentsNote ?? "" : "";
 
     public string ResultText => _isExpanded ? Preview(_result, _previewLength, _strings) : "";
 
     public bool HasDetails =>
-        (_arguments?.Count ?? 0) > 0 || !string.IsNullOrEmpty(_result) || WhyAsked.Length > 0 || Target.Length > 0 || DeclinedReasonText.Length > 0;
+        (_arguments?.Count ?? 0) > 0 || !string.IsNullOrEmpty(_result) || WhyAsked.Length > 0 || Target.Length > 0 || DeclinedReasonText.Length > 0
+        || SourceLine.Length > 0 || DangerLabel.Length > 0 || Folded is { Request.Arguments.Count: > 0 };
 
     private ApprovalPart? _approval;
 
@@ -279,15 +287,17 @@ public sealed class ToolCallPart : ResponsePart
             {
                 return;
             }
-            if (_approval is not null)
+            var before = _approval;
+            if (before is not null)
             {
-                _approval.PropertyChanged -= OnApprovalChanged;
+                before.PropertyChanged -= OnApprovalChanged;
             }
             _approval = value;
             if (value is not null)
             {
                 value.PropertyChanged += OnApprovalChanged;
             }
+            before?.FoldChanged(); // no row says its answer now: it shows again
             DecisionChanged();
         }
     }
@@ -311,6 +321,12 @@ public sealed class ToolCallPart : ResponsePart
     /// <summary>"Your reason: ..." of a declined folded card; "" otherwise.</summary>
     public string DeclinedReasonText => Folded is { IsReasonShown: true } card ? card.DeclinedReasonText : "";
 
+    /// <summary>Where the tool of a folded card comes from, for a local MCP server's (<see cref="ApprovalPart.SourceLine"/>); "" otherwise.</summary>
+    public string SourceLine => Folded?.SourceLine ?? "";
+
+    /// <summary>The badge of a folded card that marked its tool as destructive or unclassified, for the opened row; "" otherwise.</summary>
+    public string DangerLabel => Folded is { IsDestructive: true } card ? card.ClassLabel : "";
+
     /// <summary>What a screen reader says for the row: its title, then the decision when a card folded into it.</summary>
     public string AccessibleName => HasDecision ? Title + ", " + Decision : Title;
 
@@ -331,6 +347,10 @@ public sealed class ToolCallPart : ResponsePart
         OnPropertyChanged(nameof(WhyAsked));
         OnPropertyChanged(nameof(Target));
         OnPropertyChanged(nameof(DeclinedReasonText));
+        OnPropertyChanged(nameof(SourceLine));
+        OnPropertyChanged(nameof(DangerLabel));
+        OnPropertyChanged(nameof(ArgumentsText));
+        OnPropertyChanged(nameof(ArgumentsNote));
         OnPropertyChanged(nameof(HasDetails));
         OnPropertyChanged(nameof(AccessibleName));
     }
@@ -663,10 +683,16 @@ public sealed class ApprovalPart : ResponsePart
     }
 
     /// <summary>
-    /// Answered, and its call has a row: a skin hides the card, and the row says the decision (<see cref="ToolCallPart.Decision"/>) and,
-    /// opened, what the card said (sdk 0.3.7). A card that waits, or one without a row, stays a card.
+    /// Answered, and its call's row has this card: a skin hides the card, and the row says the decision (<see cref="ToolCallPart.Decision"/>)
+    /// and, opened, what the card said (sdk 0.3.7). A card that waits, or one without a row, stays a card.
     /// </summary>
-    public bool IsFolded => _tool is not null && !IsUnsettled;
+    public bool IsFolded => _tool is not null && ReferenceEquals(_tool.Approval, this) && !IsUnsettled;
+
+    internal void FoldChanged() => OnPropertyChanged(nameof(IsFolded));
+
+    /// <summary>Answered with a yes.</summary>
+    internal bool IsAllowed => _state is ApprovalState.Approved or ApprovalState.ApprovedForSession or ApprovalState.ApprovedAlways
+        or ApprovalState.ApprovedForTime or ApprovalState.ApprovedByGrant;
 
     public string StateText => _state switch
     {

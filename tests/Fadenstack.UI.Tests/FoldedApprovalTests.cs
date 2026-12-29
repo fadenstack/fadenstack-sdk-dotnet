@@ -3,6 +3,7 @@ using System.Globalization;
 using Fadenstack.Agents;
 using Fadenstack.Agents.Sessions;
 using Fadenstack.Agents.Tests;
+using Fadenstack.Client.Tests;
 using Fadenstack.Governance;
 using Fadenstack.Tools;
 using Fadenstack.UI.Parts;
@@ -191,5 +192,155 @@ public class FoldedApprovalTests
         Assert.Equal("Zugelassen", tool.Decision);
         Assert.EndsWith(", Zugelassen", tool.AccessibleName);
         Assert.Contains(changed, n => n is null or "" or nameof(ToolCallPart.Decision));
+    }
+
+    [Fact]
+    public async Task The_opened_row_of_a_server_tool_shows_the_arguments_and_the_warning_the_card_showed()
+    {
+        const string repo = "mcp.github.delete_repo";
+        var chat = Chat(new Gateway().Then(
+            Gateway.Custom("faden.approval_required", new
+            {
+                approvalId = "ap-1", toolCallId = "gw-1", toolCallName = repo, message = "Deleting needs your OK.", timeoutS = 300,
+                toolClass = "destructive", rule = true, arguments = """{"repo":"acme/site"}""", argumentsTruncated = true,
+            }),
+            FakeServer.Fadenstack(new { type = "TOOL_CALL_START", toolCallId = "gw-1", toolCallName = repo }),
+            FakeServer.Fadenstack(new { type = "TOOL_CALL_END", toolCallId = "gw-1", toolCallName = repo, durationMs = 5 }),
+            Gateway.Text("Deleted."), Gateway.Finish("stop"), FakeServer.Done));
+        await chat.InitializeAsync();
+        var sending = chat.SendAsync("Delete it.");
+        var card = await Waiting(chat);
+        var shown = (card.ArgumentsText, card.ArgumentsNote, card.ClassLabel);
+        card.AllowCommand.Execute(null);
+        await sending;
+
+        var tool = chat.Turns.Single().Parts.OfType<ToolCallPart>().Single();
+        Assert.Equal(("", ""), (tool.ArgumentsText, tool.ArgumentsNote)); // formatted only when opened
+        Assert.True(tool.HasDetails);
+        var changed = new List<string?>();
+        tool.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        tool.IsExpanded = true;
+
+        Assert.Contains("acme/site", tool.ArgumentsText);
+        Assert.Equal(shown, (tool.ArgumentsText, tool.ArgumentsNote, tool.DangerLabel));
+        Assert.NotEqual("", tool.ArgumentsNote);
+        Assert.Equal("", tool.SourceLine); // not a local MCP server's tool
+        Assert.Contains(nameof(ToolCallPart.ArgumentsNote), changed);
+    }
+
+    [Fact]
+    public void The_row_of_a_local_mcp_tool_says_where_the_tool_comes_from_and_keeps_its_own_arguments()
+    {
+        var turn = new TurnViewModel(null, "Go.", DateTimeOffset.UtcNow, 200);
+        turn.Retext(English);
+        turn.ToolStarted(new ToolCallStarted("call-1", "move_file", ToolClass.Write, "mcp", new Dictionary<string, object?> { ["to"] = "archive" }));
+        var tool = turn.Parts.OfType<ToolCallPart>().Single();
+        tool.IsExpanded = true;
+        var changed = new List<string?>();
+        tool.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        var card = new ApprovalPart(new ApprovalRequest
+        {
+            CallId = "call-1", ToolName = "move_file", Source = "mcp", Server = "Files", ToolClass = ToolClass.Write,
+            Arguments = new Dictionary<string, object?> { ["to"] = "archive" },
+        }, ApprovalState.Approved, 200, English);
+
+        turn.AddApprovalPart(card);
+
+        Assert.Equal("From Files, an MCP server on this computer", tool.SourceLine);
+        Assert.Contains(nameof(ToolCallPart.SourceLine), changed);
+        Assert.Equal("", tool.DangerLabel); // the card showed no warning
+        Assert.Contains("\"to\": \"archive\"", tool.ArgumentsText);
+        Assert.Equal("", tool.ArgumentsNote);
+    }
+
+    // A model may give a later round's call the same id again (ids are its own words). Each answered card stays with its own call.
+
+    private const string Search = "mcp.search.web";
+
+    private static string Held(string approvalId) => Gateway.Custom("faden.approval_required", new
+    {
+        approvalId, toolCallId = "call_0", toolCallName = Search, message = "The tool mode asks.", timeoutS = 300, toolClass = "read", rule = true,
+    });
+
+    private static string Started() => FakeServer.Fadenstack(new { type = "TOOL_CALL_START", toolCallId = "call_0", toolCallName = Search });
+
+    private static string Ended(bool allowed) =>
+        FakeServer.Fadenstack(new { type = "TOOL_CALL_END", toolCallId = "call_0", toolCallName = Search, error = !allowed, durationMs = 5 });
+
+    private static string Round(bool allowed) => Gateway.Custom("faden.gateway_round", new
+    {
+        messages = new object[]
+        {
+            new { role = "assistant", content = "", tool_calls = new[] { new { id = "call_0", type = "function", function = new { name = Search, arguments = "{}" } } } },
+            new { role = "tool", tool_call_id = "call_0", content = allowed ? "Three pages." : "The user declined." },
+        },
+    });
+
+    // The gateway says a call started before it asks (core 0.7), or only after the person allowed it (and then nothing for a declined one).
+    private static string[] HeldRound(string approvalId, bool allowed, bool startFirst) =>
+        startFirst ? new[] { Started(), Held(approvalId), Ended(allowed), Round(allowed) }
+        : allowed ? new[] { Held(approvalId), Started(), Ended(allowed), Round(allowed) }
+        : new[] { Held(approvalId), Round(allowed) };
+
+    private static async Task<ApprovalPart> Waiting(AgentChatViewModel chat)
+    {
+        for (var i = 0; i < 500; i++)
+        {
+            var card = chat.Turns.ToSnapshot().SelectMany(t => t.Parts.ToSnapshot()).OfType<ApprovalPart>().FirstOrDefault(p => p.IsPending);
+            if (card is not null)
+            {
+                return card;
+            }
+            await Task.Delay(10);
+        }
+        throw new TimeoutException("No approval card.");
+    }
+
+    private static string Shown(TurnViewModel turn) => string.Join(" | ", turn.Parts.Select(p => p switch
+    {
+        ApprovalPart c => $"card {c.StateText}{(c.IsFolded ? " folded" : "")}",
+        ToolCallPart t => $"row {t.State} {t.Decision}".TrimEnd(),
+        MarkdownPart => "text",
+        _ => p.GetType().Name,
+    }));
+
+    [Theory]
+    [InlineData(true, true, false,
+        "card Allowed folded | row Succeeded Allowed | card Denied folded | row Failed Denied | text",
+        "card Allowed folded | row Succeeded Allowed | card Denied folded | row Succeeded Denied | text")]
+    [InlineData(true, false, true,
+        "card Denied folded | row Failed Denied | card Allowed folded | row Succeeded Allowed | text",
+        "card Denied folded | row Succeeded Denied | card Allowed folded | row Succeeded Allowed | text")]
+    [InlineData(false, true, false,
+        "card Allowed folded | row Succeeded Allowed | card Denied | text",
+        "card Allowed folded | row Succeeded Allowed | card Denied folded | row Succeeded Denied | text")]
+    [InlineData(false, false, true,
+        "card Denied | card Allowed folded | row Succeeded Allowed | text",
+        "card Denied folded | row Succeeded Denied | card Allowed folded | row Succeeded Allowed | text")]
+    public async Task Two_approvals_under_one_call_id_each_stay_with_their_own_call(bool startFirst, bool first, bool second,
+        string live, string reopened)
+    {
+        var store = new MemorySessionStore();
+        var round = HeldRound("ap-1", first, startFirst).Concat(HeldRound("ap-2", second, startFirst))
+            .Concat(new[] { Gateway.Text("Done."), Gateway.Finish("stop"), FakeServer.Done }).ToArray();
+        var gateway = new Gateway().Then(round);
+        gateway.Server.Json("POST", "/v1/agents/docs-assistant/approvals/ap-2", new { ok = true });
+        var chat = Chat(gateway, store);
+        await chat.InitializeAsync();
+        var sending = chat.SendAsync("Search twice.");
+
+        foreach (var allow in new[] { first, second })
+        {
+            var card = await Waiting(chat);
+            (allow ? card.AllowCommand : card.DenyCommand).Execute(null);
+        }
+        await sending;
+
+        Assert.Equal(live, Shown(chat.Turns.Single()));
+
+        var again = Chat(new Gateway(), store);
+        await again.InitializeAsync();
+        await again.OpenSessionAsync(chat.CurrentSessionId!);
+        Assert.Equal(reopened, Shown(again.Turns.Single()));
     }
 }
