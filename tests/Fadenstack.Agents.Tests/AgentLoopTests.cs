@@ -492,6 +492,46 @@ public class AgentLoopTests
         Assert.Equal((ChatOutcome.ToolDenied, "No deleting.", "d-9"), (result.Outcome, result.Notice!.Message, result.Notice.DecisionId));
     }
 
+    private static string Screened() =>
+        Gateway.Custom("faden.tool_denied", new { toolCallName = "delete_page", message = "delete_page is not offered here." });
+
+    [Fact]
+    public async Task A_tool_the_server_took_out_of_the_offer_is_a_notice_once_per_session_and_the_turns_complete()
+    {
+        // Core 0.7.5 names a client tool its rules took out of the offer on every request, with no call named.
+        var gateway = new Gateway()
+            .Then(Screened(), Gateway.Text("Page 1 has 3 terminals."), Gateway.Finish("stop"), FakeServer.Done)
+            .Then(Screened(), Gateway.Text("Page 2 has none."), Gateway.Finish("stop"), FakeServer.Done);
+        using var agent = gateway.Builder().AddTools(new PageTools()).Build();
+        var session = await agent.StartSessionAsync();
+
+        var first = await session.SendAsync("What is on page 1?");
+        var second = await session.SendAsync("And page 2?");
+
+        Assert.Equal((ChatOutcome.Completed, ChatOutcome.Completed), (first.Outcome, second.Outcome));
+        Assert.Equal("delete_page is not offered here.", Assert.Single(first.Notices).Message);
+        Assert.Empty(second.Notices);
+    }
+
+    [Fact]
+    public async Task A_call_the_model_makes_to_a_tool_the_server_took_out_of_the_offer_is_still_refused()
+    {
+        var gateway = new Gateway()
+            .Then(Screened(), Gateway.Text("Noted."), Gateway.Finish("stop"), FakeServer.Done)
+            .Then(Screened(), Gateway.ToolCalls(("call-1", "delete_page", """{"page":8}""")), Gateway.Finish("tool_calls"), FakeServer.Done)
+            .Says("OK.");
+        var tools = new PageTools();
+        using var agent = gateway.Builder().AddTools(tools)
+            .UseApprovals((_, _) => Task.FromResult(ApprovalDecision.Approve())).Build();
+        var session = await agent.StartSessionAsync();
+        await session.SendAsync("Hello.");
+
+        var result = await session.SendAsync("Delete page 8.");
+
+        Assert.Empty(tools.Ran);
+        Assert.Equal(ChatOutcome.ToolDenied, result.Outcome);
+    }
+
     [Fact]
     public async Task A_rate_limit_is_an_outcome_with_the_time_to_wait()
     {

@@ -37,6 +37,12 @@ public sealed class ChatSession
     internal bool _readBackDenied;
 
     /// <summary>
+    /// Tools the server's governance took out of this session's offer (a <c>faden.tool_denied</c> with no call): the person hears of
+    /// each once per session, not in every round.
+    /// </summary>
+    internal readonly HashSet<string> _screenedTools = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// The last request of this session that reached the transport carried <c>read_result</c> past every stage (rc.4, the Nextcloud kit's
     /// finding): only then does the history shorten earlier results to previews and point to it. False until one did.
     /// </summary>
@@ -1727,6 +1733,7 @@ public sealed class ChatSession
                 foreach (var i in Aimed(aim, model, out _))
                 {
                     denied[i] = true;
+                    _toolDenied = true; // a call of this round is refused
                 }
             }
             foreach (var (aim, mark) in _marks)
@@ -1829,8 +1836,22 @@ public sealed class ChatSession
                         // the next request on, the history does not point the model to it (rc.4).
                         _session._readBackDenied = true;
                     }
-                    _toolDenied = true;
-                    _denials.Add(Aim.From(value));
+                    var aim = Aim.From(value);
+                    _denials.Add(aim); // with no call named, every call of that tool in this round is refused (Plan)
+                    if (aim.CallId.Length == 0 && aim.Index is null)
+                    {
+                        // No call: the server took a tool out of what this request offers (core 0.7.5 screens an app's tools that a
+                        // rule denies, on every request). The turn ends as ToolDenied only if the model calls it anyway (Plan), and the
+                        // person hears of each tool once per session, not in every round.
+                        if (!_session._screenedTools.Add(aim.ToolName))
+                        {
+                            break;
+                        }
+                    }
+                    else
+                    {
+                        _toolDenied = true;
+                    }
                     await NoticeAsync(new GovernanceNotice
                     {
                         Outcome = "tool_denied", Stage = "tool",
