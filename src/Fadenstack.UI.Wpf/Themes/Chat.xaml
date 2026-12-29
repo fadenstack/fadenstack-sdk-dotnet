@@ -17,6 +17,7 @@
     <c:EmptyToCollapsedConverter x:Key="Fadenstack.EmptyToCollapsed" />
     <c:LevelToIndentConverter x:Key="Fadenstack.LevelToIndent" />
     <c:DataUrlToImageConverter x:Key="Fadenstack.DataUrlToImage" />
+    <c:PictureToBrushConverter x:Key="Fadenstack.PictureToBrush" />
 
     <!-- ===== Shape ======================================================================================== -->
     <!--
@@ -677,13 +678,11 @@
                 </DockPanel>
             </Button>
             <!-- What the tool showed the agent (a rendered slide): small, under its line. -->
+            <!-- The brush is the border's own binding: one inside an ImageBrush reports a binding error when the line is taken down. -->
             <Border Visibility="{Binding HasPicture, Converter={StaticResource Fadenstack.BoolToVisibility}}" Margin="30,4,0,6"
                     HorizontalAlignment="Left" Width="240" Height="135" BorderBrush="{DynamicResource Fadenstack.Border}" BorderThickness="1"
-                    CornerRadius="{StaticResource Fadenstack.Radius.Container}">
-                <Border.Background>
-                    <ImageBrush ImageSource="{Binding Picture}" Stretch="Uniform" />
-                </Border.Background>
-            </Border>
+                    CornerRadius="{StaticResource Fadenstack.Radius.Container}"
+                    Background="{Binding Picture, Converter={StaticResource Fadenstack.PictureToBrush}}" />
             <Border Visibility="{Binding IsExpanded, Converter={StaticResource Fadenstack.BoolToVisibility}}" Margin="30,2,0,8"
                     Background="{DynamicResource Fadenstack.CodeBackground}" BorderBrush="{DynamicResource Fadenstack.Border}"
                     BorderThickness="1" CornerRadius="{StaticResource Fadenstack.Radius.Container}" Padding="12,10">

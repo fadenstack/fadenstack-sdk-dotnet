@@ -49,6 +49,27 @@ public sealed class DataUrlToImageConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
 }
 
+/// <summary>
+/// A picture's bytes → a brush that shows it whole (<c>Stretch="Uniform"</c>), or none. Bound on the element's own
+/// <c>Background</c>: a binding inside an <c>ImageBrush</c> (a Freezable) has no element to resolve against while its
+/// tree is taken down, and reports a binding error then.
+/// </summary>
+public sealed class PictureToBrushConverter : IValueConverter
+{
+    public object? Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (Services.Pictures.FromBytes(value as byte[]) is not { } picture)
+        {
+            return null;
+        }
+        var brush = new System.Windows.Media.ImageBrush(picture) { Stretch = System.Windows.Media.Stretch.Uniform };
+        brush.Freeze();
+        return brush;
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
+}
+
 /// <summary>A nesting level → a left indent (<c>ConverterParameter</c> = pixels per level, default 18).</summary>
 public sealed class LevelToIndentConverter : IValueConverter
 {

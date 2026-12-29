@@ -162,6 +162,30 @@ public static class Pictures
         }
     }
 
+    /// <summary>A picture's bytes (PNG or JPEG, as a tool returned them) as a bitmap; frozen. Null for anything that is not a picture.</summary>
+    public static BitmapSource? FromBytes(byte[]? bytes)
+    {
+        if (bytes is not { Length: > 0 })
+        {
+            return null;
+        }
+        try
+        {
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.StreamSource = new MemoryStream(bytes, writable: false);
+            image.EndInit();
+            image.Freeze();
+            return image;
+        }
+        catch (Exception e) when (e is NotSupportedException or FileFormatException or ArgumentException or IOException
+                                      or System.Runtime.InteropServices.COMException)
+        {
+            return null;
+        }
+    }
+
     private static bool HasText(IDataObject data) => Present(data, DataFormats.UnicodeText) || Present(data, DataFormats.Text);
 
     private static bool Present(IDataObject data, string format)
