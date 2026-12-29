@@ -339,12 +339,12 @@ public sealed class TurnViewModel : ObservableObject
         card.Tool = tool;
     }
 
-    // A row that comes after its card (a restored chat, a call the turn had no row for yet) takes the card: an allowed one first, as a
-    // declined call may have had no row.
+    // A row that comes after its card (a restored chat, a call the turn had no row for yet) takes the newest allowed card with its id.
+    // A card that was not allowed stays a card: a declined call may have no row, and a later call may use its id again.
     private void LinkCard(ToolCallPart tool)
     {
-        var waiting = Parts.OfType<ApprovalPart>().Where(p => p.Tool is null && p.Request.CallId == tool.CallId && p.ToolName == tool.Name).ToList();
-        if ((waiting.LastOrDefault(p => p.IsAllowed) ?? waiting.LastOrDefault()) is { } card)
+        if (Parts.OfType<ApprovalPart>().LastOrDefault(p => p.Tool is null && p.IsAllowed && p.Request.CallId == tool.CallId
+                && p.ToolName == tool.Name) is { } card)
         {
             Link(tool, card);
         }

@@ -257,9 +257,10 @@ public class FoldedApprovalTests
 
     private const string Search = "mcp.search.web";
 
-    private static string Held(string approvalId) => Gateway.Custom("faden.approval_required", new
+    // Without a rule the card offers "Allow for this chat", and a later call of the tool then needs no card.
+    private static string Held(string approvalId, bool rule = true) => Gateway.Custom("faden.approval_required", new
     {
-        approvalId, toolCallId = "call_0", toolCallName = Search, message = "The tool mode asks.", timeoutS = 300, toolClass = "read", rule = true,
+        approvalId, toolCallId = "call_0", toolCallName = Search, message = "The tool mode asks.", timeoutS = 300, toolClass = "read", rule,
     });
 
     private static string Started() => FakeServer.Fadenstack(new { type = "TOOL_CALL_START", toolCallId = "call_0", toolCallName = Search });
@@ -307,16 +308,16 @@ public class FoldedApprovalTests
     [Theory]
     [InlineData(true, true, false,
         "card Allowed folded | row Succeeded Allowed | card Denied folded | row Failed Denied | text",
-        "card Allowed folded | row Succeeded Allowed | card Denied folded | row Succeeded Denied | text")]
+        "card Allowed folded | row Succeeded Allowed | card Denied | row Succeeded | text")]
     [InlineData(true, false, true,
         "card Denied folded | row Failed Denied | card Allowed folded | row Succeeded Allowed | text",
-        "card Denied folded | row Succeeded Denied | card Allowed folded | row Succeeded Allowed | text")]
+        "card Denied | row Succeeded | card Allowed folded | row Succeeded Allowed | text")]
     [InlineData(false, true, false,
         "card Allowed folded | row Succeeded Allowed | card Denied | text",
-        "card Allowed folded | row Succeeded Allowed | card Denied folded | row Succeeded Denied | text")]
+        "card Allowed folded | row Succeeded Allowed | card Denied | row Succeeded | text")]
     [InlineData(false, false, true,
         "card Denied | card Allowed folded | row Succeeded Allowed | text",
-        "card Denied folded | row Succeeded Denied | card Allowed folded | row Succeeded Allowed | text")]
+        "card Denied | row Succeeded | card Allowed folded | row Succeeded Allowed | text")]
     public async Task Two_approvals_under_one_call_id_each_stay_with_their_own_call(bool startFirst, bool first, bool second,
         string live, string reopened)
     {
@@ -337,6 +338,37 @@ public class FoldedApprovalTests
         await sending;
 
         Assert.Equal(live, Shown(chat.Turns.Single()));
+
+        var again = Chat(new Gateway(), store);
+        await again.InitializeAsync();
+        await again.OpenSessionAsync(chat.CurrentSessionId!);
+        Assert.Equal(reopened, Shown(again.Turns.Single()));
+    }
+
+    // A declined call may have no row at all. A later call with its id that needs no card must not take the old card.
+    [Theory]
+    [InlineData(false, "card Denied | card Allowed for this chat folded | row Succeeded Allowed for this chat | row Succeeded | text")]
+    [InlineData(true, "card Denied | row Succeeded | card Allowed for this chat folded | row Succeeded Allowed for this chat | row Succeeded | text")]
+    public async Task A_row_without_a_card_of_its_own_never_takes_a_declined_one(bool declinedInRound, string reopened)
+    {
+        var store = new MemorySessionStore();
+        var declined = declinedInRound ? new[] { Held("ap-1", rule: false), Round(false) } : new[] { Held("ap-1", rule: false) };
+        var gateway = new Gateway().Then(declined
+            .Concat(new[] { Held("ap-2", rule: false), Started(), Ended(true), Round(true) })
+            .Concat(new[] { Held("ap-3", rule: false), Started(), Ended(true), Round(true) })
+            .Concat(new[] { Gateway.Text("Done."), Gateway.Finish("stop"), FakeServer.Done }).ToArray());
+        gateway.Server.Json("POST", "/v1/agents/docs-assistant/approvals/ap-2", new { ok = true })
+            .Json("POST", "/v1/agents/docs-assistant/approvals/ap-3", new { ok = true });
+        var chat = Chat(gateway, store);
+        await chat.InitializeAsync();
+        var sending = chat.SendAsync("Search three times.");
+
+        (await Waiting(chat)).DenyCommand.Execute(null);
+        (await Waiting(chat)).AllowForSessionCommand.Execute(null);
+        await sending;
+
+        Assert.Equal("card Denied | card Allowed for this chat folded | row Succeeded Allowed for this chat | row Succeeded | text",
+            Shown(chat.Turns.Single()));
 
         var again = Chat(new Gateway(), store);
         await again.InitializeAsync();
