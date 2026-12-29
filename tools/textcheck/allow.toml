@@ -5,3 +5,9 @@ rule = "absolute-words"
 path = "CHANGELOG.md"
 text = "never in a public issue"
 reason = "Where to report a vulnerability (SECURITY.md), not a claim about what the software does. Checked 21 Dec 2026."
+
+[[allow]]
+rule = "absolute-words"
+path = "CHANGELOG.md"
+text = "were never hidden or folded"
+reason = "0.3.7.1: a waiting card is not folded. ApprovalPart.IsFolded (src/Fadenstack.UI/Parts/Parts.cs) requires !IsUnsettled (Pending or Confirming), also in v0.3.7; both skins hide a card only through IsFolded. UI only: no server, policy or Bypass changes it. Checked 29 Dec 2026."
